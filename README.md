@@ -13,14 +13,10 @@ Next.js (App Router) + TypeScript + Tailwind + shadcn/ui + Recharts. Sem banco d
 ```json
 [
   {
-    "nome": "zinnk",
-    "steam64_id": "76561198344311994",
-    "leetify_url": "https://leetify.com/app/profile/76561198344311994",
-    "steam_url": "https://steamcommunity.com/profiles/76561198344311994"
-  },
-  {
     "nome": "FalleN",
-    "steam_url": "https://steamcommunity.com/id/fallencs/"
+    "steam64_id": "76561197960690195",
+    "leetify_url": "https://leetify.com/app/profile/76561197960690195",
+    "steam_url": "https://steamcommunity.com/profiles/76561197960690195"
   }
 ]
 ```
