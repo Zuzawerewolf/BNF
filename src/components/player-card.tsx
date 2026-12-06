@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { GroupPlayer } from "@/lib/group";
 import { fmt, fmtInt, fmtWinrate } from "@/lib/format";
+import { describe } from "@/lib/metrics";
 import { GroupScore } from "./group-score";
 import { PlayerAvatar } from "./player-avatar";
 import {
@@ -22,7 +23,7 @@ function MiniStat({
   field: string;
 }) {
   return (
-    <div title={field}>
+    <div title={describe(field)}>
       <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
         {label}
       </dt>
@@ -73,7 +74,7 @@ export function PlayerCard({ player }: { player: GroupPlayer }) {
         <MiniStat
           label="K/D Ratio"
           value={fmt(player.kd?.value ?? null, 2)}
-          field={`Σ total_kills / Σ total_deaths das últimas ${player.kd?.matches ?? 0} partidas (cálculo nosso)`}
+          field="kd"
         />
         <MiniStat label="Aim" value={fmt(rating.aim)} field="rating.aim" />
         <MiniStat

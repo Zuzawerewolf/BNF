@@ -43,11 +43,19 @@ describe.skipIf(!hasFixtures)("aggregateMatches", () => {
     expect(kd).toEqual({ value: k / d, matches: 100 });
   });
 
+  it("período = partida mais antiga → mais nova", () => {
+    const { history } = aggregateMatches(ms, ZINNK, new Map());
+    const ts = ms.map((m) => Date.parse(m.finished_at));
+    expect(Date.parse(history!.from)).toBe(Math.min(...ts));
+    expect(Date.parse(history!.to)).toBe(Math.max(...ts));
+  });
+
   it("ignora partidas sem o ID (só dados do friends.json)", () => {
     expect(aggregateMatches(ms, FALLEN, new Map())).toEqual({
       maps: [],
       flashesPerRound: null,
       kd: null,
+      history: null,
     });
   });
 

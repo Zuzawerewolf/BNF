@@ -1,3 +1,4 @@
+import { PeriodNote } from "@/components/period-note";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlayerAvatar } from "@/components/player-avatar";
@@ -152,6 +153,11 @@ export default async function MapasPage({ searchParams }: PageProps<"/mapas">) {
 
   return (
     <div className="space-y-6">
+      <PeriodNote
+        players={ok}
+        profile="Rank por mapa"
+        history="Melhor/pior mapa e desempenho por mapa"
+      />
       {totals.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
           <MapHighlight

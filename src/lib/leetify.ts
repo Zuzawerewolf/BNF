@@ -262,7 +262,11 @@ async function load<T>(
     return { status: "ok", data: parsed.data, fetchedAt: raw.fetchedAt };
   } catch (e) {
     if (e instanceof NotFound) {
-      return { status: "not_found", message: "Perfil indisponível no Leetify" };
+      return {
+        status: "not_found",
+        message:
+          "Sem conta no Leetify: o jogador precisa entrar uma vez em leetify.com com a Steam",
+      };
     }
     console.error(`[leetify] falha em ${pathname} (${steam64Id})`, e);
     const timeout = e instanceof Error && e.name === "TimeoutError";
@@ -280,7 +284,11 @@ export async function getProfile(
 ): Promise<LeetifyResult<LeetifyProfile>> {
   const r = await load("profile", "/v3/profile", steam64Id, profileSchema);
   if (r.status === "ok" && r.data.privacy_mode !== "public") {
-    return { status: "private", message: "Perfil indisponível no Leetify" };
+    return {
+      status: "private",
+      message:
+        "Perfil privado no Leetify: o jogador precisa deixar o perfil público nas configurações de privacidade",
+    };
   }
   return r;
 }

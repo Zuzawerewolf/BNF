@@ -7,6 +7,7 @@ import { fmt } from "@/lib/format";
 import { matchTypeLabel, prettyMapName } from "@/lib/maps";
 import type { MatchRow } from "@/lib/match";
 import { cn } from "@/lib/utils";
+import { describe } from "@/lib/metrics";
 
 const PAGE_SIZE = 20;
 const RESULT_LABEL = { win: "Vitória", loss: "Derrota", tie: "Empate" };
@@ -161,7 +162,10 @@ export function MatchHistory({ matches }: { matches: MatchRow[] }) {
               <th className="py-2 font-normal">Mapa</th>
               <th className="py-2 font-normal">Placar</th>
               <th className="py-2 text-right font-normal">K / D / A</th>
-              <th className="py-2 text-right font-normal" title="dpr">
+              <th
+                className="py-2 text-right font-normal"
+                title={describe("dpr")}
+              >
                 ADR
               </th>
               <th
@@ -172,7 +176,7 @@ export function MatchHistory({ matches }: { matches: MatchRow[] }) {
               </th>
               <th
                 className="py-2 text-right font-normal"
-                title="leetify_rating"
+                title={describe("leetify_rating")}
               >
                 Rating
               </th>

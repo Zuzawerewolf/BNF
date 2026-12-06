@@ -7,6 +7,7 @@ import {
   type SkillTier,
 } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
+import { describe } from "@/lib/metrics";
 
 // Badges próprios (texto + cor), sem ícones oficiais da Valve. Seção 8.2.
 
@@ -55,7 +56,7 @@ function Badge({
 }) {
   return (
     <span
-      title={title}
+      title={title && describe(title)}
       className={cn(
         "inline-flex flex-col rounded-md leading-tight",
         size === "sm" ? "px-2 py-1" : "px-4 py-3",
@@ -134,13 +135,13 @@ export function FaceitBadge({
       color={
         level === null && elo === null ? NULL_COLOR : faceitColor(level ?? 1)
       }
-      title="ranks.faceit / ranks.faceit_elo"
+      title="ranks.faceit_elo"
       size={size}
     />
   );
 }
 
-/** Valor do Leetify exatamente como vem da API (ex.: ranks.leetify). */
+/** Valor do Leetify como vem da API, só arredondado para 2 casas (ex.: ranks.leetify). */
 export function ValueBadge({
   label,
   value,
@@ -150,7 +151,7 @@ export function ValueBadge({
   return (
     <Badge
       label={label}
-      value={value === null ? "—" : String(value)}
+      value={value === null ? "—" : value.toFixed(2)}
       color={value === null ? NULL_COLOR : "bg-primary/15 text-primary"}
       title={field}
       size={size}

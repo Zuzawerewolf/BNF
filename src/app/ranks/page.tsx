@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { PeriodNote } from "@/components/period-note";
 import { PlayerAvatar } from "@/components/player-avatar";
+import { UNAVAILABLE_REASON } from "@/components/player-unavailable";
 import { RankingCard } from "@/components/ranking-card";
 import { ViewOnLeetify } from "@/components/view-on-leetify";
 import { fmt } from "@/lib/format";
 import { getGroupData, type GroupPlayer } from "@/lib/group";
+import { describe } from "@/lib/metrics";
 
 export const metadata: Metadata = { title: "Ranks" };
 
@@ -43,7 +46,7 @@ function FlashKing({ player }: { player: GroupPlayer }) {
       </div>
       <dl className="mt-4 grid grid-cols-3 gap-3">
         {nums.map((n) => (
-          <div key={n.field} title={n.field}>
+          <div key={n.field} title={describe(n.field)}>
             <dd className="font-display text-2xl font-bold tabular-nums">
               {n.value}
             </dd>
@@ -75,6 +78,11 @@ export default async function RanksPage() {
 
   return (
     <div className="space-y-6">
+      <PeriodNote
+        players={players}
+        profile="Rankings"
+        history="Flashes por round"
+      />
       {king?.profile && <FlashKing player={king} />}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {rankings.map((r) => (
@@ -83,8 +91,10 @@ export default async function RanksPage() {
       </div>
       {unavailable.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Fora dos rankings (perfil indisponível no Leetify):{" "}
-          {unavailable.map((p) => p.name).join(", ")}
+          Fora dos rankings:{" "}
+          {unavailable
+            .map((p) => `${p.name} (${UNAVAILABLE_REASON[p.status].label})`)
+            .join(", ")}
         </p>
       )}
     </div>

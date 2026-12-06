@@ -18,6 +18,7 @@ import { ViewOnLeetify } from "@/components/view-on-leetify";
 import { STAT_GROUPS, type StatItem } from "@/config/player-stats";
 import { fmt, fmtInt, fmtWinrate } from "@/lib/format";
 import { getFriends } from "@/lib/friends";
+import { describe } from "@/lib/metrics";
 import type { GroupPlayer } from "@/lib/group";
 import { prettyMapName } from "@/lib/maps";
 import { movingAverage } from "@/lib/match";
@@ -69,7 +70,7 @@ function StatRow({
   return (
     <div
       className="flex items-center justify-between gap-2 border-t border-border py-1.5 text-sm first:border-0"
-      title={`stats.${item.key}`}
+      title={describe(`stats.${item.key}`)}
     >
       <span className="text-muted-foreground">{item.label}</span>
       <span className="flex items-center gap-1 font-display font-bold tabular-nums">
@@ -267,7 +268,7 @@ export default async function PlayerPage({ params }: Props) {
                 <div
                   key={k}
                   className="rounded-lg bg-secondary p-3"
-                  title={`rating.${k}`}
+                  title={describe(`rating.${k}`)}
                 >
                   <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
                     {k}

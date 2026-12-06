@@ -1,6 +1,7 @@
 import { fmt, fmtWinrate } from "@/lib/format";
 import type { GroupPlayer } from "@/lib/group";
 import { barWidth, type Ranking } from "@/lib/rankings";
+import { describe } from "@/lib/metrics";
 import { formatPremier } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 import { ScoreInfo } from "./group-score";
@@ -9,7 +10,7 @@ import { PlayerAvatar } from "./player-avatar";
 /** Exibição de cada ranking: só arredonda, nunca reescala o valor do Leetify. */
 const FORMAT: Record<string, (v: number) => string> = {
   nota: (v) => fmt(v, 1),
-  leetify: (v) => fmt(v, 2),
+  leetify: (v) => v.toFixed(2),
   premier: formatPremier,
   faceit: (v) => String(v),
   flash_thrown: (v) => fmt(v, 2),
@@ -37,7 +38,9 @@ export function RankingCard({
     <section className="rounded-xl bg-card p-4 ring-1 ring-border">
       <header className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-semibold">{def.title}</h2>
+          <h2 className="font-semibold" title={describe(def.field)}>
+            {def.title}
+          </h2>
           <p className="font-mono text-[11px] text-muted-foreground">
             {def.field === "nota"
               ? "métrica própria, não é do Leetify"
