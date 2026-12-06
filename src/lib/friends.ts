@@ -1,6 +1,6 @@
-import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
 import friendsJson from "../../data/friends.json";
+import { steamXml } from "./steam";
 
 const STEAM64 = /^\d{17}$/;
 const CACHE_SECONDS = 28800; // 8 h, limite das diretrizes do Leetify
@@ -40,9 +40,6 @@ export function extractVanity(url: string): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-// parseTagValue: false — o steam64 tem 17 dígitos e perderia precisão como number
-const xml = new XMLParser({ parseTagValue: false });
-
 export async function resolveVanity(vanity: string): Promise<string> {
   const key = process.env.STEAM_API_KEY;
   const init = { next: { revalidate: CACHE_SECONDS } };
@@ -58,7 +55,7 @@ export async function resolveVanity(vanity: string): Promise<string> {
     const res = await fetch(url, init);
     if (!res.ok)
       throw new Error(`Steam XML HTTP ${res.status} para "${vanity}"`);
-    id = xml.parse(await res.text())?.profile?.steamID64;
+    id = steamXml.parse(await res.text())?.profile?.steamID64;
   }
   if (typeof id !== "string" || !STEAM64.test(id)) {
     throw new Error(`não foi possível resolver o perfil Steam "${vanity}"`);
