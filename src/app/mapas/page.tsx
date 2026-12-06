@@ -8,6 +8,7 @@ import { getGroupData, type GroupPlayer, type MapStat } from "@/lib/group";
 import { groupMapTotals, prettyMapName, type GroupMapTotal } from "@/lib/maps";
 import { skillGroupName, skillGroupTier } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
+import { MapIcon } from "@/components/map-icon";
 
 export const metadata: Metadata = { title: "Mapas" };
 
@@ -38,7 +39,10 @@ function Heatmap({ players }: { players: GroupPlayer[] }) {
                   scope="col"
                   className="px-1 pb-1 font-normal whitespace-nowrap text-muted-foreground"
                 >
-                  {prettyMapName(m)}
+                  <span className="inline-flex flex-col items-center gap-1">
+                    <MapIcon map={m} size={20} />
+                    {prettyMapName(m)}
+                  </span>
                 </th>
               ))}
             </tr>
@@ -98,7 +102,8 @@ function MapHighlight({
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
         {title}
       </p>
-      <p className="font-display text-3xl font-bold">
+      <p className="flex items-center gap-2 font-display text-3xl font-bold">
+        <MapIcon map={total.map} size={32} />
         {prettyMapName(total.map)}
       </p>
       <p className="text-sm text-muted-foreground">
@@ -201,13 +206,14 @@ export default async function MapasPage({ searchParams }: PageProps<"/mapas">) {
                 scroll={false}
                 aria-current={m.map === selected ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-sm transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors",
                   m.map === selected
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-muted-foreground hover:text-foreground",
                 )}
               >
-                {prettyMapName(m.map)}{" "}
+                <MapIcon map={m.map} />
+                {prettyMapName(m.map)}
                 <span className="opacity-70">{m.matches}</span>
               </Link>
             ))}

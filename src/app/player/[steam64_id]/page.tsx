@@ -248,6 +248,7 @@ export default async function PlayerPage({ params }: Props) {
                   <SkillGroupBadge
                     key={c.map_name}
                     label={prettyMapName(c.map_name)}
+                    map={c.map_name}
                     rank={c.rank}
                   />
                 ))}

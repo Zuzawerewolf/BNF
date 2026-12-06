@@ -8,6 +8,7 @@ import { matchTypeLabel, prettyMapName } from "@/lib/maps";
 import type { MatchRow } from "@/lib/match";
 import { cn } from "@/lib/utils";
 import { describe } from "@/lib/metrics";
+import { MapIcon } from "@/components/map-icon";
 
 const PAGE_SIZE = 20;
 const RESULT_LABEL = { win: "Vitória", loss: "Derrota", tie: "Empate" };
@@ -199,6 +200,7 @@ export function MatchHistory({ matches }: { matches: MatchRow[] }) {
                     </td>
                     <td className="py-2">
                       <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <MapIcon map={m.map_name} size={18} />
                         {prettyMapName(m.map_name)}
                         <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
                           {matchTypeLabel(m.data_source)}

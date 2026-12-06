@@ -8,6 +8,7 @@ import {
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { describe } from "@/lib/metrics";
+import { MapIcon } from "./map-icon";
 
 // Ícones em public/icons (Premier desenhado aqui, com o número dentro e cor pela faixa).
 
@@ -78,7 +79,7 @@ const PREMIER_HEX: Record<PremierTier, string> = {
   gold: "#ffd700",
 };
 
-/** Desenho de public/icons/premier/premier_rating_bg.svg com o número dentro. */
+/** Placa do Premier no estilo do CS2: duas faixas na esquerda e o número na cor da faixa. */
 function PremierIcon({
   rating,
   height,
@@ -87,50 +88,34 @@ function PremierIcon({
   height: number;
 }) {
   const c = PREMIER_HEX[premierTier(rating)];
-  const [big, small] =
-    rating === null
-      ? ["---", ""]
-      : (() => {
-          const r = Math.round(rating);
-          return r >= 1000
-            ? [
-                String(Math.floor(r / 1000)),
-                "," + String(r % 1000).padStart(3, "0"),
-              ]
-            : [String(r), ""];
-        })();
+  const text =
+    rating === null ? "---" : Math.round(rating).toLocaleString("en-US");
   return (
     <svg
-      viewBox="0 0 178 64"
+      viewBox="0 0 86 32"
       height={height}
-      width={(height * 178) / 64}
+      width={(height * 86) / 32}
       role="img"
       aria-label={`Premier ${formatPremier(rating)}`}
     >
-      <path d="M25 0H21L9 64H13L25 0Z" fill="#656565" />
-      <path d="M178 0H34L22 64H166L178 0Z" fill="#5f5e5e" />
-      <path
-        d="M176.25 1.5H33.24L21.66 62.5H164.67L176.25 1.5Z"
-        fill="#2b2a2a"
-      />
-      <path opacity="0.4" d="M46.11 4L54 4L40.89 61H33L46.11 4Z" fill={c} />
-      <path d="M36.73 4L42 4L30.27 61H25L36.73 4Z" fill={c} />
-      <path opacity="0.4" d="M56.87 4L72 4L59.13 61H44L56.87 4Z" fill={c} />
-      <path opacity="0.4" d="M75.78 4L110 4L97.22 61H63L75.78 4Z" fill={c} />
-      <path d="M18 0H27L18 64H3.25L18 0Z" fill="#3A3A3A" />
-      <path d="M25 0H33L21 64H13L25 0Z" fill={c} />
-      <path d="M12 0H20L8 64H0L12 0Z" fill={c} />
+      <path d="M6 0H86L80 32H0Z" fill="#141414" />
+      <path d="M6 0H86L80 32H0Z" fill={c} fillOpacity="0.14" />
+      <path d="M6 0H11L5 32H0Z" fill={c} />
+      <path d="M14 0H19L13 32H8Z" fill={c} />
       <text
-        x="104"
-        y="45"
+        x="50"
+        y="23"
         textAnchor="middle"
-        fill={c}
+        fontSize="21"
         fontStyle="italic"
         fontWeight="700"
-        style={{ fontFamily: "var(--font-display)" }}
+
+        style={{
+          fontFamily: "var(--font-display)",
+          fill: `color-mix(in srgb, ${c} 75%, white)`,
+        }}
       >
-        <tspan fontSize="42">{big}</tspan>
-        {small && <tspan fontSize="28">{small}</tspan>}
+        {text}
       </text>
     </svg>
   );
@@ -140,10 +125,13 @@ function IconBadge({
   label,
   title,
   size = "sm",
+  map,
   children,
 }: {
   label: string;
   title: string;
+  /** map_name: mostra o ícone do mapa ao lado do rótulo. */
+  map?: string;
   size?: "sm" | "lg";
   children: React.ReactNode;
 }) {
@@ -157,10 +145,11 @@ function IconBadge({
     >
       <span
         className={cn(
-          "uppercase tracking-wide text-muted-foreground",
+          "flex items-center gap-1 uppercase tracking-wide text-muted-foreground",
           size === "sm" ? "text-[10px]" : "text-xs",
         )}
       >
+        {map && <MapIcon map={map} size={14} />}
         {label}
       </span>
       <span className="flex items-center gap-2">{children}</span>
@@ -183,8 +172,9 @@ export function PremierBadge({
 export function SkillGroupBadge({
   label,
   rank,
+  map,
   size = "sm",
-}: { label: string; rank: number | null } & Size) {
+}: { label: string; rank: number | null; map?: string } & Size) {
   const valid = rank !== null && rank >= 1 && rank <= 18;
   const kind = label === "Wingman" ? "wingman" : "skillgroup";
   const src = `/icons/skillgroups/${kind}${valid ? rank : "_none"}.svg`;
@@ -194,6 +184,7 @@ export function SkillGroupBadge({
       label={label}
       title={label === "Wingman" ? "ranks.wingman" : "ranks.competitive"}
       size={size}
+      map={map}
     >
       <Image
         src={src}
