@@ -1,19 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import matches from "../../fixtures/matches.json";
-import profile from "../../fixtures/profile.json";
+import { hasFixtures, matchesFixture, profileFixture } from "@/test/data";
 import { aggregateMatches, getGroupData, matchOutcome } from "./group";
 import type { LeetifyMatch } from "./leetify";
 
 const ZINNK = "76561198344311994";
 const FALLEN = "76561197960690195";
-const ms = matches as LeetifyMatch[];
+const ms = (matchesFixture ?? []) as LeetifyMatch[];
+const profile = profileFixture as {
+  recent_matches: { id: string; outcome: string }[];
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
-describe("matchOutcome", () => {
+describe.skipIf(!hasFixtures)("matchOutcome", () => {
   it("bate com recent_matches[].outcome do perfil em todas as partidas", () => {
     const expected = new Map(
       profile.recent_matches.map((r) => [r.id, r.outcome]),
@@ -26,7 +28,7 @@ describe("matchOutcome", () => {
   });
 });
 
-describe("aggregateMatches", () => {
+describe.skipIf(!hasFixtures)("aggregateMatches", () => {
   it("flashes por round = Σ flashbang_thrown / Σ rounds_count", () => {
     const { flashesPerRound } = aggregateMatches(ms, ZINNK, new Map());
     const f = ms.reduce((s, m) => s + m.stats[0].flashbang_thrown, 0);
@@ -56,7 +58,7 @@ describe("aggregateMatches", () => {
   });
 });
 
-describe("getGroupData (USE_FIXTURES=1)", () => {
+describe.skipIf(!hasFixtures)("getGroupData (USE_FIXTURES=1)", () => {
   it("monta o grupo sem quebrar com perfil indisponível", async () => {
     vi.stubEnv("USE_FIXTURES", "1");
     vi.stubEnv("STEAM_API_KEY", "");

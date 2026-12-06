@@ -1,5 +1,6 @@
 docs
 .fixtures
+fixtures
 # Logs
 logs
 *.log

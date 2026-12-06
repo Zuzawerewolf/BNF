@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import base from "../../fixtures/profile.json";
-import { profileSchema, type LeetifyProfile } from "./leetify";
+import { makeProfile } from "@/test/data";
+import type { LeetifyProfile } from "./leetify";
 import { prettyMapName } from "./maps";
 import { barWidth, buildRanking, RANKINGS, type RankPlayer } from "./rankings";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./ranks";
 
 function player(id: string, set: (p: LeetifyProfile) => void): RankPlayer {
-  const profile = profileSchema.parse(structuredClone(base));
+  const profile = makeProfile();
   set(profile);
   return { id, name: id, profile, score: null };
 }

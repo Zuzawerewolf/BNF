@@ -21,7 +21,7 @@ const PREMIER_COLORS: Record<PremierTier, string> = {
   gold: "bg-yellow-400/20 text-yellow-300",
 };
 
-const SKILL_COLORS: Record<SkillTier, string> = {
+export const SKILL_COLORS: Record<SkillTier, string> = {
   none: "bg-secondary text-muted-foreground",
   silver: "bg-zinc-400/20 text-zinc-300",
   gold: "bg-amber-500/20 text-amber-300",

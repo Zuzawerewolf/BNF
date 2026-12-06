@@ -12,3 +12,38 @@ export function prettyMapName(map: string): string {
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join(" ");
 }
+
+export type GroupMapTotal = {
+  map: string;
+  matches: number;
+  wins: number;
+  winrate: number;
+};
+
+/**
+ * Soma partidas e vitórias de todos os amigos por mapa (do /matches).
+ * Número nosso, não do Leetify. Só entram mapas com pelo menos `minMatches`.
+ */
+export function groupMapTotals(
+  perPlayer: { map: string; matches: number; wins: number }[][],
+  minMatches = 3,
+): GroupMapTotal[] {
+  const sum = new Map<string, { matches: number; wins: number }>();
+  for (const maps of perPlayer) {
+    for (const m of maps) {
+      const t = sum.get(m.map) ?? { matches: 0, wins: 0 };
+      t.matches += m.matches;
+      t.wins += m.wins;
+      sum.set(m.map, t);
+    }
+  }
+  return [...sum]
+    .filter(([, t]) => t.matches >= minMatches)
+    .map(([map, t]) => ({ map, ...t, winrate: t.wins / t.matches }))
+    .sort(
+      (a, b) =>
+        b.winrate - a.winrate ||
+        b.matches - a.matches ||
+        a.map.localeCompare(b.map),
+    );
+}

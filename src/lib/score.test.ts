@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import base from "../../fixtures/profile.json";
 import { SCORE_COMPONENTS } from "@/config/score";
-import { profileSchema, type LeetifyProfile } from "./leetify";
+import { makeProfile } from "@/test/data";
+import type { LeetifyProfile } from "./leetify";
 import { buildRanking, RANKINGS, type RankPlayer } from "./rankings";
 import { computeGroupScores } from "./score";
 
@@ -12,7 +12,7 @@ type Patch = {
   total_matches?: number;
 };
 function profile(patch: Patch = {}): LeetifyProfile {
-  const p = profileSchema.parse(structuredClone(base));
+  const p = makeProfile();
   if ("leetify" in patch) p.ranks.leetify = patch.leetify!;
   if (patch.aim !== undefined) p.rating.aim = patch.aim;
   if (patch.winrate !== undefined) p.winrate = patch.winrate;
@@ -110,7 +110,7 @@ describe("Nota do Grupo (6.4)", () => {
     const p = profile();
     const s = computeGroupScores(new Map([["a", p]]));
     const aim = s.get("a")!.components.find((c) => c.id === "aim")!;
-    expect(aim.raw).toBe(base.rating.aim);
+    expect(aim.raw).toBe(p.rating.aim);
   });
 
   it('menos de 10 partidas → selo "poucos dados"', () => {

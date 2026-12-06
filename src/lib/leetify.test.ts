@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import profileFixture from "../../fixtures/profile.json";
+import { hasFixtures, makeProfile } from "@/test/data";
 import { getMatches, getProfile } from "./leetify";
 
 const ZINNK = "76561198344311994";
 const OTHER = "76561197960690195";
+const profileFixture = makeProfile();
 
 function mockFetch(...responses: (() => Response)[]) {
   const fn = vi.fn<typeof fetch>(async () =>
@@ -26,7 +27,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("USE_FIXTURES=1", () => {
+describe.skipIf(!hasFixtures)("USE_FIXTURES=1 (fixtures/ local)", () => {
   it("valida os fixtures reais contra os schemas", async () => {
     vi.stubEnv("USE_FIXTURES", "1");
     const p = await getProfile(ZINNK);
