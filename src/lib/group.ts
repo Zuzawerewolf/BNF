@@ -24,10 +24,24 @@ export type MapStat = {
   avgKd: number;
 };
 
-/** Perfil enxuto: tudo do /v3/profile menos recent_matches (vira sparkline). */
-export type PlayerProfile = Omit<
+const PROFILE_KEYS = [
+  "privacy_mode",
+  "winrate",
+  "total_matches",
+  "first_match_date",
+  "name",
+  "bans",
+  "steam64_id",
+  "id",
+  "ranks",
+  "rating",
+  "stats",
+] as const;
+
+/** Perfil enxuto: campos conhecidos do /v3/profile; recent_matches vira sparkline. */
+export type PlayerProfile = Pick<
   LeetifyProfile,
-  "recent_matches" | "recent_teammates"
+  (typeof PROFILE_KEYS)[number]
 > & {
   /** leetify_rating das últimas 10 partidas, da mais antiga para a mais nova. */
   sparkline: number[];
@@ -134,7 +148,7 @@ export function aggregateMatches(
 }
 
 function slimProfile(p: LeetifyProfile, friendIds: Set<string>): PlayerProfile {
-  const { recent_matches, recent_teammates, ...rest } = p;
+  const { recent_matches, recent_teammates } = p;
   const sparkline = [...recent_matches]
     .sort((a, b) => a.finished_at.localeCompare(b.finished_at))
     .slice(-10)
@@ -145,7 +159,11 @@ function slimProfile(p: LeetifyProfile, friendIds: Set<string>): PlayerProfile {
       steam64_id,
       recent_matches_count,
     }));
-  return { ...rest, sparkline, teammates };
+  const core = Object.fromEntries(PROFILE_KEYS.map((k) => [k, p[k]])) as Pick<
+    LeetifyProfile,
+    (typeof PROFILE_KEYS)[number]
+  >;
+  return { ...core, sparkline, teammates };
 }
 
 /** Junta friends.json + Leetify + Steam num objeto enxuto para a UI. */

@@ -14,7 +14,7 @@ export function ViewOnLeetify({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "relative z-10 text-sm font-bold text-leetify hover:underline",
+        "relative z-10 text-sm font-bold whitespace-nowrap text-leetify hover:underline",
         className,
       )}
     >

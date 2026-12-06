@@ -122,13 +122,18 @@ export function FaceitBadge({
   elo,
   size,
 }: { level: number | null; elo: number | null } & Size) {
+  // faceit e faceit_elo vêm separados; um pode existir sem o outro
   const value =
-    level === null ? "—" : `Nv ${level}${elo === null ? "" : ` · ${elo}`}`;
+    [level !== null && `Nv ${level}`, elo !== null && String(elo)]
+      .filter(Boolean)
+      .join(" · ") || "—";
   return (
     <Badge
       label="Faceit"
       value={value}
-      color={faceitColor(level)}
+      color={
+        level === null && elo === null ? NULL_COLOR : faceitColor(level ?? 1)
+      }
       title="ranks.faceit / ranks.faceit_elo"
       size={size}
     />
