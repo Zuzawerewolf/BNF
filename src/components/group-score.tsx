@@ -26,7 +26,7 @@ const BAR_COLORS = [
 ];
 
 /** Decomposição da nota de um jogador: barra empilhada + valor bruto do Leetify. */
-function Breakdown({ score }: { score: PlayerScore }) {
+export function Breakdown({ score }: { score: PlayerScore }) {
   return (
     <div className="space-y-3">
       <div

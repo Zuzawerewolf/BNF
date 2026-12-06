@@ -47,3 +47,11 @@ export function groupMapTotals(
         a.map.localeCompare(b.map),
     );
 }
+
+/** Tipo da partida para o badge (seção 4.3; "hltv" visto na API real). */
+export function matchTypeLabel(dataSource: string): string {
+  if (dataSource === "matchmaking") return "Premier";
+  if (dataSource === "matchmaking_competitive") return "Competitivo";
+  if (dataSource === "hltv") return "HLTV";
+  return dataSource;
+}
