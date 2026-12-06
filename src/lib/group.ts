@@ -8,7 +8,8 @@ import {
 } from "./leetify";
 import { buildRankings, type Ranking, type RankPlayer } from "./rankings";
 import { computeGroupScores, type PlayerScore } from "./score";
-import { displayName, getSteamPlayers } from "./steam";
+import { displayName } from "./names";
+import { getSteamPlayers } from "./steam";
 
 export type Outcome = "win" | "loss" | "tie";
 

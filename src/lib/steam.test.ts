@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { displayName, getSteamPlayers, initials } from "./steam";
+import { displayName, initials } from "./names";
+import { getSteamPlayers } from "./steam";
 
 const A = "76561198344311994";
 const B = "76561197960690195";
