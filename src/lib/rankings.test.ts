@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import base from "../../fixtures/profile.json";
 import { profileSchema, type LeetifyProfile } from "./leetify";
 import { prettyMapName } from "./maps";
-import { buildRanking, RANKINGS, type RankPlayer } from "./rankings";
+import { barWidth, buildRanking, RANKINGS, type RankPlayer } from "./rankings";
 import {
   formatPremier,
   premierTier,
@@ -48,6 +48,15 @@ describe("rankings", () => {
       order: "desc",
       zoeira: true,
     });
+  });
+});
+
+describe("barWidth", () => {
+  it("8% no pior, 100% no melhor, inclusive com negativos e asc", () => {
+    expect(barWidth(1.43, [1.43, -0.76], "desc")).toBe(100);
+    expect(barWidth(-0.76, [1.43, -0.76], "desc")).toBe(8);
+    expect(barWidth(450, [450, 700], "asc")).toBe(100);
+    expect(barWidth(5, [5, 5], "desc")).toBe(100);
   });
 });
 

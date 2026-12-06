@@ -169,3 +169,12 @@ export function buildRanking(def: RankingDef, players: RankPlayer[]): Ranking {
 export function buildRankings(players: RankPlayer[]): Ranking[] {
   return RANKINGS.map((def) => buildRanking(def, players));
 }
+
+/** Barra de 8% a 100% entre o pior e o melhor do grupo (funciona com negativos). */
+export function barWidth(v: number, values: number[], order: "asc" | "desc") {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  if (hi === lo) return 100;
+  const t = (v - lo) / (hi - lo);
+  return 8 + (order === "desc" ? t : 1 - t) * 92;
+}
