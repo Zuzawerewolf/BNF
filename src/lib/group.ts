@@ -64,6 +64,8 @@ export type GroupPlayer = {
   maps: MapStat[];
   /** Σ flashbang_thrown / Σ rounds_count das últimas `matches` partidas (nosso). */
   flashesPerRound: { value: number; matches: number } | null;
+  /** Σ total_kills / Σ total_deaths das últimas `matches` partidas (nosso; o /profile não tem K/D). */
+  kd: { value: number; matches: number } | null;
 };
 
 export type GroupData = {
@@ -110,6 +112,8 @@ export function aggregateMatches(
   let flashes = 0;
   let rounds = 0;
   let counted = 0;
+  let kills = 0;
+  let deaths = 0;
   for (const m of matches) {
     // Só os stats do próprio ID do friends.json (seção 4.3)
     const me = m.stats.find((s) => s.steam64_id === steam64Id);
@@ -117,6 +121,8 @@ export function aggregateMatches(
     counted++;
     flashes += me.flashbang_thrown;
     rounds += me.rounds_count;
+    kills += me.total_kills;
+    deaths += me.total_deaths;
     // O perfil já traz o resultado pronto; o placar é o fallback
     const outcome = profileOutcomes.get(m.id) ?? matchOutcome(m, steam64Id);
     const agg = byMap.get(m.map_name) ?? {
@@ -144,6 +150,7 @@ export function aggregateMatches(
     maps,
     flashesPerRound:
       rounds > 0 ? { value: flashes / rounds, matches: counted } : null,
+    kd: deaths > 0 ? { value: kills / deaths, matches: counted } : null,
   };
 }
 
@@ -196,7 +203,7 @@ export const getGroupData = cache(async (): Promise<GroupData> => {
     const agg =
       profile && m.status === "ok"
         ? aggregateMatches(m.data, id, outcomes)
-        : { maps: [], flashesPerRound: null };
+        : { maps: [], flashesPerRound: null, kd: null };
     const s = steam.get(id);
     return {
       steam64_id: id,

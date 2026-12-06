@@ -233,12 +233,6 @@ export default async function PlayerPage({ params }: Props) {
             elo={p.ranks.faceit_elo}
           />
           <SkillGroupBadge size="lg" label="Wingman" rank={p.ranks.wingman} />
-          <ValueBadge
-            size="lg"
-            label="Renown"
-            value={p.ranks.renown}
-            field="ranks.renown"
-          />
         </div>
         {p.ranks.competitive.length > 0 && (
           <>

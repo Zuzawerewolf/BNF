@@ -36,10 +36,18 @@ describe.skipIf(!hasFixtures)("aggregateMatches", () => {
     expect(flashesPerRound).toEqual({ value: f / r, matches: 100 });
   });
 
+  it("K/D = Σ total_kills / Σ total_deaths", () => {
+    const { kd } = aggregateMatches(ms, ZINNK, new Map());
+    const k = ms.reduce((s, m) => s + m.stats[0].total_kills, 0);
+    const d = ms.reduce((s, m) => s + m.stats[0].total_deaths, 0);
+    expect(kd).toEqual({ value: k / d, matches: 100 });
+  });
+
   it("ignora partidas sem o ID (só dados do friends.json)", () => {
     expect(aggregateMatches(ms, FALLEN, new Map())).toEqual({
       maps: [],
       flashesPerRound: null,
+      kd: null,
     });
   });
 
@@ -68,20 +76,25 @@ describe.skipIf(!hasFixtures)("getGroupData (USE_FIXTURES=1)", () => {
     );
     const data = await getGroupData();
 
+    // com fixtures só o zinnk tem dados; os outros aparecem indisponíveis, no fim
+    expect(data.players[0]).toMatchObject({
+      steam64_id: ZINNK,
+      status: "ok",
+      position: 1,
+    });
+    const rest = data.players.slice(1);
     expect(
-      data.players.map((p) => [p.steam64_id, p.status, p.position]),
-    ).toEqual([
-      [ZINNK, "ok", 1],
-      [FALLEN, "not_found", null],
-    ]);
+      rest.every((p) => p.status === "not_found" && p.position === null),
+    ).toBe(true);
     const z = data.players[0];
     expect(z.name).toBe("zinnk");
     expect(z.avatar).toBeNull();
     expect(z.score?.score).toBe(50);
     expect(z.profile?.sparkline).toHaveLength(10);
     expect(z.profile).not.toHaveProperty("recent_matches");
-    // recent_teammates do fixture não estão no friends.json
-    expect(z.profile?.teammates).toEqual([]);
+    // duplas: só parceiros que estão no friends.json
+    const ids = new Set(data.players.map((p) => p.steam64_id));
+    expect(z.profile?.teammates.every((t) => ids.has(t.steam64_id))).toBe(true);
     expect(data.rankings.every((r) => r.entries.length === 1)).toBe(true);
     expect(data.fetchedAt).not.toBeNull();
     // objeto enxuto: muito menor que os 258 KB de partidas

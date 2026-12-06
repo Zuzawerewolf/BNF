@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasFixtures, makeProfile } from "@/test/data";
-import { getMatches, getProfile } from "./leetify";
+import { hasFixtures, makeProfile, matchesFixture } from "@/test/data";
+import { getMatches, getProfile, matchesSchema } from "./leetify";
 
 const ZINNK = "76561198344311994";
 const OTHER = "76561197960690195";
@@ -123,5 +123,17 @@ describe("API", () => {
     );
     await Promise.all(Array.from({ length: 8 }, () => getProfile(ZINNK)));
     expect(peak).toBe(3);
+  });
+});
+
+describe.skipIf(!hasFixtures)("matchesSchema (fixtures/ local)", () => {
+  it("aceita trades null (visto na API real)", () => {
+    const [m] = structuredClone(matchesFixture) as {
+      stats: Record<string, unknown>[];
+    }[];
+    for (const k of Object.keys(m.stats[0])) {
+      if (k.startsWith("trade")) m.stats[0][k] = null;
+    }
+    expect(matchesSchema.safeParse([m]).success).toBe(true);
   });
 });

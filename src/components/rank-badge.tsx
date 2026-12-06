@@ -140,7 +140,7 @@ export function FaceitBadge({
   );
 }
 
-/** Leetify, Renown etc.: o valor exatamente como vem da API. */
+/** Valor do Leetify exatamente como vem da API (ex.: ranks.leetify). */
 export function ValueBadge({
   label,
   value,

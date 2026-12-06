@@ -67,15 +67,19 @@ export function PlayerCard({ player }: { player: GroupPlayer }) {
         <PremierBadge rating={ranks.premier} />
         <FaceitBadge level={ranks.faceit} elo={ranks.faceit_elo} />
         <SkillGroupBadge label="Wingman" rank={ranks.wingman} />
-        <ValueBadge label="Renown" value={ranks.renown} field="ranks.renown" />
       </div>
 
-      <dl className="grid grid-cols-4 gap-2">
+      <dl className="grid grid-cols-3 gap-2">
+        <MiniStat
+          label="K/D Ratio"
+          value={fmt(player.kd?.value ?? null, 2)}
+          field={`Σ total_kills / Σ total_deaths das últimas ${player.kd?.matches ?? 0} partidas (cálculo nosso)`}
+        />
         <MiniStat label="Aim" value={fmt(rating.aim)} field="rating.aim" />
         <MiniStat
-          label="Utility"
-          value={fmt(rating.utility)}
-          field="rating.utility"
+          label="Matches"
+          value={fmtInt(profile.total_matches)}
+          field="total_matches"
         />
         <MiniStat
           label="Winrate"
@@ -83,9 +87,33 @@ export function PlayerCard({ player }: { player: GroupPlayer }) {
           field="winrate"
         />
         <MiniStat
-          label="Partidas"
-          value={fmtInt(profile.total_matches)}
-          field="total_matches"
+          label="Preaim"
+          value={fmt(profile.stats.preaim)}
+          field="stats.preaim"
+        />
+        <MiniStat
+          label="Reaction"
+          value={
+            profile.stats.reaction_time_ms === null
+              ? "—"
+              : `${fmt(profile.stats.reaction_time_ms, 0)} ms`
+          }
+          field="stats.reaction_time_ms"
+        />
+        <MiniStat
+          label="Positioning"
+          value={fmt(rating.positioning)}
+          field="rating.positioning"
+        />
+        <MiniStat
+          label="Utility"
+          value={fmt(rating.utility)}
+          field="rating.utility"
+        />
+        <MiniStat
+          label="Clutching"
+          value={fmt(rating.clutch, 4)}
+          field="rating.clutch"
         />
       </dl>
 

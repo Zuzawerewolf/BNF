@@ -1,6 +1,7 @@
 docs
 .fixtures
 fixtures
+data/friends.json
 # Logs
 logs
 *.log

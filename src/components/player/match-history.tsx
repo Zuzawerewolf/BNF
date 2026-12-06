@@ -55,10 +55,10 @@ function MatchDetails({ m }: { m: MatchRow }) {
         {s.he_thrown} / {s.molotov_thrown} / {s.smoke_thrown}
       </Detail>
       <Detail label="Trade kills (feitas/chances)">
-        {s.trade_kills_succeed} / {s.trade_kill_opportunities}
+        {s.trade_kills_succeed ?? "—"} / {s.trade_kill_opportunities ?? "—"}
       </Detail>
       <Detail label="Mortes trocadas (feitas/chances)">
-        {s.traded_deaths_succeed} / {s.traded_death_opportunities}
+        {s.traded_deaths_succeed ?? "—"} / {s.traded_death_opportunities ?? "—"}
       </Detail>
       <Detail label="Rating CT">{fmt(s.ct_leetify_rating, 4)}</Detail>
       <Detail label="Rating T">{fmt(s.t_leetify_rating, 4)}</Detail>

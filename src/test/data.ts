@@ -29,7 +29,6 @@ export function makeProfile(): LeetifyProfile {
       faceit: null,
       faceit_elo: null,
       wingman: 10,
-      renown: null,
       competitive: [{ map_name: "de_nuke", rank: 12 }],
     },
     rating: {

@@ -47,7 +47,8 @@ describe("parseFriends", () => {
   it("usa steam64_id direto, sem chamar a rede", async () => {
     const fetch = mockFetch("");
     const friends = await parseFriends(friendsJson);
-    expect(friends.map((f) => f.steam64_id)).toEqual([ZINNK, FALLEN]);
+    expect(friends).toHaveLength(friendsJson.length);
+    expect(friends[0].steam64_id).toBe(ZINNK);
     expect(fetch).not.toHaveBeenCalled();
   });
 
