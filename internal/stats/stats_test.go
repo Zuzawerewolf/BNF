@@ -49,6 +49,16 @@ func TestScoreRange(t *testing.T) {
 	}
 }
 
+func TestScoreEqualWeightTies(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	a := &leetify.Profile{TotalMatches: 20, Ranks: leetify.Ranks{Leetify: f(2), Premier: f(1000)}}
+	b := &leetify.Profile{TotalMatches: 20, Ranks: leetify.Ranks{Leetify: f(0), Premier: f(20000)}}
+	s := stats.ComputeScores(map[string]*leetify.Profile{"a": a, "b": b})
+	if *s["a"].Value != 50 || *s["b"].Value != 50 {
+		t.Fatalf("peso 3 e 3: quem lidera um e fica por último no outro empata em 50; veio %v e %v", *s["a"].Value, *s["b"].Value)
+	}
+}
+
 func TestScoreRedistributesMissingWeight(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	a := &leetify.Profile{TotalMatches: 50, Ranks: leetify.Ranks{Leetify: f(2)}, Rating: leetify.Rating{Aim: f(90)}}

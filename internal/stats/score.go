@@ -6,9 +6,12 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 )
 
-// Nota do Grupo: métrica do BNF, não do Leetify. Mesma fórmula e pesos do projeto original:
-// cada componente vira 0–100 por min–max dentro do grupo, e o peso de quem não tem o valor
-// é redistribuído entre os componentes presentes.
+// Nota do Grupo: métrica do BNF, não do Leetify.
+// Leetify Rating e Premier usam escalas diferentes, então cada um vira 0–100
+// pelo menor e pelo maior valor da matilha. Os pesos são relativos (3 e 3):
+// a conta divide pelo total dos componentes que o jogador tem.
+// O HLTV Rating ficaria com peso 1, mas a API pública não envia esse número
+// e a fórmula oficial não é aberta. Não entra na conta.
 
 type ScoreComponent struct {
 	ID     string
@@ -21,14 +24,8 @@ type ScoreComponent struct {
 const LowDataMatches = 10
 
 var ScoreComponents = []ScoreComponent{
-	{"leetify", "Leetify Rating", "ranks.leetify", 0.25, func(p *leetify.Profile) *float64 { return p.Ranks.Leetify }},
-	{"aim", "Aim", "rating.aim", 0.15, func(p *leetify.Profile) *float64 { return p.Rating.Aim }},
-	{"positioning", "Positioning", "rating.positioning", 0.15, func(p *leetify.Profile) *float64 { return p.Rating.Positioning }},
-	{"utility", "Utility", "rating.utility", 0.10, func(p *leetify.Profile) *float64 { return p.Rating.Utility }},
-	{"clutch", "Clutch", "rating.clutch", 0.10, func(p *leetify.Profile) *float64 { return p.Rating.Clutch }},
-	{"opening", "Opening", "rating.opening", 0.10, func(p *leetify.Profile) *float64 { return p.Rating.Opening }},
-	{"trades", "Trade Kill Success", "stats.trade_kills_success_percentage", 0.05, func(p *leetify.Profile) *float64 { return p.Stats.TradeKillsSuccessPercentage }},
-	{"winrate", "Winrate", "winrate", 0.10, func(p *leetify.Profile) *float64 { return p.Winrate }},
+	{"leetify", "Leetify Rating", "ranks.leetify", 3, func(p *leetify.Profile) *float64 { return p.Ranks.Leetify }},
+	{"premier", "Premier", "ranks.premier", 3, func(p *leetify.Profile) *float64 { return p.Ranks.Premier }},
 }
 
 type ComponentScore struct {

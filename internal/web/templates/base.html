@@ -60,7 +60,7 @@
 </html>
 {{end}}
 
-{{define "avatar"}}{{/* . = player; tamanho vem da classe */}}{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="64" height="64" loading="lazy" decoding="async">{{else}}{{initials .Name}}{{end}}{{end}}
+{{define "avatar"}}{{/* . = player; a foto é a maior que a Steam entrega (184). O tamanho na tela vem da classe. */}}{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="184" height="184" loading="lazy" decoding="async">{{else}}{{initials .Name}}{{end}}{{end}}
 
 {{define "prem"}}{{if has .}}<span class="prem {{tier .}}" title="Premier">{{premier .}}</span>{{else}}<span class="prem none">sem Premier</span>{{end}}{{end}}
 

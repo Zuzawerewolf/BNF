@@ -1,7 +1,7 @@
 {{define "player"}}{{template "head" .}}
 {{$d := .}}{{$p := .P}}
 <div class="hero">
-  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.AvatarFull}}<img src="{{$p.AvatarFull}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
+  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
   <div>
     <div class="hero-top">
       <div>

@@ -185,7 +185,11 @@ func Build(s *store.Snapshot, now time.Time) *View {
 			p.SteamURL = f.SteamURL
 		}
 		if sp, okp := s.Steam[f.Steam64ID]; okp {
-			p.Persona, p.Avatar, p.AvatarFull = sp.PersonaName, sp.AvatarMedium, sp.AvatarFull
+			p.Persona, p.AvatarFull = sp.PersonaName, sp.AvatarFull
+			p.Avatar = sp.AvatarFull
+			if p.Avatar == "" {
+				p.Avatar = sp.AvatarMedium
+			}
 		}
 		if e != nil {
 			p.Status, p.FetchedAt = e.Status, e.FetchedAt

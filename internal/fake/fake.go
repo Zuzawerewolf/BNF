@@ -144,7 +144,8 @@ func (w *World) Snapshot(now time.Time) *store.Snapshot {
 		pl := w.Players[id]
 		s.Friends = append(s.Friends, pl.Friend)
 		s.Steam[id] = steam.Player{SteamID: id, PersonaName: "persona-" + id[len(id)-2:],
-			AvatarMedium: "https://avatars.steamstatic.com/" + id + "_medium.jpg"}
+			AvatarMedium: "https://avatars.steamstatic.com/" + id + "_medium.jpg",
+			AvatarFull:   "https://avatars.steamstatic.com/" + id + "_full.jpg"}
 		switch {
 		case pl.Status == 404:
 			s.Entries[id] = &store.Entry{Status: leetify.StatusNotFound, FetchedAt: now}
