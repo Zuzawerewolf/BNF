@@ -391,7 +391,7 @@ func TestWeekClipSendsOnceUntilANewWeekHasANewPlay(t *testing.T) {
 	b.OnView(context.Background(), view("velho", old), now)
 	b.OnView(context.Background(), view("velho", old), now.Add(time.Hour))
 	got := ft.sentTo(-100)
-	if len(got) != 1 || !strings.Contains(got[0], "Clip da semana") || !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "11/10") {
+	if len(got) != 1 || !strings.Contains(got[0], "Clip da semana") || !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "11/10") || strings.Contains(got[0], "A conta leva") {
 		t.Fatalf("primeiro aviso: %q", got)
 	}
 	ft.mu.Lock()

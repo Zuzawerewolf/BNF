@@ -178,7 +178,7 @@ func weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week, site str
 	if day(w.From) == day(w.To) {
 		when = "Em " + day(w.To)
 	}
-	return fmt.Sprintf("Clip da semana 🐾 <b>%s</b> — %s.\n%s essa foi a jogada mais forte da matilha. A conta leva kills, clutch e headshot, e deixa view e bônus de gravação de fora.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+	return fmt.Sprintf("Clip da semana 🐾 <b>%s</b> — %s.\n%s essa foi a jogada mais forte da matilha.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
 		esc(clipName(v, featured.SteamID)), esc(featured.Title), when, site, featured.ID)
 }
 
