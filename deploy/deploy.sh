@@ -22,7 +22,8 @@ SRC="$BNF_HOME/src"
 STATE="$BNF_HOME/state"
 ENV_FILE="$BNF_HOME/bnf.env"
 
-if [ "$(hostname -s)" != "$BNF_HOST" ]; then
+host=$(hostname -s)
+if [ "${host,,}" != "${BNF_HOST,,}" ]; then
   echo "deploy.sh: este script só roda na $BNF_HOST" >&2
   exit 1
 fi
