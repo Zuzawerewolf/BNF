@@ -1613,3 +1613,23 @@ td .mapcell img {
   color: var(--ink-3);
   font-size: 0.85rem;
 }
+.clip .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+.clip .act {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 700 0.82rem/1.2 var(--body);
+  border-radius: 999px;
+  padding: 8px 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.clip .act:hover {
+  background: var(--bean);
+}

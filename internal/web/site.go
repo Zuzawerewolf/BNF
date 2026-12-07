@@ -32,7 +32,7 @@ const (
 	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
-	csp         = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg; media-src https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg; media-src https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -73,6 +73,7 @@ type Site struct {
 	tmpl    *template.Template
 	static  map[string]*asset
 	cssPath string
+	jsPath  string
 	pages   atomic.Pointer[map[string]*asset]
 	ready   atomic.Bool
 	updated atomic.Int64
@@ -113,10 +114,17 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
 			return nil
 		}
-		if rel == "app.css" {
+		if rel == "app.css" || rel == "clip.js" {
 			sum := sha256.Sum256(body)
-			s.cssPath = "/s/app." + hex.EncodeToString(sum[:6]) + ".css"
-			s.static[s.cssPath] = newAsset(body, "text/css; charset=utf-8", hashedCache, 200)
+			hashed := "/s/" + strings.TrimSuffix(rel, path.Ext(rel)) + "." + hex.EncodeToString(sum[:6]) + path.Ext(rel)
+			ctype := "text/css; charset=utf-8"
+			if rel == "clip.js" {
+				ctype = "text/javascript; charset=utf-8"
+				s.jsPath = hashed
+			} else {
+				s.cssPath = hashed
+			}
+			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
 			return nil
 		}
 		s.static["/s/"+rel] = newAsset(body, ctype, staticCache, 200)
@@ -166,7 +174,7 @@ func (s *Site) render(name string, d pageData) ([]byte, error) {
 
 // Update renderiza todas as páginas de uma vez e troca o conjunto inteiro atomicamente.
 func (s *Site) Update(v *stats.View, now time.Time) error {
-	base := pageData{V: v, Now: now, CSS: s.cssPath, BaseURL: s.BaseURL, Bot: s.Bot}
+	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot}
 	pages := map[string]*asset{}
 	add := func(p, name string, d pageData, status int) error {
 		body, err := s.render(name, d)

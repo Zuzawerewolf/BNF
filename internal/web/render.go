@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ type pageData struct {
 	V       *stats.View
 	Now     time.Time
 	CSS     string
+	JS      string
 	BaseURL string
 	Bot     string
 
@@ -176,6 +178,7 @@ var funcs = template.FuncMap{
 	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
 	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
 	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
+	"q":        url.QueryEscape,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one

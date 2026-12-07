@@ -128,6 +128,9 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	if !strings.Contains(body, "Ace na Mirage") || strings.Contains(body, "Nao entra") || !strings.Contains(body, "https://media2.allstar.gg/ok.mp4") {
 		t.Fatal("a página de clips não ficou só com quem está na lista")
 	}
+	if !strings.Contains(body, "https://t.me/share/url?url=") || !strings.Contains(body, `data-copy="https://allstar.gg/clip?clip=ok"`) || !strings.Contains(body, `data-copy="https://media2.allstar.gg/ok.mp4"`) {
+		t.Fatal("o clip não tem os botões de enviar e copiar")
+	}
 	if !strings.Contains(get(s, "GET", "/").Body.String(), "/clips#c-ok") {
 		t.Fatal("a home não aponta para o clip")
 	}
@@ -233,8 +236,11 @@ func TestNoScriptsAndSafeOutput(t *testing.T) {
 	}
 	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/player/" + fake.ID(1)} {
 		body := get(s, "GET", p).Body.String()
-		if strings.Contains(body, "<script") {
-			t.Errorf("%s tem <script>: nome sem escape ou script na página", p)
+		if strings.Contains(body, "<script>alert") || strings.Contains(body, "alert(1)</script>") {
+			t.Errorf("%s não escapou o nome", p)
+		}
+		if strings.Count(body, "<script") != 1 || !strings.Contains(body, `src="/s/clip.`) {
+			t.Errorf("%s deveria ter só o script de copiar o link", p)
 		}
 	}
 }

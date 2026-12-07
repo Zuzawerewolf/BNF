@@ -11,7 +11,7 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 - Com os dados, ele renderiza todas as páginas, comprime em gzip e troca o conjunto inteiro de uma vez. Uma visita lê HTML pronto da memória, com ETag e 304.
 - A página Clips pede ao Allstar os highlights de CS2 só de quem está em `data/friends.json`, na ordem que o Allstar considera melhor, com no máximo quatro por pessoa. Não usa chave. Se a busca falha, ficam os clips anteriores.
 - O cache em disco (`DATA_DIR/cache.json`) faz o site voltar na hora quando o processo reinicia.
-- Sem JavaScript, sem CDN externa e com CSP fechado. As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
+- Sem CDN externa e com CSP fechado. O único script copia o link do clip. As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
 - Na troca de versão, as duas instâncias dividem a porta (`SO_REUSEPORT`) e uma trava em `DATA_DIR/leader.lock` garante que só uma delas busque dados e rode a bot. Cada instância tem o próprio `/healthz` em `HEALTH_LISTEN`.
 
 ## Diretrizes do Leetify

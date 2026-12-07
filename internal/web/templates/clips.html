@@ -37,6 +37,14 @@
     <a class="who" href="/player/{{$c.SteamID}}">{{if $p}}{{$p.Name}}{{else}}{{$c.SteamID}}{{end}}</a>
     <b>{{$c.Title}}</b>
     <span class="meta">{{if gt $c.Duration 0}}{{$c.Duration}}s · {{end}}{{if not $c.CreatedAt.IsZero}}{{dt $c.CreatedAt}} · {{end}}<a href="https://allstar.gg/clip?clip={{$c.ID}}" rel="noopener">no Allstar</a></span>
+    {{$name := $c.SteamID}}{{if $p}}{{$name = $p.Name}}{{end}}
+    {{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
+    {{$blurb := printf "Clip da matilha: %s — %s" $name $c.Title}}
+    <span class="acts">
+      <a class="act" href="https://t.me/share/url?url={{q $page}}&text={{q $blurb}}" rel="noopener">Enviar no Telegram</a>
+      <button type="button" class="act" data-copy="{{$page}}">Copiar link</button>
+      <button type="button" class="act" data-copy="{{$c.URL}}">Copiar vídeo</button>
+    </span>
   </figcaption>
 </figure>
 {{end}}
