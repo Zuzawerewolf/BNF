@@ -34,11 +34,18 @@ func env(k, def string) string {
 
 func main() {
 	health := flag.Bool("healthcheck", false, "consulta /healthz e sai com 0 se estiver no ar")
+	pause := flag.Bool("pause", false, "só segura a rede do container até receber SIGTERM")
 	flag.Parse()
 
 	listen := env("LISTEN", ":8080")
 	if *health {
-		os.Exit(healthcheck(listen))
+		os.Exit(healthcheck(env("HEALTH_LISTEN", listen)))
+	}
+	if *pause {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		<-ctx.Done()
+		stop()
+		return
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -161,6 +168,18 @@ func run(log *slog.Logger, listen string) error {
 		}
 	}()
 	log.Info("ouvindo", "addr", listen, "amigos", len(list), "intervalo", interval)
+
+	// Com duas instâncias na mesma porta, o /healthz de LISTEN pode cair na outra.
+	// HEALTH_LISTEN dá a cada instância um endereço só dela para o healthcheck.
+	if addr := os.Getenv("HEALTH_LISTEN"); addr != "" {
+		hl, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		hs := &http.Server{Handler: site, ReadHeaderTimeout: 5 * time.Second}
+		go hs.Serve(hl)
+		defer hs.Close()
+	}
 
 	// Só uma instância busca dados e roda o bot. Durante a troca de versão as duas
 	// servem o site; a nova assume quando a antiga solta a trava.

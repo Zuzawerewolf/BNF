@@ -10,5 +10,5 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/bnf /bnf
 USER 1000:1000
 ENV DATA_DIR=/data LISTEN=:8080
-HEALTHCHECK --interval=10s --timeout=4s --start-period=10s --retries=3 CMD ["/bnf", "-healthcheck"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --start-interval=1s --retries=3 CMD ["/bnf", "-healthcheck"]
 ENTRYPOINT ["/bnf"]

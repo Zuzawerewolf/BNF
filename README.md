@@ -11,7 +11,7 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 - Com os dados, ele renderiza todas as páginas, comprime em gzip e troca o conjunto inteiro de uma vez. Uma visita lê HTML pronto da memória, com ETag e 304.
 - O cache em disco (`DATA_DIR/cache.json`) faz o site voltar na hora quando o processo reinicia.
 - Sem JavaScript, sem CDN externa e com CSP fechado. As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
-- Na troca de versão, as duas instâncias dividem a porta (`SO_REUSEPORT`) e uma trava em `DATA_DIR/leader.lock` garante que só uma delas busque dados e rode a bot.
+- Na troca de versão, as duas instâncias dividem a porta (`SO_REUSEPORT`) e uma trava em `DATA_DIR/leader.lock` garante que só uma delas busque dados e rode a bot. Cada instância tem o próprio `/healthz` em `HEALTH_LISTEN`.
 
 ## Diretrizes do Leetify
 
@@ -38,6 +38,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `DATA_DIR` | `./data-local` | cache, estado da bot e trava |
 | `BASE_URL` | `https://badnewsfurs.com.br` | links nas mensagens da bot |
 | `REFRESH_INTERVAL` | `10m` | intervalo entre buscas (mínimo `1m`) |
+| `HEALTH_LISTEN` | | `/healthz` só desta instância |
 | `FRIENDS_FILE` | `data/friends.json` embutido | lista de amigos alternativa |
 
 Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público.
@@ -53,7 +54,14 @@ Os testes sobem um Leetify, uma Steam e um Telegram falsos (`internal/fake`) com
 
 ## Deploy
 
-O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.env` (600) e os dados em `~/bnf-site/state`. O `deploy/bnf-site-deploy.timer` confere a `main` a cada 5 minutos. Quando ela muda, o `deploy/deploy.sh` constrói a imagem, sobe a versão nova na mesma porta, espera o `/healthz` e só então desliga a antiga. Se a nova não ficar saudável, a antiga continua no ar.
+O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.env` (600) e os dados em `~/bnf-site/state`. O `deploy/bnf-site-deploy.timer` confere a `main` a cada 5 minutos. Quando ela muda, o `deploy/deploy.sh` faz o seguinte:
+
+1. Constrói a imagem, e os testes rodam no build.
+2. Sobe a versão nova dentro da rede do container `bnf-net`, que publica a porta e não muda entre versões.
+3. Espera o healthcheck da própria instância nova.
+4. Só então desliga a antiga. Se a nova não ficar saudável, a antiga continua no ar.
+
+As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba conexão. Para voltar uma versão, rode `git -C ~/bnf-site/src checkout <commit>` e depois `deploy.sh --force`.
 
 ## Bot
 

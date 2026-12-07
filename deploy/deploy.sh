@@ -1,9 +1,16 @@
 #!/bin/bash
-# Atualiza o site sem derrubar: sobe a versão nova na mesma porta (SO_REUSEPORT),
-# espera o /healthz e só então desliga a antiga. Se a nova não ficar saudável, a antiga continua.
+# Atualiza o site sem derrubar.
+#
+# O container bnf-net só segura a rede e publica a porta pelo Docker; ele não muda entre versões.
+# Cada versão do site entra na rede dele (--network container:bnf-net) e abre a mesma porta
+# com SO_REUSEPORT. A versão nova sobe ao lado da antiga, passa no healthcheck dela mesma
+# e só então a antiga é desligada. Se a nova não ficar saudável, a antiga continua.
+#
+# A porta precisa ser publicada pelo Docker: na loona, a chain ts-input do Tailscale descarta
+# pacotes de 100.64.0.0/10 que chegam no INPUT, então rede host não recebe o proxy da NetBird.
 #
 # Uso: deploy.sh          # só faz algo se a main mudou
-#      deploy.sh --force  # reconstrói mesmo sem mudança
+#      deploy.sh --force  # sobe de novo mesmo sem mudança
 set -euo pipefail
 
 # O checkout abaixo pode trocar este arquivo enquanto o bash ainda o lê.
@@ -16,11 +23,13 @@ trap 'rm -f "$BNF_DEPLOY_COPY"' EXIT
 
 : "${BNF_HOME:=/home/zuza/bnf-site}"
 : "${BNF_HOST:=loona}"
-: "${BNF_LISTEN:=100.105.195.180:3080}"
+: "${BNF_PUBLISH:=100.105.195.180:3080:8080}"
 : "${BNF_BRANCH:=main}"
 SRC="$BNF_HOME/src"
 STATE="$BNF_HOME/state"
 ENV_FILE="$BNF_HOME/bnf.env"
+HARDEN=(--user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges
+  --log-opt max-size=10m --log-opt max-file=3 --restart unless-stopped)
 
 host=$(hostname -s)
 if [ "${host,,}" != "${BNF_HOST,,}" ]; then
@@ -32,7 +41,7 @@ flock -n 9 || { echo "outro deploy em andamento"; exit 0; }
 
 git -C "$SRC" fetch -q origin "$BNF_BRANCH"
 remote=$(git -C "$SRC" rev-parse "origin/$BNF_BRANCH")
-running=$(docker ps --filter label=bnf.site=1 --format '{{.Label "bnf.rev"}}' | head -1)
+running=$(docker ps --filter label=bnf.app=1 --format '{{.Label "bnf.rev"}}' | head -1)
 if [ "${1:-}" != "--force" ] && [ "$remote" = "$running" ]; then
   exit 0
 fi
@@ -41,24 +50,30 @@ tag="bnf-site:${remote:0:12}"
 echo "construindo $tag"
 docker build -q -t "$tag" "$SRC" >/dev/null
 
-old=$(docker ps -a --filter label=bnf.site=1 --format '{{.Names}}')
-new=bnf-a
-if echo "$old" | grep -qx bnf-a; then new=bnf-b; fi
+if [ "$(docker inspect -f '{{.State.Running}}' bnf-net 2>/dev/null)" != true ]; then
+  docker rm -f bnf-net >/dev/null 2>&1 || true
+  docker tag "$tag" bnf-site:net
+  docker network inspect bnf >/dev/null 2>&1 || docker network create bnf >/dev/null
+  docker run -d --name bnf-net --network bnf -p "$BNF_PUBLISH" "${HARDEN[@]}" \
+    --memory 16m --pids-limit 16 --no-healthcheck bnf-site:net -pause >/dev/null
+fi
+
+old=$(docker ps -a --filter label=bnf.app=1 --format '{{.Names}}')
+new=bnf-a health=127.0.0.1:8191
+if echo "$old" | grep -qx bnf-a; then new=bnf-b health=127.0.0.1:8192; fi
 docker rm -f "$new" >/dev/null 2>&1 || true
 
 mkdir -p "$STATE"
 docker run -d --name "$new" \
-  --label bnf.site=1 --label "bnf.rev=$remote" \
-  --network host --user 1000:1000 \
-  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --label bnf.app=1 --label "bnf.rev=$remote" \
+  --network container:bnf-net "${HARDEN[@]}" \
   --memory 256m --pids-limit 256 \
-  --log-opt max-size=10m --log-opt max-file=3 \
-  --restart unless-stopped \
-  --env-file "$ENV_FILE" -e "LISTEN=$BNF_LISTEN" -e DATA_DIR=/data \
+  --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data \
   -v "$STATE:/data" \
   "$tag" >/dev/null
 
-for _ in $(seq 1 60); do
+status=starting
+for _ in $(seq 1 90); do
   status=$(docker inspect -f '{{.State.Health.Status}}' "$new" 2>/dev/null || echo gone)
   [ "$status" = healthy ] && break
   if [ "$status" = gone ] || [ "$(docker inspect -f '{{.State.Running}}' "$new")" != true ]; then
@@ -79,5 +94,5 @@ for c in $old; do
 done
 echo "no ar: $new (${remote:0:12})"
 
-# Guarda as 3 imagens mais novas para rollback rápido.
-docker images bnf-site --format '{{.Repository}}:{{.Tag}}' | tail -n +4 | xargs -r docker rmi >/dev/null 2>&1 || true
+# Guarda as 3 imagens mais novas para rollback rápido; bnf-site:net fica.
+docker images bnf-site --format '{{.Tag}}' | grep -vx net | tail -n +4 | sed 's/^/bnf-site:/' | xargs -r docker rmi >/dev/null 2>&1 || true
