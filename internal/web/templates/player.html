@@ -2,7 +2,7 @@
 {{$d := .}}{{$p := .P}}
 <div class="hero{{if fifa $p}} has-fifa{{end}}">
   {{template "fifa" .}}
-  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}{{fx $p}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
+  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}{{fx $p}}">{{template "fxring" $p}}<span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
   <div>
     <div class="hero-top">
       <div>
@@ -93,7 +93,7 @@
     <div class="card-head"><h2 id="h-mates">Com quem joga</h2></div>
     <ul class="rows compact">
       {{range $i, $m := $p.Mates}}{{if lt $i 6}}{{$q := $d.Player $m.ID}}
-      <li><a class="row{{fx $q}}" href="/player/{{$q.ID}}">
+      <li><a class="row{{fx $q}}" href="/player/{{$q.ID}}">{{template "fxl" $q}}
         <span class="av sm" style="--h:{{hue $q.ID}}">{{template "avatar" $q}}</span>
         <span class="who"><b>{{$q.Name}}</b><small>{{$m.Matches}} {{plural $m.Matches "partida" "partidas"}} juntos</small></span>
         {{if $m.WinsKnown}}<span class="val">{{pct $m.Wins $m.Matches}}<small>vitórias</small></span>{{end}}
