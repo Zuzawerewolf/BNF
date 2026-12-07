@@ -16,11 +16,11 @@
 <ul class="maplist">
   {{range .V.Maps}}
   <li class="card mapcard">
-    <div class="mc-top">
-      {{with mapIcon .Map}}<img src="{{.}}" alt="" width="44" height="44" loading="lazy">{{end}}
+    <a class="mc-top" href="/mapas/{{.Map}}">
+      {{with mapIcon .Map}}<img src="{{.}}" alt="" width="64" height="64" loading="lazy">{{end}}
       <div class="mc-name"><b>{{mapName .Map}}</b><small>{{.Matches}} {{plural .Matches "partida" "partidas"}}</small></div>
       <div class="mc-wr"><b>{{pct .Wins .Matches}}</b><small>vitórias</small></div>
-    </div>
+    </a>
     <span class="track" role="img" aria-label="{{pct .Wins .Matches}} de vitórias"><i style="--w:{{pct .Wins .Matches}}"></i></span>
     <div class="mc-best">{{if .Best}}{{$p := $d.Player .Best}}<span class="meta">Quem manda</span><a class="chip" href="/player/{{$p.ID}}"><span class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>{{$p.Name}}</a>{{else}}<span class="meta">Ninguém com 5 partidas aqui ainda</span>{{end}}</div>
   </li>

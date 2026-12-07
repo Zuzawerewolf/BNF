@@ -55,11 +55,20 @@ type pageData struct {
 	Ring     template.HTML
 
 	MapSummary *mapSummary
+	MapRows    []mapRow
+	MapID      string
 }
 
 type mapSummary struct {
 	Matches, Wins int
 	Best, Worst   *stats.GroupMap
+}
+
+type mapRow struct {
+	P       *stats.Player
+	Matches int
+	Wins    int
+	Rating  *float64
 }
 
 // summarizeMaps só considera mapa com 10 partidas ou mais para melhor e pior.
@@ -86,6 +95,30 @@ func summarizeMaps(ms []stats.GroupMap) *mapSummary {
 		s.Worst = nil
 	}
 	return s
+}
+
+// mapBoard lista todo mundo que jogou nesse mapa, do que mais jogou para o que menos jogou.
+func mapBoard(v *stats.View, name string) []mapRow {
+	var rows []mapRow
+	for _, p := range v.Players {
+		for _, m := range p.Maps {
+			if m.Map != name || m.Matches == 0 {
+				continue
+			}
+			rows = append(rows, mapRow{P: p, Matches: m.Matches, Wins: m.Wins, Rating: m.Rating})
+		}
+	}
+	slices.SortFunc(rows, func(a, b mapRow) int {
+		ar, br := -1.0, -1.0
+		if a.Rating != nil {
+			ar = *a.Rating
+		}
+		if b.Rating != nil {
+			br = *b.Rating
+		}
+		return cmp.Or(cmp.Compare(b.Matches, a.Matches), cmp.Compare(br, ar), strings.Compare(a.P.Name, b.P.Name))
+	})
+	return rows
 }
 
 type barLine struct {
@@ -209,15 +242,14 @@ func radar(bars []barLine) template.HTML {
 	if len(axes) < 3 {
 		return ""
 	}
-	const cx, cy, r = 160.0, 112.0, 76.0
+	const cx, cy, r = 100.0, 100.0, 86.0
 	n := float64(len(axes))
 	pt := func(i int, value float64) (float64, float64) {
 		ang := -math.Pi/2 + 2*math.Pi*float64(i)/n
 		s := math.Max(0, math.Min(1, value/100))
 		return cx + r*s*math.Cos(ang), cy + r*s*math.Sin(ang)
 	}
-	var grid, mine, avg strings.Builder
-	labels := make([]string, 0, len(axes))
+	var grid, mine, avg, legend strings.Builder
 	for i, x := range axes {
 		gx, gy := pt(i, 100)
 		fmt.Fprintf(&grid, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, cx, cy, gx, gy)
@@ -227,24 +259,19 @@ func radar(bars []barLine) template.HTML {
 			ax0, ay0 := pt(i, x.a)
 			fmt.Fprintf(&avg, "%.1f,%.1f ", ax0, ay0)
 		}
-		lx, ly := cx+(r+18)*math.Cos(-math.Pi/2+2*math.Pi*float64(i)/n), cy+(r+18)*math.Sin(-math.Pi/2+2*math.Pi*float64(i)/n)
-		anchor := "middle"
-		switch {
-		case lx < cx-8:
-			anchor = "end"
-		case lx > cx+8:
-			anchor = "start"
+		fmt.Fprintf(&legend, `<li><b>%s</b> %s`, template.HTMLEscapeString(x.label), template.HTMLEscapeString(fixed(x.v, 0)))
+		if x.hasA {
+			fmt.Fprintf(&legend, `<small>média %s</small>`, template.HTMLEscapeString(fixed(x.a, 0)))
 		}
-		labels = append(labels, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="%s">%s %s</text>`,
-			lx, ly+4, anchor, template.HTMLEscapeString(x.label), template.HTMLEscapeString(fixed(x.v, 0))))
+		legend.WriteString(`</li>`)
 	}
 	avgPoly := ""
 	if avg.Len() > 0 {
 		avgPoly = fmt.Sprintf(`<polygon class="avg" points="%s"/>`, strings.TrimSpace(avg.String()))
 	}
 	return template.HTML(fmt.Sprintf(
-		`<svg viewBox="0 0 320 210" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/>%s</svg>`,
-		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), strings.Join(labels, "")))
+		`<svg viewBox="4 4 192 192" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/></svg><ul class="radar-key">%s</ul>`,
+		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), legend.String()))
 }
 
 func ringPoints(pt func(int, float64) (float64, float64), n int, value float64) string {
@@ -283,7 +310,7 @@ func spark(vals []float64) template.HTML {
 	if hi-lo < 1e-9 {
 		hi = lo + 1
 	}
-	const w, h, pad = 300.0, 70.0, 6.0
+	const w, h, pad = 300.0, 120.0, 8.0
 	x := func(i int) float64 { return pad + float64(i)*(w-2*pad)/float64(len(vals)-1) }
 	y := func(v float64) float64 { return pad + (hi-v)/(hi-lo)*(h-2*pad) }
 	var pts, dots strings.Builder
@@ -292,7 +319,7 @@ func spark(vals []float64) template.HTML {
 		fmt.Fprintf(&dots, `<circle class="dot" cx="%.1f" cy="%.1f" r="3.5"/>`, x(i), y(v))
 	}
 	return template.HTML(fmt.Sprintf(
-		`<svg viewBox="0 0 %.0f %.0f" preserveAspectRatio="none" role="img" aria-label="Leetify Rating nas últimas %d partidas"><line class="zero" x1="0" x2="%.0f" y1="%.1f" y2="%.1f"/><polyline class="line" points="%s"/>%s</svg>`,
+		`<svg viewBox="0 0 %.0f %.0f" role="img" aria-label="Leetify Rating nas últimas %d partidas"><line class="zero" x1="0" x2="%.0f" y1="%.1f" y2="%.1f"/><polyline class="line" points="%s"/>%s</svg>`,
 		w, h, len(vals), w, y(0), y(0), strings.TrimSpace(pts.String()), dots.String()))
 }
 

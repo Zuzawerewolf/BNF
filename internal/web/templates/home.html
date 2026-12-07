@@ -51,11 +51,22 @@
   <div class="sec-head"><h2 id="h-dest">Destaques</h2><a href="/ranks">Todos os ranks</a></div>
   <div class="hl">
     {{range .Highlights}}
+    {{if .P2}}
+    <div class="card">
+      <span class="k">{{.Label}}</span>
+      <span class="who duo">
+        <a href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span>{{.P.Name}}</a>
+        <a href="/player/{{.P2.ID}}"><span class="av sm" style="--h:{{hue .P2.ID}}">{{template "avatar" .P2}}</span>{{.P2.Name}}</a>
+      </span>
+      <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
+    </div>
+    {{else}}
     <a class="card" href="/player/{{.P.ID}}">
       <span class="k">{{.Label}}</span>
-      <span class="who"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span>{{if .P2}}<span class="av sm" style="--h:{{hue .P2.ID}}">{{template "avatar" .P2}}</span>{{end}}<span>{{.P.Name}}{{if .P2}} + {{.P2.Name}}{{end}}</span></span>
+      <span class="who"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.P.Name}}</span></span>
       <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
     </a>
+    {{end}}
     {{end}}
   </div>
 </section>

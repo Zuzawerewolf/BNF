@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -33,6 +34,8 @@ const (
 	hashedCache = "public, max-age=31536000, immutable"
 	csp         = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+
+var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
 
 type asset struct {
 	body   []byte
@@ -100,7 +103,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 			ctype = "image/svg+xml"
 		}
 		if strings.HasPrefix(rel, "maps/") {
-			knownMaps[strings.TrimSuffix(path.Base(rel), ".webp")] = true
+			knownMaps[strings.TrimSuffix(path.Base(rel), path.Ext(rel))] = true
 		}
 		if rel == "app.css" {
 			sum := sha256.Sum256(body)
@@ -194,6 +197,21 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 	maps.MapSummary = summarizeMaps(v.Maps)
 	if err := add("/mapas", "mapas", maps, 200); err != nil {
 		return err
+	}
+	seenMap := map[string]bool{}
+	for _, m := range v.Maps {
+		if seenMap[m.Map] || !mapPath.MatchString(m.Map) {
+			continue
+		}
+		seenMap[m.Map] = true
+		d := base
+		d.Path, d.Nav = "/mapas/"+m.Map, "mapas"
+		d.Title, d.MapID = MapName(m.Map), m.Map
+		d.Desc = fmt.Sprintf("Como cada um da matilha vai em %s.", MapName(m.Map))
+		d.MapRows = mapBoard(v, m.Map)
+		if err := add(d.Path, "mapa", d, 200); err != nil {
+			return err
+		}
 	}
 
 	nota := base

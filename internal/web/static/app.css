@@ -768,13 +768,21 @@ details.more[open] > summary {
   display: flex;
   gap: var(--s2);
   overflow-x: auto;
-  padding: 2px 0 var(--s3);
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  padding: 2px 0 var(--s2);
   margin: 0 calc(-1 * var(--s4)) var(--s3);
   padding-inline: var(--s4);
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-3) transparent;
 }
 .jump::-webkit-scrollbar {
-  display: none;
+  display: block;
+  height: 8px;
+}
+.jump::-webkit-scrollbar-thumb {
+  background: var(--ink-3);
+  border-radius: 99px;
 }
 .jump a {
   flex: none;
@@ -792,7 +800,7 @@ details.more[open] > summary {
 }
 .rank-grid {
   display: grid;
-  gap: var(--s4);
+  gap: var(--s3);
 }
 @media (min-width: 760px) {
   .rank-grid {
@@ -990,8 +998,8 @@ details.more[open] > summary {
 }
 .spark svg {
   width: 100%;
-  height: 70px;
-  overflow: visible;
+  height: auto;
+  display: block;
 }
 .spark .zero {
   stroke: var(--line);
@@ -1152,7 +1160,15 @@ td .mapcell img {
 @media (min-width: 900px) {
   .two {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    align-items: start;
+    align-items: stretch;
+  }
+  .two > div > section {
+    height: 100%;
+  }
+  .two .rows.card,
+  .two .feed {
+    height: 36rem;
+    overflow: auto;
   }
   .two > div > section:first-child {
     margin-top: 0;
@@ -1270,10 +1286,15 @@ td .mapcell img {
   align-items: center;
   gap: var(--s3);
 }
+.mc-top {
+  text-decoration: none;
+  color: inherit;
+}
 .mc-top img {
-  width: 44px;
-  height: 44px;
+  width: 64px;
+  height: 64px;
   flex: none;
+  border-radius: 10px;
 }
 .mc-name {
   flex: 1;
@@ -1367,16 +1388,63 @@ td .mapcell img {
   font: 700 11px var(--body);
   fill: var(--ink-2);
 }
+.radar-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2) var(--s4);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.radar-key li {
+  font-weight: 700;
+}
+.radar-key small {
+  display: block;
+  color: var(--ink-3);
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+.mlist img.sg {
+  width: auto;
+  height: 32px;
+  justify-self: end;
+}
+.who.duo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.who.duo a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.map-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.map-title img {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
 
 .cols {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  height: 72px;
+  justify-content: center;
+  gap: 8px;
+  height: 96px;
   padding: 0 var(--s4) var(--s3);
 }
 .cols i {
-  flex: 1;
+  flex: 0 0 16px;
+  width: 16px;
   height: var(--h);
   min-height: 4px;
   border-radius: 6px 6px 2px 2px;

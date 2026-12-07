@@ -127,7 +127,7 @@
     <div class="card-head"><h2 id="h-comp">Competitivo por mapa</h2></div>
     <ul class="mlist">
       {{range .SkillMap}}
-      <li><span>{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span><span class="what"><b>{{mapName .Map}}</b><small>{{sgName .Rank}}</small></span><img src="{{sgIcon .Rank}}" alt="{{sgName .Rank}}" width="58" height="24" loading="lazy" style="width:auto;height:24px"></li>
+      <li><span>{{with mapIcon .Map}}<img src="{{.}}" alt="" width="40" height="40" loading="lazy">{{end}}</span><span class="what"><b>{{mapName .Map}}</b><small>{{sgName .Rank}}</small></span><img class="sg" src="{{sgIcon .Rank}}" alt="{{sgName .Rank}}" width="118" height="48" loading="lazy"></li>
       {{end}}
     </ul>
   </div>

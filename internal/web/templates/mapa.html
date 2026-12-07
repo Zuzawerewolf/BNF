@@ -1,0 +1,21 @@
+{{define "mapa"}}{{template "head" .}}
+<div class="intro">
+  <p class="meta"><a href="/mapas">Mapas</a></p>
+  <h1 class="map-title">{{with mapIcon .MapID}}<img src="{{.}}" alt="" width="64" height="64">{{end}}{{.Title}}</h1>
+  <p>Quem da matilha jogou aqui nas partidas recentes. Vitórias e rating médio são contas nossas.</p>
+</div>
+{{if .MapRows}}
+<ol class="rows card">
+  {{range $i, $r := .MapRows}}
+  <li><a class="row" href="/player/{{$r.P.ID}}">
+    <span class="pos">{{pos $i}}</span>
+    <span class="av" style="--h:{{hue $r.P.ID}}">{{template "avatar" $r.P}}</span>
+    <span class="who"><b>{{$r.P.Name}}</b><small>{{$r.Matches}} {{plural $r.Matches "partida" "partidas"}} · {{pct $r.Wins $r.Matches}} de vitórias</small></span>
+    <span class="val">{{signed $r.Rating 2}}<small>rating</small></span>
+  </a></li>
+  {{end}}
+</ol>
+{{else}}
+<div class="card empty"><svg aria-hidden="true"><use href="#paw"/></svg><p>Ninguém da matilha tem partida recente neste mapa.</p></div>
+{{end}}
+{{template "foot" .}}{{end}}

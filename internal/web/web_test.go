@@ -183,6 +183,13 @@ func TestLeetifyGuidelines(t *testing.T) {
 	if !strings.Contains(player, `aria-label="Rating comparado com a média da matilha"`) || !strings.Contains(player, "Winrate") {
 		t.Error("página do jogador sem o gráfico de rating ou a taxa de vitória")
 	}
+	if strings.Contains(player, "preserveAspectRatio=\"none\"") {
+		t.Error("o gráfico de forma não pode esticar fora da proporção")
+	}
+	mirage := get(s, "GET", "/mapas/de_mirage").Body.String()
+	if !strings.Contains(mirage, "Alfa") || !strings.Contains(mirage, "href=\"/mapas\"") {
+		t.Error("página do mapa sem a lista de quem jogou")
+	}
 	if regexp.MustCompile(`Aim[^<]*</[^>]+>\s*<[^>]+>\s*88%`).MatchString(player) || strings.Contains(player, ">88%<") {
 		t.Error("Aim não leva %")
 	}

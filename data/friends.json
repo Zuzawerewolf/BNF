@@ -128,8 +128,14 @@
   {
     "nome": "Fumacinha",
     "steam64_id": "76561198362484898"
-  },{
+  },  {
     "nome": "Kiwa",
     "steam64_id": "76561198145246320"
+  },
+  {
+    "nome": "Dot",
+    "steam64_id": "76561198192568467",
+    "leetify_url": "https://leetify.com/app/profile/76561198192568467",
+    "steam_url": "https://steamcommunity.com/profiles/76561198192568467"
   }
 ]
