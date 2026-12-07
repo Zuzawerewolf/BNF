@@ -1,0 +1,155 @@
+{{define "player"}}{{template "head" .}}
+{{$d := .}}{{$p := .P}}
+<div class="hero">
+  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.AvatarFull}}<img src="{{$p.AvatarFull}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
+  <div>
+    <h1>{{$p.Name}}</h1>
+    <p class="sub">{{if $p.Position}}{{$p.Position}}º na Nota do Grupo{{else}}Fora da Nota do Grupo{{end}}{{if and $p.Persona (ne $p.Persona $p.Name)}} · {{$p.Persona}} na Steam{{end}}</p>
+    <p class="links"><a class="vol" href="{{$p.LeetifyURL}}" rel="noopener">View on Leetify</a><a class="steam" href="{{$p.SteamURL}}" rel="noopener">Perfil na Steam</a></p>
+  </div>
+</div>
+
+{{if not $p.Available}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  <h2>{{reason $p}}</h2>
+  {{if eq $p.Status "not_found"}}<p>Para entrar no ranking, é só fazer login uma vez em leetify.com com a conta da Steam.</p>
+  {{else if eq $p.Status "private"}}<p>Nas configurações de privacidade do Leetify, deixe o perfil público. Enquanto estiver privado, o BNF não mostra nada.</p>
+  {{else}}<p>O Leetify não respondeu para esse perfil nas últimas horas. Assim que voltar, os números aparecem aqui.</p>{{end}}
+</div>
+{{else}}
+{{$pr := $p.Profile}}
+<section aria-label="Ranks">
+  <div class="kpis">
+    <div class="card kpi"><span class="k">Nota do Grupo <span class="tag ours">nossa</span></span><span class="v">{{fmt $p.ScoreValue 0 1}}</span>{{if lowdata $p}}<small>poucas partidas, nota instável</small>{{end}}</div>
+    <div class="card kpi"><span class="k">Premier</span><span class="v">{{template "prem" $pr.Ranks.Premier}}</span></div>
+    <div class="card kpi"><span class="k">Leetify Rating</span><span class="v">{{signed $pr.Ranks.Leetify 2}}</span></div>
+    <div class="card kpi"><span class="k">FACEIT Elo</span><span class="v">{{int $pr.Ranks.FaceitElo}}</span></div>
+  </div>
+</section>
+
+<div class="two">
+<div>
+<section aria-labelledby="h-rating">
+  <div class="card">
+    <div class="card-head"><h2 id="h-rating">Rating</h2><span class="meta">traço = média da matilha</span></div>
+    <div class="bars">
+      {{range .Bars}}
+      <div class="bar">
+        <div class="lbl">{{.Label}} <span>{{int .Value}}</span></div>
+        <div class="track"><div class="fill" style="--w:{{width .Value 100}}"></div>{{if has .Avg}}<i class="avg" style="--a:{{width .Avg 100}}" title="Média da matilha: {{int .Avg}}"></i>{{end}}</div>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-stats">
+  <div class="card">
+    <div class="card-head"><h2 id="h-stats">Números do Leetify</h2></div>
+    <div class="grid-stats">
+      {{range .Leetify}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">acima da média</small>{{else if eq .Cmp "down"}}<small class="cmp down">abaixo da média</small>{{end}}</div>{{end}}
+    </div>
+  </div>
+</section>
+
+{{if .Ours}}
+<section aria-labelledby="h-ours">
+  <div class="card">
+    <div class="card-head"><h2 id="h-ours">Nas partidas recentes</h2><span class="tag ours">nossa conta</span></div>
+    <div class="grid-stats">
+      {{range .Ours}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">acima da média</small>{{else if eq .Cmp "down"}}<small class="cmp down">abaixo da média</small>{{end}}</div>{{end}}
+      <div><span class="k">Sequência</span><span class="v">{{streak $p.Streak}}</span></div>
+    </div>
+    {{if not $p.HistFrom.IsZero}}<p class="note">{{len $p.Matches}} partidas, de {{dt $p.HistFrom}} a {{dt $p.HistTo}}.</p>{{end}}
+  </div>
+</section>
+{{end}}
+
+{{if $p.Spark}}
+<section aria-labelledby="h-forma">
+  <div class="card">
+    <div class="card-head"><h2 id="h-forma">Forma</h2>{{template "form" $p.Form}}</div>
+    <div class="spark">{{spark $p.Spark}}</div>
+    <p class="note">Leetify Rating das últimas {{len $p.Spark}} partidas, da mais antiga para a mais nova. A linha tracejada é o zero.</p>
+  </div>
+</section>
+{{end}}
+</div>
+
+<div>
+{{if $p.Mates}}
+<section aria-labelledby="h-mates">
+  <div class="card">
+    <div class="card-head"><h2 id="h-mates">Com quem joga</h2></div>
+    <ul class="rows compact">
+      {{range $i, $m := $p.Mates}}{{if lt $i 6}}{{$q := $d.Player $m.ID}}
+      <li><a class="row" href="/player/{{$q.ID}}">
+        <span class="av sm" style="--h:{{hue $q.ID}}">{{template "avatar" $q}}</span>
+        <span class="who"><b>{{$q.Name}}</b><small>{{$m.Matches}} {{plural $m.Matches "partida" "partidas"}} juntos</small></span>
+        <span class="val">{{pct $m.Wins $m.Matches}}<small>vitórias</small></span>
+      </a></li>
+      {{end}}{{end}}
+    </ul>
+  </div>
+</section>
+{{end}}
+
+{{if $p.Maps}}
+<section aria-labelledby="h-maps">
+  <div class="card">
+    <div class="card-head"><h2 id="h-maps">Mapas</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Mapa</th><th scope="col">Partidas</th><th scope="col">Vitórias</th><th scope="col">Rating médio</th></tr></thead>
+        <tbody>
+          {{range $p.Maps}}
+          <tr><td><span class="mapcell">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="24" height="24" loading="lazy">{{end}}{{mapName .Map}}</span></td><td>{{.Matches}}</td><td>{{pct .Wins .Matches}}</td><td>{{signed .Rating 3}}</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Rating médio e vitórias por mapa são contas nossas.</p>
+  </div>
+</section>
+{{end}}
+
+{{if .SkillMap}}
+<section aria-labelledby="h-comp">
+  <div class="card">
+    <div class="card-head"><h2 id="h-comp">Competitivo por mapa</h2></div>
+    <ul class="mlist">
+      {{range .SkillMap}}
+      <li><span>{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span><span class="what"><b>{{mapName .Map}}</b><small>{{sgName .Rank}}</small></span><img src="{{sgIcon .Rank}}" alt="{{sgName .Rank}}" width="58" height="24" loading="lazy" style="width:auto;height:24px"></li>
+      {{end}}
+    </ul>
+  </div>
+</section>
+{{end}}
+
+{{if .Recent}}
+<section aria-labelledby="h-partidas">
+  <div class="card">
+    <div class="card-head"><h2 id="h-partidas">Partidas</h2></div>
+    <ul class="mlist">{{range .Recent}}{{template "match-row" .}}{{end}}</ul>
+    {{if .Older}}
+    <details class="more">
+      <summary>Mais {{len .Older}} partidas</summary>
+      <ul class="mlist">{{range .Older}}{{template "match-row" .}}{{end}}</ul>
+    </details>
+    {{end}}
+  </div>
+</section>
+{{end}}
+</div>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "match-row"}}
+<li>
+  <span>{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
+  <span class="what"><b>{{mapName .Map}}</b>{{if gt .Multi5k 0}}<span class="badge">ACE</span>{{else if gt .Multi4k 0}}<span class="badge">4K</span>{{end}}<small>{{source .DataSource}} · {{dt .FinishedAt}}</small><span class="line2">{{.Kills}}/{{.Deaths}}/{{.Assists}} · K/D {{kdOf .Kills .Deaths}} · DPR {{num .DPR 1}} · Rating {{signed .Rating 3}}</span></span>
+  <span class="r out-{{.Outcome}}">{{.MyScore}}–{{.TheirScore}}</span>
+</li>
+{{end}}

@@ -1,0 +1,289 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/friends"
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+)
+
+// MaxAge é o limite das diretrizes do Leetify para cache temporário.
+const MaxAge = 8 * time.Hour
+
+// PlayerMatch guarda só a linha do próprio jogador de cada partida do /matches.
+type PlayerMatch struct {
+	ID          string    `json:"id"`
+	FinishedAt  time.Time `json:"finished_at"`
+	Map         string    `json:"map"`
+	DataSource  string    `json:"data_source"`
+	Banned      bool      `json:"banned,omitempty"`
+	Outcome     string    `json:"outcome"`
+	MyScore     int       `json:"my_score"`
+	TheirScore  int       `json:"their_score"`
+	Kills       int       `json:"kills"`
+	Deaths      int       `json:"deaths"`
+	Assists     int       `json:"assists"`
+	HSKills     int       `json:"hs_kills"`
+	Rounds      int       `json:"rounds"`
+	Damage      int       `json:"damage"`
+	MVPs        int       `json:"mvps"`
+	Multi3k     int       `json:"multi3k"`
+	Multi4k     int       `json:"multi4k"`
+	Multi5k     int       `json:"multi5k"`
+	Rating      *float64  `json:"rating"`
+	DPR         *float64  `json:"dpr"`
+	FlashThrown int       `json:"flash_thrown"`
+	FlashFoe    int       `json:"flash_foe"`
+	FlashFriend int       `json:"flash_friend"`
+}
+
+type Entry struct {
+	Status    leetify.Status   `json:"status"`
+	Profile   *leetify.Profile `json:"profile,omitempty"`
+	Matches   []PlayerMatch    `json:"matches,omitempty"`
+	FetchedAt time.Time        `json:"fetched_at"`
+	MatchesAt time.Time        `json:"matches_at"`
+}
+
+type Snapshot struct {
+	UpdatedAt time.Time               `json:"updated_at"`
+	Friends   []friends.Friend        `json:"friends"`
+	Entries   map[string]*Entry       `json:"entries"`
+	Steam     map[string]steam.Player `json:"steam"`
+	SteamAt   time.Time               `json:"steam_at"`
+}
+
+// Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
+func (s *Snapshot) Expire(now time.Time) {
+	for id, e := range s.Entries {
+		if e.Status == leetify.StatusOK && now.Sub(e.FetchedAt) > MaxAge {
+			s.Entries[id] = &Entry{Status: leetify.StatusError, FetchedAt: e.FetchedAt}
+			continue
+		}
+		if e.Matches != nil && now.Sub(e.MatchesAt) > MaxAge {
+			e.Matches = nil
+		}
+	}
+}
+
+func Load(path string, now time.Time) (*Snapshot, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var s Snapshot
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return nil, err
+	}
+	if s.Entries == nil {
+		s.Entries = map[string]*Entry{}
+	}
+	s.Expire(now)
+	return &s, nil
+}
+
+func Save(path string, s *Snapshot) error {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+type Refresher struct {
+	Leetify   *leetify.Client
+	Steam     *steam.Client
+	Friends   []friends.Friend
+	CachePath string
+	Log       *slog.Logger
+
+	mu   sync.Mutex
+	last *Snapshot
+}
+
+func (r *Refresher) LastUpdated() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.last == nil {
+		return time.Time{}
+	}
+	return r.last.UpdatedAt
+}
+
+func (r *Refresher) Seed(s *Snapshot) {
+	r.mu.Lock()
+	r.last = s
+	r.mu.Unlock()
+}
+
+// Refresh busca todo mundo e devolve um snapshot novo; nunca altera o anterior.
+func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
+	r.mu.Lock()
+	prev := r.last
+	r.mu.Unlock()
+	if prev == nil {
+		prev = &Snapshot{Entries: map[string]*Entry{}}
+	}
+	now := time.Now().UTC()
+	next := &Snapshot{
+		UpdatedAt: now,
+		Friends:   r.Friends,
+		Entries:   make(map[string]*Entry, len(r.Friends)),
+		Steam:     prev.Steam,
+		SteamAt:   prev.SteamAt,
+	}
+	ids := make([]string, len(r.Friends))
+	for i, f := range r.Friends {
+		ids[i] = f.Steam64ID
+	}
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	sem := make(chan struct{}, 3)
+	for _, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			e := r.fetchOne(ctx, id, prev.Entries[id], now)
+			mu.Lock()
+			next.Entries[id] = e
+			mu.Unlock()
+		}()
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		players, err := r.Steam.Summaries(ctx, ids)
+		if err != nil {
+			r.Log.Warn("steam falhou, mantendo nomes e avatares anteriores", "err", err)
+		}
+		if len(players) > 0 {
+			merged := make(map[string]steam.Player, len(ids))
+			for id, p := range prev.Steam {
+				merged[id] = p
+			}
+			for id, p := range players {
+				merged[id] = p
+			}
+			next.Steam, next.SteamAt = merged, now
+		}
+	}()
+	wg.Wait()
+	next.Expire(now)
+
+	r.mu.Lock()
+	r.last = next
+	r.mu.Unlock()
+	if r.CachePath != "" {
+		if err := os.MkdirAll(filepath.Dir(r.CachePath), 0o700); err == nil {
+			if err := Save(r.CachePath, next); err != nil {
+				r.Log.Error("não consegui salvar o cache", "err", err)
+			}
+		}
+	}
+	return next
+}
+
+func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now time.Time) *Entry {
+	fresh := func(t time.Time) bool { return !t.IsZero() && now.Sub(t) <= MaxAge }
+
+	p, at, err := r.Leetify.Profile(ctx, id)
+	switch {
+	case errors.Is(err, leetify.ErrNotFound):
+		return &Entry{Status: leetify.StatusNotFound, FetchedAt: now}
+	case err != nil:
+		r.Log.Warn("leetify perfil falhou", "id", id, "err", err)
+		if prev != nil && prev.Status == leetify.StatusOK && fresh(prev.FetchedAt) {
+			return prev
+		}
+		return &Entry{Status: leetify.StatusError, FetchedAt: now}
+	case p.PrivacyMode != "public":
+		return &Entry{Status: leetify.StatusPrivate, FetchedAt: now}
+	}
+
+	e := &Entry{Status: leetify.StatusOK, Profile: p, FetchedAt: at}
+	outcomes := make(map[string]string, len(p.RecentMatches))
+	for _, m := range p.RecentMatches {
+		outcomes[m.ID] = m.Outcome
+	}
+	ms, mat, err := r.Leetify.Matches(ctx, id)
+	switch {
+	case err == nil:
+		e.Matches, e.MatchesAt = Trim(ms, id, outcomes), mat
+	case prev != nil && fresh(prev.MatchesAt):
+		r.Log.Warn("leetify partidas falhou, usando cache", "id", id, "err", err)
+		e.Matches, e.MatchesAt = prev.Matches, prev.MatchesAt
+	default:
+		r.Log.Warn("leetify partidas falhou", "id", id, "err", err)
+	}
+	return e
+}
+
+// Trim reduz cada partida à linha do jogador, mais nova primeiro.
+// O /matches só traz a linha de quem foi consultado; quem jogou junto sai do cruzamento por ID.
+func Trim(ms []leetify.Match, id string, outcomes map[string]string) []PlayerMatch {
+	out := make([]PlayerMatch, 0, len(ms))
+	for _, m := range ms {
+		var me *leetify.MatchPlayerStats
+		for i := range m.Stats {
+			if m.Stats[i].Steam64ID == id {
+				me = &m.Stats[i]
+				break
+			}
+		}
+		if me == nil {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, m.FinishedAt)
+		if err != nil {
+			continue
+		}
+		pm := PlayerMatch{
+			ID: m.ID, FinishedAt: t, Map: m.MapName, DataSource: m.DataSource, Banned: m.HasBannedPlayer,
+			Kills: int(me.TotalKills), Deaths: int(me.TotalDeaths), Assists: int(me.TotalAssists),
+			HSKills: int(me.TotalHSKills), Rounds: int(me.RoundsCount), Damage: int(me.TotalDamage),
+			MVPs: int(me.MVPs), Multi3k: int(me.Multi3k), Multi4k: int(me.Multi4k), Multi5k: int(me.Multi5k),
+			Rating: me.LeetifyRating, DPR: me.DPR,
+			FlashThrown: int(me.FlashbangThrown), FlashFoe: int(me.FlashbangHitFoe), FlashFriend: int(me.FlashbangHitFriend),
+		}
+		for _, ts := range m.TeamScores {
+			if ts.TeamNumber == me.InitialTeamNumber {
+				pm.MyScore = int(ts.Score)
+			} else {
+				pm.TheirScore = int(ts.Score)
+			}
+		}
+		switch o := outcomes[m.ID]; o {
+		case "win", "loss", "tie":
+			pm.Outcome = o
+		default:
+			switch {
+			case pm.MyScore > pm.TheirScore:
+				pm.Outcome = "win"
+			case pm.MyScore < pm.TheirScore:
+				pm.Outcome = "loss"
+			default:
+				pm.Outcome = "tie"
+			}
+		}
+		out = append(out, pm)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].FinishedAt.After(out[j].FinishedAt) })
+	return out
+}

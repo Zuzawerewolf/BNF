@@ -1,0 +1,99 @@
+{{define "home"}}{{template "head" .}}
+{{$d := .}}
+<div class="intro">
+  <h1>Quem tá carregando a matilha</h1>
+  <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
+</div>
+
+{{$nota := .V.Ranking "nota"}}
+{{if and $nota (ge (len $nota.Entries) 3)}}
+<section aria-labelledby="h-podio">
+  <h2 id="h-podio" class="skip">Pódio da Nota do Grupo</h2>
+  <div class="podium">
+    {{range $i, $e := first 3 $nota.Entries}}{{$p := $d.Player $e.ID}}
+    <a class="card pod{{if eq $i 0}} first{{end}}" href="/player/{{$p.ID}}">
+      {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
+      <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
+      <span class="ring tier-{{tier $p.Profile.Ranks.Premier}}"><span class="av {{if eq $i 0}}xl{{else}}lg{{end}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></span>
+      <span class="name">{{$p.Name}}</span>
+      <span class="score">{{fmtv $e.Value 0 1}}<small>Nota do Grupo</small></span>
+      {{template "prem" $p.Profile.Ranks.Premier}}
+      {{template "form" $p.Form}}
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{if .Highlights}}
+<section aria-labelledby="h-dest">
+  <div class="sec-head"><h2 id="h-dest">Destaques</h2><a href="/ranks">Todos os ranks</a></div>
+  <div class="hl">
+    {{range .Highlights}}
+    <a class="card" href="/player/{{.P.ID}}">
+      <span class="k">{{.Label}}</span>
+      <span class="who"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span>{{if .P2}}<span class="av sm" style="--h:{{hue .P2.ID}}">{{template "avatar" .P2}}</span>{{end}}<span>{{.P.Name}}{{if .P2}} + {{.P2.Name}}{{end}}</span></span>
+      <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<div class="two">
+<div>
+<section aria-labelledby="h-todos">
+  <div class="sec-head"><h2 id="h-todos">A matilha toda</h2><a href="/nota">Como a nota funciona</a></div>
+  <ol class="rows card">
+    {{range .V.Players}}{{if .Available}}
+    <li><a class="row" href="/player/{{.ID}}">
+      <span class="pos">{{.Position}}</span>
+      <span class="av" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
+      <span class="who"><b>{{.Name}}</b><small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small></span>
+      <span class="side">{{template "prem" .Profile.Ranks.Premier}}</span>
+      <span class="val">{{fmt .ScoreValue 0 1}}<small>nota</small></span>
+    </a></li>
+    {{end}}{{end}}
+  </ol>
+  {{if .Unavailable}}
+  <details class="card off" style="margin-top:var(--s3)">
+    <summary>{{len .Unavailable}} {{plural (len .Unavailable) "amigo" "amigos"}} sem dados no Leetify</summary>
+    <ul class="rows compact">
+      {{range .Unavailable}}
+      <li><a class="row" href="/player/{{.ID}}">
+        <span class="av sm" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
+        <span class="who"><b>{{.Name}}</b><small>{{reason .}}</small></span>
+      </a></li>
+      {{end}}
+    </ul>
+    <p class="note">Para aparecer aqui, a pessoa entra uma vez em leetify.com com a Steam e deixa o perfil público.</p>
+  </details>
+  {{end}}
+</section>
+</div>
+
+<div>
+<section aria-labelledby="h-feed">
+  <div class="sec-head"><h2 id="h-feed">Últimas partidas</h2></div>
+  {{if .Feed}}
+  <ul class="feed">
+    {{range .Feed}}
+    <li class="card match">
+      <span class="map">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
+      <span class="what"><b>{{mapName .Map}}</b><small>{{source .DataSource}} · {{$d.Ago .At}}</small></span>
+      <span class="res {{.Outcome}}">{{.MyScore}}–{{.TheirScore}}<small>{{outcome .Outcome}}</small></span>
+      <span class="who">
+        {{range .Players}}{{$p := $d.Player .ID}}
+        <a class="chip" href="/player/{{.ID}}"><span class="av" style="--h:{{hue .ID}}">{{template "avatar" $p}}</span>{{$p.Name}} <em>{{.Kills}}/{{.Deaths}}</em>{{if gt .Multi5k 0}} <span class="big">ACE</span>{{else if gt .Multi4k 0}} <span class="big">4K</span>{{end}}</a>
+        {{end}}
+      </span>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="card empty"><svg aria-hidden="true"><use href="#paw"/></svg><p>Nenhuma partida recente ainda. A matilha tá dormindo.</p></div>
+  {{end}}
+</section>
+</div>
+</div>
+{{template "foot" .}}{{end}}

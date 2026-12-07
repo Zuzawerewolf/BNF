@@ -1,0 +1,9 @@
+[Unit]
+Description=Atualiza o site do BNF quando a main do fork muda
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=zuza
+ExecStart=/home/zuza/bnf-site/src/deploy/deploy.sh

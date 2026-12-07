@@ -1,0 +1,140 @@
+package store_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+func refresher(t *testing.T, w *fake.World) *store.Refresher {
+	t.Helper()
+	ls, ss := w.Leetify(), fake.Steam()
+	t.Cleanup(ls.Close)
+	t.Cleanup(ss.Close)
+	lc := leetify.NewClient(fake.Key)
+	lc.BaseURL, lc.MinGap = ls.URL, 0
+	sc := steam.NewClient(fake.SteamKey)
+	sc.BaseURL = ss.URL
+	return &store.Refresher{Leetify: lc, Steam: sc, Friends: w.Friends(),
+		CachePath: filepath.Join(t.TempDir(), "cache.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+}
+
+func TestRefreshStatuses(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	s := r.Refresh(context.Background())
+
+	want := map[string]leetify.Status{
+		fake.ID(1): leetify.StatusOK, fake.ID(5): leetify.StatusOK,
+		fake.ID(6): leetify.StatusPrivate, fake.ID(7): leetify.StatusNotFound,
+	}
+	for id, st := range want {
+		if got := s.Entries[id].Status; got != st {
+			t.Errorf("%s: status %q, queria %q", id, got, st)
+		}
+	}
+	if s.Entries[fake.ID(6)].Profile != nil {
+		t.Error("perfil privado não pode guardar dado")
+	}
+	if n := len(s.Entries[fake.ID(1)].Matches); n != 6 {
+		t.Errorf("Alfa: %d partidas, queria 6", n)
+	}
+	if p := s.Steam[fake.ID(1)]; p.PersonaName == "" || p.AvatarMedium == "" {
+		t.Errorf("steam sem nome ou avatar: %+v", p)
+	}
+	if w.BadKey.Load() != 0 {
+		t.Error("cliente mandou a chave errada")
+	}
+}
+
+func TestRefreshRetriesOn429(t *testing.T) {
+	w := fake.New(time.Now())
+	w.FailOnce[fake.ID(2)] = true
+	r := refresher(t, w)
+	s := r.Refresh(context.Background())
+	if s.Entries[fake.ID(2)].Status != leetify.StatusOK {
+		t.Fatalf("depois do 429 deveria tentar de novo; status %q", s.Entries[fake.ID(2)].Status)
+	}
+}
+
+func TestRefreshKeepsFreshCacheOnError(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	r.Refresh(context.Background())
+
+	w.Mutate(func(w *fake.World) { w.Players[fake.ID(1)].Status = 503 })
+	r.Leetify.Attempts = 1
+	s := r.Refresh(context.Background())
+	e := s.Entries[fake.ID(1)]
+	if e.Status != leetify.StatusOK || e.Profile == nil {
+		t.Fatalf("com cache de menos de 8 h, erro do Leetify deveria manter o anterior; veio %q", e.Status)
+	}
+}
+
+func TestPrivateDropsOldData(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	r.Refresh(context.Background())
+
+	w.Mutate(func(w *fake.World) { w.Players[fake.ID(1)].Profile.PrivacyMode = "private" })
+	s := r.Refresh(context.Background())
+	if e := s.Entries[fake.ID(1)]; e.Status != leetify.StatusPrivate || e.Profile != nil || e.Matches != nil {
+		t.Fatalf("perfil que virou privado precisa sumir: %+v", e)
+	}
+}
+
+func TestSaveLoadExpire(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	s := r.Refresh(context.Background())
+
+	got, err := store.Load(r.CachePath, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != len(s.Entries) || got.Entries[fake.ID(1)].Profile == nil {
+		t.Fatal("cache salvo não voltou igual")
+	}
+
+	old, err := store.Load(r.CachePath, time.Now().Add(store.MaxAge+time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := old.Entries[fake.ID(1)]
+	if e.Profile != nil || e.Matches != nil || e.Status != leetify.StatusError {
+		t.Fatalf("dado com mais de 8 h tem que ser apagado ao carregar: %+v", e)
+	}
+}
+
+func TestTrimOutcomeAndOrder(t *testing.T) {
+	r := func(v float64) *float64 { return &v }
+	ms := []leetify.Match{
+		{ID: "a", FinishedAt: "2026-01-01T10:00:00Z", TeamScores: []leetify.TeamScore{{TeamNumber: 2, Score: 13}, {TeamNumber: 3, Score: 5}},
+			Stats: []leetify.MatchPlayerStats{{Steam64ID: "me", InitialTeamNumber: 3, TotalKills: 10, LeetifyRating: r(0.1)}}},
+		{ID: "b", FinishedAt: "2026-01-02T10:00:00Z", TeamScores: []leetify.TeamScore{{TeamNumber: 2, Score: 13}, {TeamNumber: 3, Score: 5}},
+			Stats: []leetify.MatchPlayerStats{{Steam64ID: "me", InitialTeamNumber: 2}}},
+		{ID: "c", FinishedAt: "2026-01-03T10:00:00Z", Stats: []leetify.MatchPlayerStats{{Steam64ID: "outro"}}},
+		{ID: "d", FinishedAt: "lixo", Stats: []leetify.MatchPlayerStats{{Steam64ID: "me"}}},
+	}
+	got := store.Trim(ms, "me", map[string]string{"b": "tie"})
+	if len(got) != 2 {
+		t.Fatalf("queria 2 partidas, veio %d", len(got))
+	}
+	if got[0].ID != "b" || got[1].ID != "a" {
+		t.Errorf("ordem errada: %s, %s", got[0].ID, got[1].ID)
+	}
+	if got[0].Outcome != "tie" {
+		t.Errorf("outcome do perfil tem prioridade; veio %q", got[0].Outcome)
+	}
+	if got[1].Outcome != "loss" || got[1].MyScore != 5 || got[1].TheirScore != 13 {
+		t.Errorf("placar pelo time inicial errado: %+v", got[1])
+	}
+}

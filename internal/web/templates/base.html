@@ -1,0 +1,69 @@
+{{define "head"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{if .Title}}{{.Title}} · {{end}}Bad News Furs</title>
+<meta name="description" content="{{.Desc}}">
+<meta name="theme-color" content="#fbf5ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1820" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="{{if .Title}}{{.Title}} · {{end}}Bad News Furs">
+<meta property="og:description" content="{{.Desc}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{.BaseURL}}{{.Path}}">
+<meta property="og:image" content="{{.BaseURL}}/s/og.png">
+<link rel="canonical" href="{{.BaseURL}}{{.Path}}">
+<link rel="icon" href="/s/paw.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/s/apple-touch-icon.png">
+<link rel="preload" href="/s/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/s/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://avatars.fastly.steamstatic.com">
+<link rel="stylesheet" href="{{.CSS}}">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+<symbol id="paw" viewBox="0 0 64 64"><path d="M32 30c10 0 19 8.6 19 17.2 0 6.4-5.3 10.3-11.4 10.3-3.4 0-5.3-1.6-7.6-1.6s-4.2 1.6-7.6 1.6C18.3 57.5 13 53.6 13 47.2 13 38.6 22 30 32 30z"/><ellipse cx="11.5" cy="28" rx="6" ry="8" transform="rotate(-24 11.5 28)"/><ellipse cx="23.5" cy="14.5" rx="6.6" ry="8.6" transform="rotate(-8 23.5 14.5)"/><ellipse cx="40.5" cy="14.5" rx="6.6" ry="8.6" transform="rotate(8 40.5 14.5)"/><ellipse cx="52.5" cy="28" rx="6" ry="8" transform="rotate(24 52.5 28)"/></symbol>
+<symbol id="i-ranks" viewBox="0 0 24 24"><path fill="currentColor" d="M3.5 13h5v8h-5zM9.5 6h5v15h-5zM15.5 10h5v11h-5z" opacity=".9"/></symbol>
+<symbol id="i-maps" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></symbol>
+<symbol id="i-nota" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></symbol>
+</svg>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Bad News Furs, início">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--accent)" d="M32 30c10 0 19 8.6 19 17.2 0 6.4-5.3 10.3-11.4 10.3-3.4 0-5.3-1.6-7.6-1.6s-4.2 1.6-7.6 1.6C18.3 57.5 13 53.6 13 47.2 13 38.6 22 30 32 30z"/><g fill="var(--bean)"><ellipse cx="11.5" cy="28" rx="6" ry="8" transform="rotate(-24 11.5 28)"/><ellipse cx="23.5" cy="14.5" rx="6.6" ry="8.6" transform="rotate(-8 23.5 14.5)"/><ellipse cx="40.5" cy="14.5" rx="6.6" ry="8.6" transform="rotate(8 40.5 14.5)"/><ellipse cx="52.5" cy="28" rx="6" ry="8" transform="rotate(24 52.5 28)"/></g></svg>
+      <span>Bad News Furs<small>CS2 da matilha</small></span>
+    </a>
+    <nav class="nav" aria-label="Principal">
+      <a href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#paw"/></svg>Início</a>
+      <a href="/ranks" {{if eq .Nav "ranks"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-ranks"/></svg>Ranks</a>
+      <a href="/mapas" {{if eq .Nav "mapas"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-maps"/></svg>Mapas</a>
+      <a href="/nota" {{if eq .Nav "nota"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-nota"/></svg>A nota</a>
+    </nav>
+  </div>
+</header>
+<main id="conteudo" class="wrap">
+{{end}}
+
+{{define "foot"}}
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <svg class="trail" viewBox="0 0 120 22" aria-hidden="true"><use href="#paw" x="0" y="6" width="14" height="14" transform="rotate(-20 7 13)"/><use href="#paw" x="30" y="0" width="14" height="14" transform="rotate(10 37 7)"/><use href="#paw" x="62" y="7" width="14" height="14" transform="rotate(-15 69 14)"/><use href="#paw" x="94" y="1" width="14" height="14" transform="rotate(12 101 8)"/></svg>
+    <p>Dados do Leetify atualizados às {{clock .V.UpdatedAt}}. A página não espera o Leetify: os números ficam guardados por no máximo 8 horas e são buscados de novo a cada poucos minutos.</p>
+    {{if .Bot}}<p>Quer os avisos no Telegram? Chama a <a href="https://t.me/{{.Bot}}">@{{.Bot}}</a> no grupo e manda <b>/assinar</b>.</p>{{end}}
+    <p>Ideia e primeira versão do <a href="https://github.com/viniciusnxar/BNF">zinnk</a>. Código em <a href="https://github.com/Zuzawerewolf/BNF">github.com/Zuzawerewolf/BNF</a>.</p>
+    <a class="lf" href="https://leetify.com/" rel="noopener"><img class="light" src="/s/brand/leetify-light-bg.png" width="135" height="56" alt="Data provided by Leetify"><img class="dark" src="/s/brand/leetify-dark-bg.png" width="135" height="58" alt="Data provided by Leetify"></a>
+  </div>
+</footer>
+</body>
+</html>
+{{end}}
+
+{{define "avatar"}}{{/* . = player; tamanho vem da classe */}}{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="64" height="64" loading="lazy" decoding="async">{{else}}{{initials .Name}}{{end}}{{end}}
+
+{{define "prem"}}{{if has .}}<span class="prem {{tier .}}" title="Premier">{{premier .}}</span>{{else}}<span class="prem none">sem Premier</span>{{end}}{{end}}
+
+{{define "form"}}<span class="form" aria-label="Últimas partidas, da mais antiga para a mais nova">{{range .}}<i class="{{.}}" title="{{outcome .}}">{{letter .}}</i>{{end}}</span>{{end}}
+
+{{define "medal"}}<span class="medal pl-{{.}}"><svg viewBox="0 0 64 64" aria-label="{{.}}º lugar"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{.}}</text></svg></span>{{end}}

@@ -1,70 +1,64 @@
-# BNF
+# Bad News Furs 🐾
 
-Ranking de CS2 do grupo de amigos. Data Provided by Leetify.
+Ranking de CS2 da matilha Bad News Furs, no ar em [badnewsfurs.com.br](https://badnewsfurs.com.br). Mostra a Nota do Grupo, Premier, Aim, as métricas do Leetify, mapas, duplas e as últimas partidas, e vem com a Perfeitinha ([@aperfeitinhabot](https://t.me/aperfeitinhabot)), a bot do Telegram que avisa quando alguém vira o topo, faz ACE ou emenda sequência.
 
-Abas **Geral** (cards e Nota do Grupo), **Ranks** (rankings do melhor ao pior), **Mapas** (rank por mapa e desempenho do grupo) e a **página de cada jogador** (`/player/{steam64_id}`) com ranks, rating, stats, forma recente e histórico de partidas.
+A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF). Este fork reescreve o site em Go para nenhuma página esperar o Leetify.
 
-Next.js (App Router) + TypeScript + Tailwind + shadcn/ui + Recharts. Sem banco de dados.
+## Como funciona
 
-## Como preencher `data/friends.json`
+- Um processo só, escrito em Go e sem dependências fora da biblioteca padrão.
+- Em segundo plano, a cada 10 minutos, ele busca `/v3/profile` e `/v3/profile/matches` de cada amigo, com no máximo 2 chamadas simultâneas ao Leetify, 300 ms entre elas e nova tentativa em 429/5xx respeitando `Retry-After`. Nome e avatar vêm do `GetPlayerSummaries` da Steam.
+- Com os dados, ele renderiza todas as páginas, comprime em gzip e troca o conjunto inteiro de uma vez. Uma visita lê HTML pronto da memória, com ETag e 304.
+- O cache em disco (`DATA_DIR/cache.json`) faz o site voltar na hora quando o processo reinicia.
+- Sem JavaScript, sem CDN externa e com CSP fechado. As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
+- Na troca de versão, as duas instâncias dividem a porta (`SO_REUSEPORT`) e uma trava em `DATA_DIR/leader.lock` garante que só uma delas busque dados e rode a bot.
 
-É a **única** fonte de jogadores: só estes IDs são consultados e exibidos.
+## Diretrizes do Leetify
 
-```json
-[
-  {
-    "nome": "FalleN",
-    "steam64_id": "76561197960690195",
-    "leetify_url": "https://leetify.com/app/profile/76561197960690195",
-    "steam_url": "https://steamcommunity.com/profiles/76561197960690195"
-  }
-]
+- O logo "Data provided by Leetify" leva para leetify.com, na versão preta no tema claro e na branca no escuro, sem alterações.
+- Toda página de jogador tem o link **View on Leetify**.
+- As métricas do Leetify aparecem com o nome em inglês e o valor como a API entrega, sem reescalar nem recalcular. O que é conta nossa (Nota do Grupo, K/D recente, aces, mapas, duplas) leva a marca `nossa`.
+- O cache dura no máximo 8 horas. Perfil que fica privado ou some da API é apagado na busca seguinte, e não guardamos histórico.
+
+## Rodar localmente
+
+```sh
+cp .env.example /algum/lugar/bnf.env   # preencha as chaves, chmod 600
+set -a; . /algum/lugar/bnf.env; set +a
+LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 ```
 
-- `nome` é obrigatório (é o apelido mostrado no site).
-- Informe pelo menos um entre `steam64_id`, `leetify_url` e `steam_url`.
-- O ID é lido de `leetify.com/app/profile/{id}` e `steamcommunity.com/profiles/{id}`. Links de apelido (`steamcommunity.com/id/{apelido}`) são resolvidos pela Steam.
-- Se `steam64_id` estiver presente, ele é usado direto.
-- IDs repetidos dão erro com o nome dos dois amigos.
+| Variável | Padrão | Para quê |
+| --- | --- | --- |
+| `LEETIFY_API_KEY` | | chave da Leetify Public API |
+| `STEAM_API_KEY` | | nome e avatar dos amigos |
+| `TELEGRAM_BOT_TOKEN` | | liga a bot; sem ele, só o site |
+| `TELEGRAM_BOT_USERNAME` | | link da bot no rodapé |
+| `LISTEN` | `:8080` | endereço e porta |
+| `DATA_DIR` | `./data-local` | cache, estado da bot e trava |
+| `BASE_URL` | `https://badnewsfurs.com.br` | links nas mensagens da bot |
+| `REFRESH_INTERVAL` | `10m` | intervalo entre buscas (mínimo `1m`) |
+| `FRIENDS_FILE` | `data/friends.json` embutido | lista de amigos alternativa |
 
-## Variáveis de ambiente
+Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público.
 
-Copie `.env.example` para `.env.local`:
+## Testes
 
-| Variável          | Obrigatória | Uso                                                                                                                                                 |
-| ----------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LEETIFY_API_KEY` | não         | Chave de [leetify.com/app/developer](https://leetify.com/app/developer), enviada no header `_leetify_key`. Sem ela a API funciona com limite menor. |
-| `STEAM_API_KEY`   | não         | Chave da Steam Web API. Sem ela, avatar, nome e links de apelido vêm do XML público do perfil.                                                      |
-| `USE_FIXTURES`    | não         | `1` lê `fixtures/` em vez de chamar o Leetify (para desenvolver sem bater na API).                                                                  |
-
-## Rodar local
-
-```bash
-npm install
-npm run dev        # http://localhost:3000
-npm test           # Vitest
-npm run lint
-npm run build
+```sh
+go vet ./... && go test -race ./...
+go test -run '^$' -bench . ./internal/web/
 ```
 
-`fixtures/` fica fora do git. Para usar `USE_FIXTURES=1`, salve lá uma resposta real de `GET /v3/profile` como `profile.json` e de `GET /v3/profile/matches` como `matches.json` (ou `profile.{steam64_id}.json` / `matches.{steam64_id}.json` para outros jogadores). Os testes que dependem desses arquivos são pulados quando eles não existem.
+Os testes sobem um Leetify, uma Steam e um Telegram falsos (`internal/fake`) com dados inventados e passam pelo caminho inteiro: busca, cache, Nota do Grupo, ranks, HTML, servidor e avisos da bot. O `Dockerfile` roda essa bateria antes de gerar a imagem.
 
-## Deploy na Vercel
+## Deploy
 
-1. Importe o repositório na Vercel (framework detectado: Next.js).
-2. Em _Settings → Environment Variables_, adicione `LEETIFY_API_KEY` e `STEAM_API_KEY` se tiver. **Não** defina `USE_FIXTURES`.
-3. Deploy. Para adicionar amigos, edite `data/friends.json` e faça um novo deploy.
+O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.env` (600) e os dados em `~/bnf-site/state`. O `deploy/bnf-site-deploy.timer` confere a `main` a cada 5 minutos. Quando ela muda, o `deploy/deploy.sh` constrói a imagem, sobe a versão nova na mesma porta, espera o `/healthz` e só então desliga a antiga. Se a nova não ficar saudável, a antiga continua no ar.
 
-As páginas são regeneradas no máximo a cada 8 h (cache dos dados do Leetify e da Steam).
+## Bot
 
-## Regras do Leetify
+Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá.
 
-Seguimos as [Developer Guidelines](https://leetify.com/blog/leetify-api-developer-guidelines/):
+## Licença
 
-1. **Cache de no máximo 8 horas** (`revalidate: 28800`); depois disso os dados são buscados de novo.
-2. **Sem histórico próprio:** nada é salvo em banco nem arquivado. Se a API parar de devolver algo, o site também para de mostrar.
-3. **Atribuição:** logo oficial "Data Provided by Leetify" (sem modificação, em `public/leetify/`) no rodapé de todas as páginas, com link para `https://leetify.com/`, e link **"View on Leetify"** perto dos dados de cada jogador. Nenhuma sugestão de parceria ou patrocínio.
-4. **Nome do app:** BNF. "Leetify" nunca aparece no nome nem o logo deles como ícone.
-5. **Métricas do Leetify não são renomeadas, reescaladas nem recalculadas:** os valores aparecem como vêm da API (só arredondados para exibição; a exceção é `winrate`, que vem como fração e é mostrado em porcentagem, como no site do Leetify). A **Nota do Grupo** é uma métrica nossa, marcada como "não é do Leetify", e a tela "Como a nota é calculada" mostra pesos e fórmula (lidos de `src/config/score.ts`).
-
-Atenção às unidades: em `/v3/profile` a precisão vem em 0–100 e o tempo de reação em ms; em `/v3/profile/matches` a precisão é fração 0–1 e o tempo de reação em segundos. Cada valor é exibido com a sua origem.
+AGPL-3.0, como o projeto original. Os dados são do [Leetify](https://leetify.com/), e os ícones de mapa e de patente são da Valve.

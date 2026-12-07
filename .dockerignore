@@ -1,0 +1,5 @@
+.git
+/bnf
+/data-local/
+.env
+.env.*

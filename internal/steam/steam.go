@@ -1,0 +1,88 @@
+package steam
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Player struct {
+	SteamID      string `json:"steamid"`
+	PersonaName  string `json:"personaname"`
+	AvatarMedium string `json:"avatarmedium"`
+	AvatarFull   string `json:"avatarfull"`
+	ProfileURL   string `json:"profileurl"`
+}
+
+type Client struct {
+	Key     string
+	BaseURL string
+	HTTP    *http.Client
+}
+
+func NewClient(key string) *Client {
+	return &Client{Key: key, BaseURL: "https://api.steampowered.com", HTTP: &http.Client{Timeout: 15 * time.Second}}
+}
+
+var avatarHost = regexp.MustCompile(`^https://avatars\.(fastly\.|akamai\.|cloudflare\.)?steamstatic\.com/`)
+
+// SafeAvatar só deixa passar avatar servido pela CDN da Steam, que é a origem liberada no CSP.
+func SafeAvatar(u string) string {
+	if avatarHost.MatchString(u) {
+		return u
+	}
+	return ""
+}
+
+// Summaries busca nome e avatar em lotes de 100, que é o máximo do GetPlayerSummaries.
+func (c *Client) Summaries(ctx context.Context, ids []string) (map[string]Player, error) {
+	out := make(map[string]Player, len(ids))
+	if c.Key == "" {
+		return out, fmt.Errorf("steam: STEAM_API_KEY vazia")
+	}
+	for i := 0; i < len(ids); i += 100 {
+		end := min(i+100, len(ids))
+		q := url.Values{"key": {c.Key}, "steamids": {strings.Join(ids[i:end], ",")}}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/ISteamUser/GetPlayerSummaries/v2/?"+q.Encode(), nil)
+		if err != nil {
+			return out, err
+		}
+		res, err := c.HTTP.Do(req)
+		if err != nil {
+			return out, fmt.Errorf("steam: GetPlayerSummaries: %w", redact(err, c.Key))
+		}
+		var body struct {
+			Response struct {
+				Players []Player `json:"players"`
+			} `json:"response"`
+		}
+		err = json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return out, fmt.Errorf("steam: GetPlayerSummaries HTTP %d", res.StatusCode)
+		}
+		if err != nil {
+			return out, fmt.Errorf("steam: JSON inválido: %w", err)
+		}
+		for _, p := range body.Response.Players {
+			p.AvatarMedium = SafeAvatar(p.AvatarMedium)
+			p.AvatarFull = SafeAvatar(p.AvatarFull)
+			out[p.SteamID] = p
+		}
+	}
+	return out, nil
+}
+
+// O erro do net/http traz a URL inteira, e a URL leva a chave.
+func redact(err error, key string) error {
+	if key == "" {
+		return err
+	}
+	return fmt.Errorf("%s", strings.ReplaceAll(err.Error(), key, "***"))
+}

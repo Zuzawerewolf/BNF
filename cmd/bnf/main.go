@@ -1,0 +1,271 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
+	bnf "github.com/Zuzawerewolf/BNF"
+	"github.com/Zuzawerewolf/BNF/internal/bot"
+	"github.com/Zuzawerewolf/BNF/internal/friends"
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+	"github.com/Zuzawerewolf/BNF/internal/web"
+)
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	health := flag.Bool("healthcheck", false, "consulta /healthz e sai com 0 se estiver no ar")
+	flag.Parse()
+
+	listen := env("LISTEN", ":8080")
+	if *health {
+		os.Exit(healthcheck(listen))
+	}
+
+	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if err := run(log, listen); err != nil {
+		log.Error("encerrando com erro", "err", err)
+		os.Exit(1)
+	}
+}
+
+func healthcheck(listen string) int {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return 1
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	res, err := c.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		return 1
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
+func run(log *slog.Logger, listen string) error {
+	dataDir := env("DATA_DIR", "./data-local")
+	baseURL := env("BASE_URL", "https://badnewsfurs.com.br")
+	interval, err := time.ParseDuration(env("REFRESH_INTERVAL", "10m"))
+	if err != nil || interval < time.Minute {
+		return fmt.Errorf("REFRESH_INTERVAL inválido (mínimo 1m)")
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return err
+	}
+
+	friendsRaw := bnf.FriendsJSON
+	if path := os.Getenv("FRIENDS_FILE"); path != "" {
+		if friendsRaw, err = os.ReadFile(path); err != nil {
+			return err
+		}
+	}
+	list, err := friends.Parse(friendsRaw)
+	if err != nil {
+		return err
+	}
+
+	lc := leetify.NewClient(os.Getenv("LEETIFY_API_KEY"))
+	if u := os.Getenv("LEETIFY_BASE_URL"); u != "" {
+		lc.BaseURL = u
+	}
+	sc := steam.NewClient(os.Getenv("STEAM_API_KEY"))
+	if u := os.Getenv("STEAM_BASE_URL"); u != "" {
+		sc.BaseURL = u
+	}
+
+	var b *bot.Bot
+	botName := os.Getenv("TELEGRAM_BOT_USERNAME")
+	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
+		tg := bot.NewTelegram(tok)
+		if u := os.Getenv("TELEGRAM_BASE_URL"); u != "" {
+			tg.BaseURL = u
+		}
+		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot")}
+		b.Init()
+	}
+
+	site, err := web.New(baseURL, botName, log)
+	if err != nil {
+		return err
+	}
+	cachePath := filepath.Join(dataDir, "cache.json")
+	ref := &store.Refresher{Leetify: lc, Steam: sc, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
+
+	publish := func(s *store.Snapshot) *stats.View {
+		now := time.Now().UTC()
+		s.Friends = list
+		v := stats.Build(s, now)
+		if err := site.Update(v, now); err != nil {
+			log.Error("falha ao renderizar", "err", err)
+		}
+		return v
+	}
+
+	var cacheMtime time.Time
+	if s, err := store.Load(cachePath, time.Now().UTC()); err == nil {
+		ref.Seed(s)
+		publish(s)
+		if st, err := os.Stat(cachePath); err == nil {
+			cacheMtime = st.ModTime()
+		}
+		log.Info("cache carregado do disco", "atualizado", s.UpdatedAt)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Warn("cache do disco ilegível", "err", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	ln, err := reusePortListen(ctx, listen)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           site,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      20 * time.Second,
+		IdleTimeout:       90 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("servidor caiu", "err", err)
+			stop()
+		}
+	}()
+	log.Info("ouvindo", "addr", listen, "amigos", len(list), "intervalo", interval)
+
+	// Só uma instância busca dados e roda o bot. Durante a troca de versão as duas
+	// servem o site; a nova assume quando a antiga solta a trava.
+	go func() {
+		lock := filepath.Join(dataDir, "leader.lock")
+		for {
+			unlock, err := tryLock(lock)
+			if err == nil {
+				log.Info("virei a instância que busca os dados")
+				lead(ctx, log, ref, publish, b, interval)
+				unlock()
+				return
+			}
+			// Enquanto não sou líder, acompanho o cache que a outra instância grava.
+			if st, err := os.Stat(cachePath); err == nil && st.ModTime().After(cacheMtime) {
+				if s, err := store.Load(cachePath, time.Now().UTC()); err == nil {
+					ref.Seed(s)
+					publish(s)
+					cacheMtime = st.ModTime()
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(3 * time.Second):
+			}
+		}
+	}()
+
+	<-ctx.Done()
+	log.Info("desligando com calma")
+	shut, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return srv.Shutdown(shut)
+}
+
+func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration) {
+	if b != nil {
+		go b.Run(ctx)
+	}
+	tick := func() {
+		start := time.Now()
+		rctx, cancel := context.WithTimeout(ctx, interval)
+		s := ref.Refresh(rctx)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		v := publish(s)
+		ok := len(v.Available())
+		log.Info("dados atualizados", "jogadores", len(v.Players), "com_leetify", ok, "levou", time.Since(start).Round(time.Millisecond))
+		if b != nil && ok > 0 {
+			b.OnView(ctx, v, time.Now().UTC())
+		}
+	}
+	if age := time.Since(ref.LastUpdated()); age < interval {
+		log.Info("cache ainda fresco, próxima busca em breve", "em", (interval - age).Round(time.Second))
+		if !sleepCtx(ctx, interval-age) {
+			return
+		}
+	}
+	tick()
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			tick()
+		}
+	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+func reusePortListen(ctx context.Context, addr string) (net.Listener, error) {
+	lc := net.ListenConfig{Control: func(network, address string, c syscall.RawConn) error {
+		var serr error
+		err := c.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, soReusePort, 1)
+		})
+		if err != nil {
+			return err
+		}
+		return serr
+	}}
+	return lc.Listen(ctx, "tcp", addr)
+}
+
+func tryLock(path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}

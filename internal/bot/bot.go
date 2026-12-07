@@ -1,0 +1,475 @@
+package bot
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/web"
+)
+
+const maxEventsPerMessage = 6
+
+type Bot struct {
+	TG        *Telegram
+	StatePath string
+	Site      string
+	Log       *slog.Logger
+
+	username string
+	mu       sync.Mutex
+	state    *State
+	view     *stats.View
+}
+
+// Init carrega o estado salvo; chamar antes de Run e OnView.
+func (b *Bot) Init() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.loadState()
+}
+
+func (b *Bot) loadState() {
+	b.state = NewState()
+	raw, err := os.ReadFile(b.StatePath)
+	if err != nil {
+		return
+	}
+	if err := json.Unmarshal(raw, b.state); err != nil {
+		b.Log.Error("estado do bot ilegível, começando do zero", "err", err)
+		b.state = NewState()
+		return
+	}
+	if b.state.Chats == nil {
+		b.state.Chats = map[int64]string{}
+	}
+	if b.state.Leaders == nil {
+		b.state.Leaders = map[string]string{}
+	}
+	if b.state.Premier == nil {
+		b.state.Premier = map[string]int{}
+	}
+	if b.state.Announced == nil {
+		b.state.Announced = map[string]int64{}
+	}
+}
+
+// saveState precisa ser chamado com b.mu travado.
+func (b *Bot) saveState() {
+	raw, err := json.Marshal(b.state)
+	if err != nil {
+		return
+	}
+	tmp := b.StatePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		b.Log.Error("não consegui salvar o estado do bot", "err", err)
+		return
+	}
+	os.Rename(tmp, b.StatePath)
+}
+
+var commands = []Command{
+	{"top", "Top 5 da Nota do Grupo"},
+	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
+	{"jogador", "Ficha de alguém: /jogador nome"},
+	{"partidas", "Últimas partidas da matilha"},
+	{"mapas", "Onde a matilha ganha e onde apanha"},
+	{"dupla", "As duplas que mais ganham juntas"},
+	{"meme", "Uma zoeira com alguém da matilha"},
+	{"assinar", "Receber os avisos automáticos neste chat"},
+	{"parar", "Parar os avisos neste chat"},
+	{"ajuda", "O que eu sei fazer"},
+}
+
+// Run fica no long polling até o contexto acabar.
+func (b *Bot) Run(ctx context.Context) {
+	for {
+		me, err := b.TG.GetMe(ctx)
+		if err == nil {
+			b.username = strings.ToLower(me.Username)
+			break
+		}
+		b.Log.Error("telegram getMe falhou", "err", err)
+		if !sleep(ctx, 30*time.Second) {
+			return
+		}
+	}
+	if err := b.TG.SetCommands(ctx, commands); err != nil {
+		b.Log.Warn("setMyCommands falhou", "err", err)
+	}
+	b.Log.Info("bot no ar", "username", b.username)
+
+	for ctx.Err() == nil {
+		b.mu.Lock()
+		offset := b.state.Offset
+		b.mu.Unlock()
+		ups, err := b.TG.GetUpdates(ctx, offset, 50)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			var ae *APIError
+			wait := 5 * time.Second
+			if errors.As(err, &ae) && ae.Code == 409 {
+				// Outra instância ainda está no polling (troca de versão); espera ela sair.
+				wait = 10 * time.Second
+			}
+			b.Log.Warn("getUpdates falhou", "err", err)
+			sleep(ctx, wait)
+			continue
+		}
+		for _, u := range ups {
+			b.handle(ctx, u)
+			b.mu.Lock()
+			b.state.Offset = u.UpdateID + 1
+			b.saveState()
+			b.mu.Unlock()
+		}
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// OnView recebe cada atualização dos dados e manda os avisos para os chats assinados.
+func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
+	b.mu.Lock()
+	b.view = v
+	events := Diff(v, b.state, now, b.Site)
+	chats := make([]int64, 0, len(b.state.Chats))
+	for id := range b.state.Chats {
+		chats = append(chats, id)
+	}
+	b.saveState()
+	b.mu.Unlock()
+
+	if len(events) == 0 || len(chats) == 0 {
+		return
+	}
+	text := compose(events)
+	for _, id := range chats {
+		b.send(ctx, id, text, 0)
+	}
+}
+
+func compose(events []Event) string {
+	slices.SortStableFunc(events, func(a, b Event) int { return cmp.Compare(a.Prio, b.Prio) })
+	shown := events[:min(maxEventsPerMessage, len(events))]
+	parts := make([]string, len(shown))
+	for i, e := range shown {
+		parts[i] = e.Text
+	}
+	text := strings.Join(parts, "\n\n")
+	if rest := len(events) - len(shown); rest > 0 {
+		text += fmt.Sprintf("\n\nE mais %d novidades no site.", rest)
+	}
+	return text
+}
+
+func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
+	err := b.TG.Send(ctx, chat, text, reply)
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Code == 429 && ae.RetryAfter > 0 {
+		sleep(ctx, time.Duration(ae.RetryAfter)*time.Second)
+		err = b.TG.Send(ctx, chat, text, reply)
+	}
+	if err == nil {
+		return
+	}
+	b.Log.Warn("sendMessage falhou", "chat", chat, "err", err)
+	if errors.As(err, &ae) && (ae.Code == 403 || (ae.Code == 400 && strings.Contains(ae.Description, "chat not found"))) {
+		b.mu.Lock()
+		delete(b.state.Chats, chat)
+		b.saveState()
+		b.mu.Unlock()
+	}
+}
+
+func (b *Bot) handle(ctx context.Context, u Update) {
+	m := u.Message
+	if m == nil || !strings.HasPrefix(m.Text, "/") {
+		return
+	}
+	cmd, arg, _ := strings.Cut(strings.TrimSpace(m.Text), " ")
+	cmd = strings.ToLower(strings.TrimPrefix(cmd, "/"))
+	if name, target, ok := strings.Cut(cmd, "@"); ok {
+		if target != b.username {
+			return
+		}
+		cmd = name
+	}
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	reply := b.Reply(cmd, strings.TrimSpace(arg), m.Chat, v)
+	if reply != "" {
+		b.send(ctx, m.Chat.ID, reply, m.MessageID)
+	}
+}
+
+// Reply monta a resposta de um comando. Separado do envio para dar para testar.
+func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
+	switch cmd {
+	case "start", "ajuda", "help":
+		return helpText(b.Site)
+	case "assinar", "subscribe":
+		b.mu.Lock()
+		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
+		b.saveState()
+		b.mu.Unlock()
+		return "Pronto 🐾 A partir de agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE, emendar sequência ou jogar em party. Para parar: /parar"
+	case "parar", "stop":
+		b.mu.Lock()
+		delete(b.state.Chats, chat.ID)
+		b.saveState()
+		b.mu.Unlock()
+		return "Beleza, parei os avisos aqui. Os comandos continuam funcionando."
+	case "site":
+		return b.Site
+	}
+	if v == nil {
+		return "Ainda tô buscando os dados no Leetify. Tenta de novo em um minuto."
+	}
+	switch cmd {
+	case "top":
+		return rankText(v, "nota", 5, b.Site)
+	case "rank", "ranks":
+		if arg == "" {
+			return rankList()
+		}
+		id := findRanking(arg)
+		if id == "" {
+			return "Não conheço esse rank.\n\n" + rankList()
+		}
+		return rankText(v, id, 5, b.Site)
+	case "jogador", "player", "perfil":
+		p := v.FindPlayer(arg)
+		if arg == "" || p == nil {
+			return "Manda o nome junto, tipo <code>/jogador zinnk</code>."
+		}
+		return playerText(v, p, b.Site)
+	case "partidas":
+		return feedText(v, 5)
+	case "mapas":
+		return mapsText(v)
+	case "dupla", "duplas":
+		return duoText(v)
+	case "meme":
+		return memeText(v, time.Now())
+	}
+	return ""
+}
+
+func helpText(site string) string {
+	var sb strings.Builder
+	sb.WriteString("Oi! Eu sou a Perfeitinha, a assistente da matilha 🐾\n\n")
+	for _, c := range commands {
+		fmt.Fprintf(&sb, "/%s · %s\n", c.Command, esc(c.Description))
+	}
+	fmt.Fprintf(&sb, "\nTudo com dados do Leetify. Site: %s", site)
+	return sb.String()
+}
+
+func rankList() string {
+	var ids []string
+	for _, d := range stats.Rankings {
+		ids = append(ids, fmt.Sprintf("<code>%s</code> %s", d.ID, esc(d.Title)))
+	}
+	return "Ranks que eu conheço:\n" + strings.Join(ids, "\n")
+}
+
+func findRanking(q string) string {
+	q = strings.ToLower(strings.TrimSpace(q))
+	for _, d := range stats.Rankings {
+		if d.ID == q || strings.ToLower(d.Title) == q {
+			return d.ID
+		}
+	}
+	for _, d := range stats.Rankings {
+		if strings.Contains(strings.ToLower(d.Title), q) {
+			return d.ID
+		}
+	}
+	return ""
+}
+
+func medal(i int) string {
+	return [...]string{"🥇", "🥈", "🥉"}[min(i, 2)]
+}
+
+func rankText(v *stats.View, id string, n int, site string) string {
+	r := v.Ranking(id)
+	if r == nil || len(r.Entries) == 0 {
+		return "Ninguém tem esse número ainda."
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "<b>%s</b>", esc(r.Def.Title))
+	if r.Def.Ours {
+		sb.WriteString(" (conta nossa)")
+	}
+	if !r.Def.Desc {
+		sb.WriteString(" · menor é melhor")
+	}
+	sb.WriteString("\n")
+	for i, e := range r.Entries[:min(n, len(r.Entries))] {
+		pos := fmt.Sprintf("%d.", i+1)
+		if i < 3 {
+			pos = medal(i)
+		}
+		fmt.Fprintf(&sb, "%s %s · %s\n", pos, esc(v.ByID[e.ID].Name), web.FormatValue(e.Value, r.Def.Unit, r.Def.Digits))
+	}
+	if r.Def.Note != "" {
+		fmt.Fprintf(&sb, "<i>%s</i>\n", esc(r.Def.Note))
+	}
+	fmt.Fprintf(&sb, "\n%s/ranks#%s", site, id)
+	return sb.String()
+}
+
+func playerText(v *stats.View, p *stats.Player, site string) string {
+	if !p.Available() {
+		reason := map[string]string{"not_found": "não tem conta no Leetify", "private": "está com o perfil privado no Leetify"}[string(p.Status)]
+		if reason == "" {
+			reason = "está sem dados do Leetify agora"
+		}
+		return fmt.Sprintf("<b>%s</b> %s.", esc(p.Name), reason)
+	}
+	pr := p.Profile
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "<b>%s</b>", esc(p.Name))
+	if p.Position > 0 {
+		fmt.Fprintf(&sb, " · %dº na Nota do Grupo", p.Position)
+	}
+	fmt.Fprintf(&sb, "\nNota do Grupo: %s\n", web.FormatPtr(p.ScoreValue(), stats.UnitPlain, 1))
+	fmt.Fprintf(&sb, "Premier: %s · Leetify Rating: %s\n", web.FormatPtr(pr.Ranks.Premier, stats.UnitPremier, 0), web.FormatPtr(pr.Ranks.Leetify, stats.UnitSigned, 2))
+	fmt.Fprintf(&sb, "Aim %s · Positioning %s · Utility %s\n", web.FormatPtr(pr.Rating.Aim, stats.UnitInt, 0), web.FormatPtr(pr.Rating.Positioning, stats.UnitInt, 0), web.FormatPtr(pr.Rating.Utility, stats.UnitInt, 0))
+	fmt.Fprintf(&sb, "Head Accuracy %s · Reaction Time %s\n", web.FormatPtr(pr.Stats.AccuracyHead, stats.UnitPercent, 1), web.FormatPtr(pr.Stats.ReactionTimeMs, stats.UnitMs, 0))
+	if p.KD != nil {
+		fmt.Fprintf(&sb, "K/D recente: %s · Aces: %d\n", web.FormatPtr(p.KD, stats.UnitPlain, 2), p.Aces)
+	}
+	if len(p.Form) > 0 {
+		var f strings.Builder
+		for _, o := range p.Form {
+			f.WriteString(map[string]string{"win": "🟢", "loss": "🔴"}[o])
+			if o != "win" && o != "loss" {
+				f.WriteString("⚪")
+			}
+		}
+		fmt.Fprintf(&sb, "Últimas: %s\n", f.String())
+	}
+	fmt.Fprintf(&sb, "\n%s/player/%s\n<a href=\"%s\">View on Leetify</a>", site, p.ID, p.LeetifyURL)
+	return sb.String()
+}
+
+func feedText(v *stats.View, n int) string {
+	if len(v.Feed) == 0 {
+		return "Nenhuma partida recente. A matilha tá dormindo."
+	}
+	var sb strings.Builder
+	sb.WriteString("<b>Últimas partidas</b>\n")
+	for _, it := range v.Feed[:min(n, len(v.Feed))] {
+		names := make([]string, 0, len(it.Players))
+		for _, fp := range it.Players {
+			names = append(names, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
+		}
+		icon := map[string]string{"win": "🟢", "loss": "🔴"}[it.Outcome]
+		if icon == "" {
+			icon = "⚪"
+		}
+		fmt.Fprintf(&sb, "%s %s %d–%d · %s\n", icon, esc(web.MapName(it.Map)), it.MyScore, it.TheirScore, strings.Join(names, ", "))
+	}
+	return sb.String()
+}
+
+func mapsText(v *stats.View) string {
+	var list []stats.GroupMap
+	for _, m := range v.Maps {
+		if m.Matches >= 5 {
+			list = append(list, m)
+		}
+	}
+	if len(list) == 0 {
+		return "Ainda falta partida para falar de mapa."
+	}
+	slices.SortFunc(list, func(a, b stats.GroupMap) int { return cmp.Compare(b.Wins*a.Matches, a.Wins*b.Matches) })
+	var sb strings.Builder
+	sb.WriteString("<b>Onde a matilha ganha</b>\n")
+	for _, m := range list[:min(3, len(list))] {
+		fmt.Fprintf(&sb, "%s · %d%% em %d partidas\n", esc(web.MapName(m.Map)), m.Wins*100/m.Matches, m.Matches)
+	}
+	if len(list) > 3 {
+		sb.WriteString("\n<b>Onde apanha</b>\n")
+		for _, m := range list[max(3, len(list)-2):] {
+			fmt.Fprintf(&sb, "%s · %d%% em %d partidas\n", esc(web.MapName(m.Map)), m.Wins*100/m.Matches, m.Matches)
+		}
+	}
+	return sb.String()
+}
+
+func duoText(v *stats.View) string {
+	var list []stats.Duo
+	for _, d := range v.Duos {
+		if d.Matches >= 5 {
+			list = append(list, d)
+		}
+	}
+	if len(list) == 0 {
+		return "Ninguém jogou junto o bastante ainda. Bora fazer party!"
+	}
+	slices.SortFunc(list, func(a, b stats.Duo) int {
+		return cmp.Or(cmp.Compare(b.Wins*a.Matches, a.Wins*b.Matches), cmp.Compare(b.Matches, a.Matches))
+	})
+	var sb strings.Builder
+	sb.WriteString("<b>Duplas que mais ganham juntas</b>\n")
+	for i, d := range list[:min(5, len(list))] {
+		fmt.Fprintf(&sb, "%d. %s + %s · %d de %d\n", i+1, esc(v.ByID[d.A].Name), esc(v.ByID[d.B].Name), d.Wins, d.Matches)
+	}
+	return sb.String()
+}
+
+// memeText escolhe alguém com motivo real para a zoeira; sem motivo, cai numa frase geral.
+func memeText(v *stats.View, now time.Time) string {
+	var options []string
+	if r := v.Ranking("flash_friend"); r != nil && len(r.Entries) > 0 {
+		p := v.ByID[r.Entries[0].ID]
+		options = append(options, fmt.Sprintf("<b>%s</b> é o primeiro em Teammates Flashed per Flashbang (%s). Quem joga do lado leva óculos escuros.",
+			esc(p.Name), web.FormatValue(r.Entries[0].Value, r.Def.Unit, r.Def.Digits)))
+	}
+	for _, p := range v.Available() {
+		if p.Streak <= -3 {
+			options = append(options, fill(pick(memeLossStreak, p.ID+now.Format("2006-01-02")), p.Name, "", fmt.Sprint(-p.Streak)))
+		}
+		if p.Streak >= 3 {
+			options = append(options, fill(pick(memeWinStreak, p.ID+now.Format("2006-01-02")), p.Name, "", fmt.Sprint(p.Streak)))
+		}
+	}
+	if r := v.Ranking("hs"); r != nil && len(r.Entries) > 1 {
+		last := r.Entries[len(r.Entries)-1]
+		p := v.ByID[last.ID]
+		options = append(options, fmt.Sprintf("Head Accuracy do <b>%s</b>: %s. Mira no peito também conta, né?",
+			esc(p.Name), web.FormatValue(last.Value, r.Def.Unit, r.Def.Digits)))
+	}
+	if avail := v.Available(); len(avail) > 0 {
+		p := avail[rand.IntN(len(avail))]
+		options = append(options, fill(memeRandom[rand.IntN(len(memeRandom))], p.Name, "", ""))
+	}
+	if len(options) == 0 {
+		return "Sem zoeira hoje, a matilha tá comportada."
+	}
+	return options[rand.IntN(len(options))]
+}

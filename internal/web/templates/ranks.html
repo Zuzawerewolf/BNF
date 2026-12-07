@@ -1,0 +1,40 @@
+{{define "ranks"}}{{template "head" .}}
+{{$d := .}}
+<div class="intro">
+  <h1>Ranks</h1>
+  <p>Do melhor ao pior em cada métrica. Os nomes em inglês são as métricas do Leetify, mostradas do jeito que a API entrega. As marcadas como <span class="tag ours">nossa</span> são contas do BNF.</p>
+</div>
+<nav class="jump" aria-label="Ir para o rank">
+  {{range .Rankings}}{{if .Entries}}<a href="#{{.Def.ID}}">{{.Def.Title}}</a>{{end}}{{end}}
+</nav>
+<div class="rank-grid">
+  {{range .Rankings}}{{if .Entries}}{{$def := .Def}}
+  <section class="card rank-card" id="{{.Def.ID}}" aria-labelledby="t-{{.Def.ID}}">
+    <header>
+      <div><h2 id="t-{{.Def.ID}}">{{.Def.Title}}</h2>{{if .Def.Ours}}<span class="tag ours">nossa</span>{{end}}{{if not .Def.Desc}}<span class="tag">menor é melhor</span>{{end}}</div>
+      {{if .Def.Note}}<p>{{.Def.Note}}</p>{{end}}
+    </header>
+    <ol class="rows compact">
+      {{range $i, $e := first 5 .Entries}}{{template "rank-row" (dict $d $def $i $e)}}{{end}}
+    </ol>
+    {{if gt (len .Entries) 5}}
+    <details class="more">
+      <summary>Ver todos ({{len .Entries}})</summary>
+      <ol class="rows compact" start="6">
+        {{range $i, $e := rest 5 .Entries}}{{template "rank-row" (dict $d $def (add $i 5) $e)}}{{end}}
+      </ol>
+    </details>
+    {{end}}
+  </section>
+  {{end}}{{end}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "rank-row"}}{{$p := .D.Player .E.ID}}
+<li><a class="row" href="/player/{{$p.ID}}">
+  {{if lt .I 3}}{{template "medal" (pos .I)}}{{else}}<span class="pos">{{pos .I}}</span>{{end}}
+  <span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>
+  <span class="who"><b>{{$p.Name}}</b></span>
+  <span class="val">{{fmtv .E.Value .Def.Unit .Def.Digits}}</span>
+</a></li>
+{{end}}

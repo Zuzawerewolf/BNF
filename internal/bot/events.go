@@ -1,0 +1,199 @@
+package bot
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/web"
+)
+
+type State struct {
+	Offset    int64             `json:"offset"`
+	Chats     map[int64]string  `json:"chats"`
+	Leaders   map[string]string `json:"leaders"`
+	Premier   map[string]int    `json:"premier"`
+	Podium    []string          `json:"podium"`
+	Announced map[string]int64  `json:"announced"`
+	Ready     bool              `json:"ready"`
+}
+
+func NewState() *State {
+	return &State{Chats: map[int64]string{}, Leaders: map[string]string{}, Premier: map[string]int{}, Announced: map[string]int64{}}
+}
+
+const (
+	eventWindow    = 24 * time.Hour
+	leaderCooldown = 12 * time.Hour
+	keepKeys       = 10 * 24 * time.Hour
+)
+
+var watchedLeaders = []string{"nota", "premier", "aim", "leetify", "hs", "flash_friend"}
+
+type Event struct {
+	Key  string
+	Text string
+	// Prio menor sai primeiro quando há mais eventos que o limite da mensagem.
+	Prio int
+}
+
+func (s *State) seen(key string, now time.Time, cooldown time.Duration) bool {
+	t, ok := s.Announced[key]
+	return ok && (cooldown == 0 || now.Sub(time.Unix(t, 0)) < cooldown)
+}
+
+func (s *State) mark(key string, now time.Time) { s.Announced[key] = now.Unix() }
+
+func (s *State) prune(now time.Time) {
+	for k, t := range s.Announced {
+		if now.Sub(time.Unix(t, 0)) > keepKeys {
+			delete(s.Announced, k)
+		}
+	}
+}
+
+// Diff compara a visão nova com o que já foi anunciado e devolve o que vale aviso.
+// Na primeira vez só registra o estado, para não despejar o histórico inteiro no grupo.
+func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
+	var out []Event
+	link := func(p *stats.Player) string {
+		return fmt.Sprintf(` <a href="%s/player/%s">ver</a>`, site, p.ID)
+	}
+	emit := func(key string, prio int, text string, cooldown time.Duration) {
+		if s.seen(key, now, cooldown) {
+			return
+		}
+		s.mark(key, now)
+		if s.Ready {
+			out = append(out, Event{Key: key, Text: text, Prio: prio})
+		}
+	}
+
+	for _, id := range watchedLeaders {
+		r := v.Ranking(id)
+		if r == nil || len(r.Entries) == 0 {
+			continue
+		}
+		lead := v.ByID[r.Entries[0].ID]
+		prev := s.Leaders[id]
+		s.Leaders[id] = lead.ID
+		if prev == "" || prev == lead.ID || v.ByID[prev] == nil {
+			continue
+		}
+		key := "lead:" + id + ":" + lead.ID
+		var text string
+		switch id {
+		case "nota":
+			text = fill(pick(memeLeader, key), lead.Name, "", "") + fmt.Sprintf(" Passou %s na Nota do Grupo.", "<b>"+esc(v.ByID[prev].Name)+"</b>")
+		case "aim":
+			text = fill(pick(memeLeaderAim, key), lead.Name, "", "")
+		case "premier":
+			text = fill(pick(memeLeaderPremier, key), lead.Name, "", "") + " (" + web.FormatValue(r.Entries[0].Value, stats.UnitPremier, 0) + ")"
+		case "flash_friend":
+			text = fill(pick(memeLeaderFlashFriend, key), lead.Name, "", "")
+		default:
+			def := stats.RankingByID(id)
+			text = fmt.Sprintf("Novo primeiro lugar em %s: <b>%s</b>.", esc(def.Title), esc(lead.Name))
+		}
+		emit(key, 2, text+link(lead), leaderCooldown)
+	}
+
+	for _, p := range v.Available() {
+		if pr := p.Profile.Ranks.Premier; pr != nil && !math.IsNaN(*pr) {
+			cur := int(*pr)
+			if old, ok := s.Premier[p.ID]; ok && cur/1000 > old/1000 && cur >= 5000 {
+				mark := (cur / 1000) * 1000
+				key := fmt.Sprintf("prem:%s:%d", p.ID, mark)
+				emit(key, 3, fill(pick(memePremierUp, key), p.Name, "", web.FormatValue(float64(mark), stats.UnitPremier, 0))+link(p), 3*24*time.Hour)
+			}
+			s.Premier[p.ID] = cur
+		}
+
+		if len(p.Profile.RecentMatches) > 0 {
+			last := latestMatchID(p)
+			switch n := p.Streak; {
+			case n >= 5 && (n == 5 || n == 7 || n%5 == 0):
+				key := fmt.Sprintf("ws:%s:%d:%s", p.ID, n, last)
+				emit(key, 3, fill(pick(memeWinStreak, key), p.Name, "", fmt.Sprint(n))+link(p), 0)
+			case n <= -5 && (n == -5 || n == -7 || n%5 == 0):
+				key := fmt.Sprintf("ls:%s:%d:%s", p.ID, -n, last)
+				emit(key, 4, fill(pick(memeLossStreak, key), p.Name, "", fmt.Sprint(-n))+link(p), 0)
+			}
+		}
+	}
+
+	if r := v.Ranking("nota"); r != nil && len(r.Entries) >= 3 {
+		cur := []string{r.Entries[0].ID, r.Entries[1].ID, r.Entries[2].ID}
+		if s.Podium != nil {
+			for _, id := range cur {
+				if !contains(s.Podium, id) && id != r.Entries[0].ID {
+					key := "podium:" + id
+					emit(key, 3, fill(pick(memePodium, key), v.ByID[id].Name, "", "")+link(v.ByID[id]), 24*time.Hour)
+				}
+			}
+		}
+		s.Podium = cur
+	}
+
+	for _, it := range v.Feed {
+		if now.Sub(it.At) > eventWindow {
+			break
+		}
+		for _, fp := range it.Players {
+			p := v.ByID[fp.ID]
+			if fp.Multi5k > 0 {
+				key := "ace:" + it.MatchID + ":" + fp.ID
+				emit(key, 1, fill(pick(memeAce, key), p.Name, web.MapName(it.Map), "")+link(p), 0)
+			} else if fp.Kills >= 30 {
+				key := "bomb:" + it.MatchID + ":" + fp.ID
+				emit(key, 2, fill(pick(memeBomb, key), p.Name, web.MapName(it.Map), fmt.Sprint(fp.Kills))+link(p), 0)
+			}
+		}
+		if len(it.Players) >= 3 {
+			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
+			emit(key, 2, partyText(v, it), 0)
+		}
+	}
+
+	s.prune(now)
+	s.Ready = true
+	return out
+}
+
+func partyText(v *stats.View, it stats.FeedItem) string {
+	names := make([]string, 0, len(it.Players))
+	for _, fp := range it.Players {
+		names = append(names, "<b>"+esc(v.ByID[fp.ID].Name)+"</b>")
+	}
+	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
+	verb := map[string]string{"win": "ganharam", "loss": "perderam", "tie": "empataram"}[it.Outcome]
+	top := v.ByID[it.Players[0].ID]
+	line := fmt.Sprintf("%s jogaram juntos e %s na %s, %d a %d.", who, verb, esc(web.MapName(it.Map)), it.MyScore, it.TheirScore)
+	if it.Outcome == "win" {
+		line += fmt.Sprintf(" Quem carregou: <b>%s</b> (%d/%d).", esc(top.Name), it.Players[0].Kills, it.Players[0].Deaths)
+	} else if it.Outcome == "loss" {
+		line += " Faz parte, bora pra próxima 🐾"
+	}
+	return line
+}
+
+func latestMatchID(p *stats.Player) string {
+	best := p.Profile.RecentMatches[0]
+	for _, m := range p.Profile.RecentMatches {
+		if m.FinishedAt > best.FinishedAt {
+			best = m
+		}
+	}
+	return best.ID
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}

@@ -1,0 +1,263 @@
+// Package fake sobe um Leetify e uma Steam de mentira para os testes.
+// Os dados são inventados: nenhum dado real de jogador entra no repositório.
+package fake
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/friends"
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+const (
+	Key      = "chave-de-teste"
+	SteamKey = "steam-de-teste"
+)
+
+func ID(n int) string { return fmt.Sprintf("765611980000000%02d", n) }
+
+func p(v float64) *float64 { return &v }
+
+type Player struct {
+	Friend  friends.Friend
+	Profile *leetify.Profile
+	Matches []leetify.Match
+	Status  int // 0 = 200; senão, devolve esse status
+}
+
+type World struct {
+	mu      sync.Mutex
+	Players map[string]*Player
+	Order   []string
+	// FailOnce faz a próxima chamada deste ID responder 429 uma vez.
+	FailOnce map[string]bool
+	Calls    atomic.Int64
+	BadKey   atomic.Int64
+}
+
+func (w *World) Friends() []friends.Friend {
+	out := make([]friends.Friend, 0, len(w.Order))
+	for _, id := range w.Order {
+		out = append(out, w.Players[id].Friend)
+	}
+	return out
+}
+
+func (w *World) FriendsJSON() []byte {
+	raw, _ := json.Marshal(w.Friends())
+	return raw
+}
+
+// Mutate troca dados no meio do teste com o lock certo.
+func (w *World) Mutate(f func(w *World)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	f(w)
+}
+
+type Game struct {
+	ID     string
+	Map    string
+	Source string
+	Ago    time.Duration
+	Mine   int
+	Them   int
+	Team   []int // jogadores no time 2
+	Enemy  []int // jogadores no time 3
+	Kills  map[int]int
+	Aces   map[int]int
+}
+
+// New monta 8 amigos: 5 com perfil público, 1 privado, 2 sem conta no Leetify.
+// Os amigos 1 e 2 jogam juntos 6 vezes (5 vitórias); o 4 esteve do outro lado numa delas.
+func New(now time.Time) *World {
+	w := &World{Players: map[string]*Player{}, FailOnce: map[string]bool{}}
+	names := []string{"Alfa", "Bravo", "Charlie", "Delta", "Eco", "Foxtrot", "Golf", "Hotel"}
+	for i, n := range names {
+		id := ID(i + 1)
+		w.Order = append(w.Order, id)
+		w.Players[id] = &Player{Friend: friends.Friend{Nome: n, Steam64ID: id}}
+	}
+	prof := func(n int, premier, aim, pos, util, lr float64, winrate float64) *leetify.Profile {
+		return &leetify.Profile{
+			PrivacyMode: "public", Name: names[n-1], Steam64ID: ID(n), TotalMatches: 500, Winrate: p(winrate),
+			Ranks: leetify.Ranks{Leetify: p(lr), Premier: p(premier), FaceitElo: p(1500 + premier/100),
+				Competitive: []leetify.MapRank{{MapName: "de_mirage", Rank: float64(10 + n)}}},
+			Rating: leetify.Rating{Aim: p(aim), Positioning: p(pos), Utility: p(util), Clutch: p(0.1 * float64(n)), Opening: p(-0.01 * float64(n))},
+			Stats: leetify.Stats{AccuracyHead: p(20 + float64(n)), ReactionTimeMs: p(600 - 10*float64(n)), Preaim: p(12 - float64(n)),
+				SprayAccuracy: p(40), CounterStrafingGoodShotsRatio: p(80), FlashbangThrown: p(5), FlashbangHitFoePerFlashbang: p(0.5),
+				FlashbangHitFriendPerFlashbang: p(0.1 * float64(n)), FlashbangLeadingToKill: p(4), HEFoesDamageAvg: p(7),
+				TradeKillsSuccessPercentage: p(45)},
+		}
+	}
+	w.Players[ID(1)].Profile = prof(1, 21500, 88, 70, 60, 3.1, 0.58)
+	w.Players[ID(2)].Profile = prof(2, 18200, 75, 62, 55, 1.2, 0.52)
+	w.Players[ID(3)].Profile = prof(3, 9800, 60, 50, 45, -0.5, 0.47)
+	w.Players[ID(4)].Profile = prof(4, 15100, 70, 55, 50, 0.4, 0.50)
+	w.Players[ID(5)].Profile = prof(5, 0, 50, 40, 40, -1.5, 0.40)
+	w.Players[ID(5)].Profile.Ranks.Premier = nil
+	w.Players[ID(6)].Profile = &leetify.Profile{PrivacyMode: "private", Steam64ID: ID(6)}
+	w.Players[ID(7)].Status = 404
+	w.Players[ID(8)].Status = 404
+
+	for i := range 6 {
+		g := Game{ID: fmt.Sprintf("duo-%d", i), Map: "de_mirage", Source: "matchmaking", Ago: time.Duration(i+1) * time.Hour,
+			Mine: 13, Them: 7, Team: []int{1, 2}, Kills: map[int]int{1: 25, 2: 18}}
+		if i == 5 {
+			g.Mine, g.Them = 9, 13
+		}
+		if i == 0 {
+			g.Enemy = []int{4}
+			g.Kills[4] = 10
+			g.Aces = map[int]int{1: 1}
+		}
+		w.add(now, g)
+	}
+	for i := range 12 {
+		w.add(now, Game{ID: fmt.Sprintf("solo3-%d", i), Map: "de_inferno", Source: "matchmaking_competitive",
+			Ago: time.Duration(10+i) * time.Hour, Mine: 5, Them: 13, Team: []int{3}, Kills: map[int]int{3: 9}})
+	}
+	for i := range 3 {
+		w.add(now, Game{ID: fmt.Sprintf("solo4-%d", i), Map: "de_nuke", Source: "matchmaking",
+			Ago: time.Duration(30+i) * time.Hour, Mine: 13, Them: 11, Team: []int{4}, Kills: map[int]int{4: 20}})
+	}
+	w.add(now, Game{ID: "eco-1", Map: "de_dust2", Source: "matchmaking", Ago: 50 * time.Hour,
+		Mine: 12, Them: 12, Team: []int{5}, Kills: map[int]int{5: 14}})
+	return w
+}
+
+// Snapshot monta o que o Refresher montaria, sem passar por HTTP.
+func (w *World) Snapshot(now time.Time) *store.Snapshot {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s := &store.Snapshot{UpdatedAt: now, Entries: map[string]*store.Entry{}, Steam: map[string]steam.Player{}, SteamAt: now}
+	for _, id := range w.Order {
+		pl := w.Players[id]
+		s.Friends = append(s.Friends, pl.Friend)
+		s.Steam[id] = steam.Player{SteamID: id, PersonaName: "persona-" + id[len(id)-2:],
+			AvatarMedium: "https://avatars.steamstatic.com/" + id + "_medium.jpg"}
+		switch {
+		case pl.Status == 404:
+			s.Entries[id] = &store.Entry{Status: leetify.StatusNotFound, FetchedAt: now}
+		case pl.Profile.PrivacyMode != "public":
+			s.Entries[id] = &store.Entry{Status: leetify.StatusPrivate, FetchedAt: now}
+		default:
+			out := map[string]string{}
+			for _, m := range pl.Profile.RecentMatches {
+				out[m.ID] = m.Outcome
+			}
+			s.Entries[id] = &store.Entry{Status: leetify.StatusOK, Profile: pl.Profile,
+				Matches: store.Trim(pl.Matches, id, out), FetchedAt: now, MatchesAt: now}
+		}
+	}
+	return s
+}
+
+// AddGame registra uma partida nova para os jogadores, como se o Leetify tivesse processado agora.
+func (w *World) AddGame(now time.Time, g Game) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.add(now, g)
+}
+
+func (w *World) add(now time.Time, g Game) {
+	at := now.Add(-g.Ago).UTC().Format(time.RFC3339)
+	row := func(n, team int) leetify.MatchPlayerStats {
+		k := g.Kills[n]
+		return leetify.MatchPlayerStats{Steam64ID: ID(n), Name: w.Players[ID(n)].Friend.Nome, InitialTeamNumber: float64(team),
+			TotalKills: float64(k), TotalDeaths: 15, TotalAssists: 4, TotalDamage: float64(k * 90), DPR: p(float64(k*90) / 20),
+			TotalHSKills: float64(k / 2), RoundsCount: float64(g.Mine + g.Them), Multi5k: float64(g.Aces[n]),
+			LeetifyRating: p(float64(k-15) / 100), FlashbangThrown: 4, FlashbangHitFoe: 2, FlashbangHitFriend: 1}
+	}
+	put := func(n, team, mine, them int) {
+		pl := w.Players[ID(n)]
+		outcome := "tie"
+		if mine > them {
+			outcome = "win"
+		} else if mine < them {
+			outcome = "loss"
+		}
+		r := row(n, team)
+		pl.Profile.RecentMatches = append([]leetify.RecentMatch{{ID: g.ID, FinishedAt: at, DataSource: g.Source, Outcome: outcome,
+			MapName: g.Map, LeetifyRating: r.LeetifyRating, Score: []float64{float64(mine), float64(them)}}}, pl.Profile.RecentMatches...)
+		pl.Matches = append([]leetify.Match{{ID: g.ID, FinishedAt: at, DataSource: g.Source, MapName: g.Map,
+			TeamScores: []leetify.TeamScore{{TeamNumber: float64(team), Score: float64(mine)}, {TeamNumber: float64(5 - team), Score: float64(them)}},
+			Stats:      []leetify.MatchPlayerStats{r}}}, pl.Matches...)
+	}
+	for _, n := range g.Team {
+		put(n, 2, g.Mine, g.Them)
+	}
+	for _, n := range g.Enemy {
+		put(n, 3, g.Them, g.Mine)
+	}
+}
+
+func (w *World) Leetify() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.Calls.Add(1)
+		if r.Header.Get("_leetify_key") != Key {
+			w.BadKey.Add(1)
+			http.Error(rw, `{"error":"bad key"}`, http.StatusUnauthorized)
+			return
+		}
+		id := r.URL.Query().Get("steam64_id")
+		w.mu.Lock()
+		pl := w.Players[id]
+		fail := w.FailOnce[id]
+		delete(w.FailOnce, id)
+		var body any
+		status := http.StatusOK
+		switch {
+		case fail:
+			status = http.StatusTooManyRequests
+			rw.Header().Set("Retry-After", "0")
+		case pl == nil:
+			status = http.StatusNotFound
+		case pl.Status != 0:
+			status = pl.Status
+		case r.URL.Path == "/v3/profile":
+			body = pl.Profile
+		case r.URL.Path == "/v3/profile/matches":
+			body = pl.Matches
+		default:
+			status = http.StatusNotFound
+		}
+		raw, _ := json.Marshal(body)
+		w.mu.Unlock()
+		rw.Header().Set("Content-Type", "application/json")
+		rw.WriteHeader(status)
+		if status == http.StatusOK {
+			rw.Write(raw)
+		} else {
+			rw.Write([]byte(`{"error":"x"}`))
+		}
+	}))
+}
+
+func Steam() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != SteamKey {
+			http.Error(rw, "forbidden", http.StatusForbidden)
+			return
+		}
+		var players []map[string]string
+		for _, id := range strings.Split(r.URL.Query().Get("steamids"), ",") {
+			players = append(players, map[string]string{
+				"steamid": id, "personaname": "persona-" + id[len(id)-2:],
+				"avatarmedium": "https://avatars.steamstatic.com/" + id + "_medium.jpg",
+				"avatarfull":   "https://avatars.steamstatic.com/" + id + "_full.jpg",
+				"profileurl":   "https://steamcommunity.com/profiles/" + id,
+			})
+		}
+		json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"players": players}})
+	}))
+}

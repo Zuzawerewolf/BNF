@@ -1,0 +1,332 @@
+package web
+
+import (
+	"cmp"
+	"fmt"
+	"html/template"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+type highlight struct {
+	Label string
+	P     *stats.Player
+	P2    *stats.Player
+	Value string
+	Sub   string
+}
+
+type statLine struct {
+	Label string
+	Value string
+	Cmp   string // "up", "down" ou ""
+}
+
+type pageData struct {
+	Title   string
+	Desc    string
+	Path    string
+	Nav     string
+	V       *stats.View
+	Now     time.Time
+	CSS     string
+	BaseURL string
+	Bot     string
+
+	Highlights  []highlight
+	Feed        []stats.FeedItem
+	Unavailable []*stats.Player
+	Rankings    []stats.Ranking
+	Components  []stats.ScoreComponent
+
+	P        *stats.Player
+	Bars     []barLine
+	Leetify  []statLine
+	Ours     []statLine
+	Recent   []store.PlayerMatch
+	Older    []store.PlayerMatch
+	SkillMap []skillMap
+}
+
+type barLine struct {
+	Label string
+	Value *float64
+	Avg   *float64
+}
+
+type skillMap struct {
+	Map  string
+	Rank int
+}
+
+func (d pageData) Player(id string) *stats.Player { return d.V.ByID[id] }
+
+func (d pageData) Ago(t time.Time) string { return ago(t, d.Now) }
+
+var funcs = template.FuncMap{
+	"fmt":      FormatPtr,
+	"fmtv":     FormatValue,
+	"signed":   func(v *float64, d int) string { return FormatPtr(v, stats.UnitSigned, d) },
+	"int":      func(v *float64) string { return FormatPtr(v, stats.UnitInt, 0) },
+	"num":      func(v *float64, d int) string { return FormatPtr(v, stats.UnitPlain, d) },
+	"premier":  func(v *float64) string { return FormatPtr(v, stats.UnitPremier, 0) },
+	"tier":     PremierTier,
+	"mapName":  MapName,
+	"mapIcon":  mapIcon,
+	"source":   DataSourceLabel,
+	"outcome":  OutcomeLabel,
+	"letter":   OutcomeLetter,
+	"initials": initials,
+	"hue":      hue,
+	"pct":      pct,
+	"clock":    clock,
+	"dt":       dateTime,
+	"sgName":   SkillGroupName,
+	"sgIcon":   func(r int) string { return fmt.Sprintf("/s/ranks/sg%d.webp", max(0, min(18, r))) },
+	"add":      func(a, b int) int { return a + b },
+	"width":    width,
+	"spark":    spark,
+	"has":      valid,
+	"pos":      func(i int) int { return i + 1 },
+	"ptr":      func(v float64) *float64 { return &v },
+	"first":    func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[:min(n, len(xs))] },
+	"rest":     func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[min(n, len(xs)):] },
+	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
+	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
+	"plural": func(n int, one, many string) string {
+		if n == 1 {
+			return one
+		}
+		return many
+	},
+	"streak": func(n int) string {
+		switch {
+		case n >= 2:
+			return fmt.Sprintf("%d vitórias seguidas", n)
+		case n <= -2:
+			return fmt.Sprintf("%d derrotas seguidas", -n)
+		case n == 1:
+			return "ganhou a última"
+		case n == -1:
+			return "perdeu a última"
+		}
+		return "empatou a última"
+	},
+	"kdOf": func(k, d int) string {
+		if d == 0 {
+			return fmt.Sprint(k)
+		}
+		return fixed(float64(k)/float64(d), 2)
+	},
+	"lowdata": func(p *stats.Player) bool { return p.Score != nil && p.Score.LowData },
+	"reason": func(p *stats.Player) string {
+		switch p.Status {
+		case "not_found":
+			return "Sem conta no Leetify"
+		case "private":
+			return "Perfil privado no Leetify"
+		}
+		return "Leetify fora do ar para esse perfil"
+	},
+}
+
+var knownMaps = map[string]bool{}
+
+func mapIcon(m string) string {
+	if knownMaps[m] {
+		return "/s/maps/" + m + ".webp"
+	}
+	return ""
+}
+
+func width(v *float64, maxv float64) string {
+	if !valid(v) || maxv <= 0 {
+		return "0%"
+	}
+	return fixed(math.Max(0, math.Min(100, *v/maxv*100)), 1) + "%"
+}
+
+// spark desenha a linha do Leetify Rating das últimas partidas como SVG inline.
+func spark(vals []float64) template.HTML {
+	if len(vals) < 2 {
+		return ""
+	}
+	lo, hi := 0.0, 0.0
+	for _, v := range vals {
+		lo, hi = math.Min(lo, v), math.Max(hi, v)
+	}
+	if hi-lo < 1e-9 {
+		hi = lo + 1
+	}
+	const w, h, pad = 300.0, 70.0, 6.0
+	x := func(i int) float64 { return pad + float64(i)*(w-2*pad)/float64(len(vals)-1) }
+	y := func(v float64) float64 { return pad + (hi-v)/(hi-lo)*(h-2*pad) }
+	var pts, dots strings.Builder
+	for i, v := range vals {
+		fmt.Fprintf(&pts, "%.1f,%.1f ", x(i), y(v))
+		fmt.Fprintf(&dots, `<circle class="dot" cx="%.1f" cy="%.1f" r="3.5"/>`, x(i), y(v))
+	}
+	return template.HTML(fmt.Sprintf(
+		`<svg viewBox="0 0 %.0f %.0f" preserveAspectRatio="none" role="img" aria-label="Leetify Rating nas últimas %d partidas"><line class="zero" x1="0" x2="%.0f" y1="%.1f" y2="%.1f"/><polyline class="line" points="%s"/>%s</svg>`,
+		w, h, len(vals), w, y(0), y(0), strings.TrimSpace(pts.String()), dots.String()))
+}
+
+func lastAce(v *stats.View) (*stats.FeedItem, *stats.FeedPlayer) {
+	for i := range v.Feed {
+		for j := range v.Feed[i].Players {
+			if v.Feed[i].Players[j].Multi5k > 0 {
+				return &v.Feed[i], &v.Feed[i].Players[j]
+			}
+		}
+	}
+	return nil, nil
+}
+
+func highlights(v *stats.View, now time.Time) []highlight {
+	var out []highlight
+	top := func(id string) (*stats.Player, *stats.RankingEntry) {
+		r := v.Ranking(id)
+		if r == nil || len(r.Entries) == 0 {
+			return nil, nil
+		}
+		return v.ByID[r.Entries[0].ID], &r.Entries[0]
+	}
+	if p, e := top("premier"); p != nil {
+		out = append(out, highlight{Label: "Maior Premier", P: p, Value: FormatValue(e.Value, stats.UnitPremier, 0)})
+	}
+	if p, e := top("aim"); p != nil {
+		out = append(out, highlight{Label: "Melhor mira", P: p, Value: FormatValue(e.Value, stats.UnitInt, 0), Sub: "Aim"})
+	}
+	var hot *stats.Player
+	for _, p := range v.Available() {
+		if p.Streak >= 3 && (hot == nil || p.Streak > hot.Streak) {
+			hot = p
+		}
+	}
+	if hot != nil {
+		out = append(out, highlight{Label: "Em sequência", P: hot, Value: fmt.Sprint(hot.Streak), Sub: "vitórias seguidas"})
+	}
+	if p, e := top("week"); p != nil && e.Value > 0 {
+		out = append(out, highlight{Label: "Mais ativo na semana", P: p, Value: fmt.Sprint(int(e.Value)), Sub: "partidas"})
+	}
+	if d := v.BestDuo(5); d != nil {
+		out = append(out, highlight{Label: "Dupla do momento", P: v.ByID[d.A], P2: v.ByID[d.B],
+			Value: pct(d.Wins, d.Matches), Sub: fmt.Sprintf("em %d partidas juntos", d.Matches)})
+	}
+	if it, fp := lastAce(v); fp != nil && len(out) < 6 {
+		out = append(out, highlight{Label: "Último ace", P: v.ByID[fp.ID], Value: MapName(it.Map), Sub: ago(it.At, now)})
+	}
+	for _, id := range []string{"leetify", "hs", "positioning"} {
+		if len(out) >= 6 {
+			break
+		}
+		if p, e := top(id); p != nil {
+			def := stats.RankingByID(id)
+			out = append(out, highlight{Label: "Melhor " + def.Title, P: p, Value: FormatValue(e.Value, def.Unit, def.Digits)})
+		}
+	}
+	return out
+}
+
+func avgOf(players []*stats.Player, get func(*stats.Player) *float64) *float64 {
+	sum, n := 0.0, 0
+	for _, p := range players {
+		if v := get(p); valid(v) {
+			sum += *v
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	a := sum / float64(n)
+	return &a
+}
+
+func compare(v, avg *float64, higherBetter bool) string {
+	if !valid(v) || !valid(avg) || *avg == 0 {
+		return ""
+	}
+	diff := (*v - *avg) / math.Abs(*avg)
+	if math.Abs(diff) < 0.05 {
+		return ""
+	}
+	if (diff > 0) == higherBetter {
+		return "up"
+	}
+	return "down"
+}
+
+func playerData(d pageData, p *stats.Player) pageData {
+	d.P = p
+	if !p.Available() {
+		return d
+	}
+	all := d.V.Available()
+	pr := func(get func(*stats.Player) *float64) (*float64, *float64) {
+		return get(p), avgOf(all, get)
+	}
+	for _, b := range []struct {
+		label string
+		get   func(*stats.Player) *float64
+	}{
+		{"Aim", func(x *stats.Player) *float64 { return x.Profile.Rating.Aim }},
+		{"Positioning", func(x *stats.Player) *float64 { return x.Profile.Rating.Positioning }},
+		{"Utility", func(x *stats.Player) *float64 { return x.Profile.Rating.Utility }},
+	} {
+		v, a := pr(b.get)
+		d.Bars = append(d.Bars, barLine{b.label, v, a})
+	}
+	type line struct {
+		label  string
+		unit   stats.Unit
+		digits int
+		higher bool
+		get    func(*stats.Player) *float64
+	}
+	for _, l := range []line{
+		{"Head Accuracy", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.AccuracyHead }},
+		{"Reaction Time", stats.UnitMs, 0, false, func(x *stats.Player) *float64 { return x.Profile.Stats.ReactionTimeMs }},
+		{"Preaim", stats.UnitDegrees, 1, false, func(x *stats.Player) *float64 { return x.Profile.Stats.Preaim }},
+		{"Spray Accuracy", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.SprayAccuracy }},
+		{"Counter-Strafing", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.CounterStrafingGoodShotsRatio }},
+		{"Trade Kill Success", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.TradeKillsSuccessPercentage }},
+		{"Flashbangs Thrown", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangThrown }},
+		{"Enemies Flashed per Flashbang", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangHitFoePerFlashbang }},
+		{"Teammates Flashed per Flashbang", stats.UnitPlain, 2, false, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangHitFriendPerFlashbang }},
+		{"Flashbangs Leading to Kill", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangLeadingToKill }},
+		{"HE Damage", stats.UnitPlain, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.HEFoesDamageAvg }},
+		{"Winrate", stats.UnitFraction, 1, true, func(x *stats.Player) *float64 { return x.Profile.Winrate }},
+	} {
+		v, a := pr(l.get)
+		d.Leetify = append(d.Leetify, statLine{l.label, FormatPtr(v, l.unit, l.digits), compare(v, a, l.higher)})
+	}
+	tm := p.Profile.TotalMatches
+	d.Leetify = append(d.Leetify, statLine{Label: "Partidas no Leetify", Value: FormatValue(tm, stats.UnitPremier, 0)})
+
+	if p.KD != nil {
+		v, a := pr(func(x *stats.Player) *float64 { return x.KD })
+		d.Ours = append(d.Ours, statLine{"K/D", FormatPtr(v, stats.UnitPlain, 2), compare(v, a, true)})
+	}
+	if len(p.Matches) > 0 {
+		d.Ours = append(d.Ours,
+			statLine{Label: "Aces", Value: fmt.Sprint(p.Aces)},
+			statLine{Label: "4 kills num round", Value: fmt.Sprint(p.Quads)},
+			statLine{Label: "Partidas na semana", Value: fmt.Sprint(p.Week)},
+		)
+	}
+	d.Recent = p.Matches[:min(15, len(p.Matches))]
+	d.Older = p.Matches[min(15, len(p.Matches)):]
+	for _, c := range p.Profile.Ranks.Competitive {
+		if c.Rank > 0 {
+			d.SkillMap = append(d.SkillMap, skillMap{c.MapName, int(c.Rank)})
+		}
+	}
+	slices.SortFunc(d.SkillMap, func(a, b skillMap) int { return cmp.Or(cmp.Compare(b.Rank, a.Rank), strings.Compare(a.Map, b.Map)) })
+	return d
+}

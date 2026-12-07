@@ -1,0 +1,34 @@
+{{define "nota"}}{{template "head" .}}
+<div class="intro">
+  <h1>Como a Nota do Grupo funciona</h1>
+  <p>A Nota do Grupo é uma conta do BNF, não do Leetify. Ela compara a matilha entre si: 100 é o melhor do grupo naquele quesito, 0 é quem está mais atrás. Se a matilha muda, a nota de todo mundo muda junto.</p>
+</div>
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Componente</th><th scope="col">Campo do Leetify</th><th scope="col">Peso</th></tr></thead>
+      <tbody>
+        {{range .Components}}<tr><td><b>{{.Label}}</b></td><td><code>{{.Field}}</code></td><td>{{weight .Weight}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="card">
+  <div class="prose">
+    <h2>A conta</h2>
+    <p>Para cada componente, o valor do jogador vira um número de 0 a 100 entre o menor e o maior valor da matilha: <code>(valor − menor) ÷ (maior − menor) × 100</code>. Se todo mundo tem o mesmo valor, conta 50.</p>
+    <p>A nota é a soma de cada componente vezes o seu peso. Quando um jogador não tem um dos valores, o peso desse componente é dividido entre os outros, então ninguém perde ponto por falta de dado.</p>
+    <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
+    <p>Os valores do Leetify entram como a API entrega. A fórmula e os pesos são os mesmos da primeira versão do site, feita pelo zinnk.</p>
+  </div>
+</section>
+{{template "foot" .}}{{end}}
+
+{{define "notfound"}}{{template "head" .}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  <h1>Essa trilha não leva a lugar nenhum</h1>
+  <p>A página não existe ou o jogador não está na matilha.</p>
+  <p><a href="/">Voltar para o início</a></p>
+</div>
+{{template "foot" .}}{{end}}

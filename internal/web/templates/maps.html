@@ -1,0 +1,25 @@
+{{define "mapas"}}{{template "head" .}}
+{{$d := .}}
+<div class="intro">
+  <h1>Mapas</h1>
+  <p>Como a matilha vai em cada mapa nas partidas recentes. Uma partida com três amigos no mesmo time conta uma vez só. Os números desta página são contas nossas em cima das partidas que o Leetify devolve.</p>
+</div>
+{{if .V.Maps}}
+<ul class="maplist">
+  {{range .V.Maps}}
+  <li class="card mapcard">
+    <div class="mc-top">
+      {{with mapIcon .Map}}<img src="{{.}}" alt="" width="44" height="44" loading="lazy">{{end}}
+      <div class="mc-name"><b>{{mapName .Map}}</b><small>{{.Matches}} {{plural .Matches "partida" "partidas"}}</small></div>
+      <div class="mc-wr"><b>{{pct .Wins .Matches}}</b><small>vitórias</small></div>
+    </div>
+    <span class="track" role="img" aria-label="{{pct .Wins .Matches}} de vitórias"><i style="--w:{{pct .Wins .Matches}}"></i></span>
+    <div class="mc-best">{{if .Best}}{{$p := $d.Player .Best}}<span class="meta">Quem manda</span><a class="chip" href="/player/{{$p.ID}}"><span class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>{{$p.Name}}</a>{{else}}<span class="meta">Ninguém com 5 partidas aqui ainda</span>{{end}}</div>
+  </li>
+  {{end}}
+</ul>
+<p class="note">"Quem manda" é quem tem a maior média de Leetify Rating no mapa, com pelo menos 5 partidas nele.</p>
+{{else}}
+<div class="card empty"><svg aria-hidden="true"><use href="#paw"/></svg><p>Ainda não tem partida suficiente para montar os mapas.</p></div>
+{{end}}
+{{template "foot" .}}{{end}}

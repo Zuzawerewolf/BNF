@@ -1,0 +1,275 @@
+package bot
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+)
+
+var t0 = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+func keys(evs []Event) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range evs {
+		out[strings.SplitN(e.Key, ":", 2)[0]] = true
+	}
+	return out
+}
+
+func TestDiffFirstRunIsSilent(t *testing.T) {
+	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
+	s := NewState()
+	if evs := Diff(v, s, t0, "https://x"); len(evs) != 0 {
+		t.Fatalf("primeira rodada não pode avisar nada, veio %d eventos", len(evs))
+	}
+	if !s.Ready || s.Leaders["nota"] != fake.ID(1) {
+		t.Fatalf("primeira rodada tem que registrar o estado: %+v", s.Leaders)
+	}
+}
+
+func TestDiffEventsAndDedupe(t *testing.T) {
+	w := fake.New(t0)
+	s := NewState()
+	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+
+	t1 := t0.Add(10 * time.Minute)
+	w.Mutate(func(w *fake.World) {
+		aim, prem := 99.0, 10100.0
+		w.Players[fake.ID(2)].Profile.Rating.Aim = &aim
+		w.Players[fake.ID(3)].Profile.Ranks.Premier = &prem
+	})
+	w.AddGame(t1, fake.Game{ID: "nova-party", Map: "de_ancient", Source: "matchmaking", Ago: 5 * time.Minute,
+		Mine: 13, Them: 4, Team: []int{1, 2, 3}, Kills: map[int]int{1: 20, 2: 15, 3: 31}, Aces: map[int]int{2: 1}})
+	v := stats.Build(w.Snapshot(t1), t1)
+
+	evs := Diff(v, s, t1, "https://x")
+	got := keys(evs)
+	for _, k := range []string{"lead", "prem", "ace", "bomb", "party"} {
+		if !got[k] {
+			t.Errorf("faltou evento %q; veio %v", k, got)
+		}
+	}
+	tag := regexp.MustCompile(`</?([a-z]+)`)
+	for _, e := range evs {
+		for _, m := range tag.FindAllStringSubmatch(e.Text, -1) {
+			if !map[string]bool{"b": true, "i": true, "a": true, "code": true}[m[1]] {
+				t.Errorf("tag <%s> não é aceita pelo HTML do Telegram: %s", m[1], e.Text)
+			}
+		}
+	}
+	if again := Diff(v, s, t1.Add(time.Minute), "https://x"); len(again) != 0 {
+		t.Errorf("mesma visão de novo não pode repetir aviso: %v", keys(again))
+	}
+}
+
+func TestDiffStreakMilestones(t *testing.T) {
+	w := fake.New(t0)
+	s := NewState()
+	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	// A última do Delta foi derrota (duo-0, do outro lado); 5 vitórias novas fecham a sequência.
+	for i := range 5 {
+		w.AddGame(t0, fake.Game{ID: "d" + string(rune('a'+i)), Map: "de_nuke", Source: "matchmaking", Ago: time.Duration(5-i) * time.Minute,
+			Mine: 13, Them: 2, Team: []int{4}, Kills: map[int]int{4: 12}})
+	}
+	t1 := t0.Add(time.Minute)
+	v := stats.Build(w.Snapshot(t1), t1)
+	if p := v.ByID[fake.ID(4)]; p.Streak != 5 {
+		t.Fatalf("Delta: sequência %d, queria 5", p.Streak)
+	}
+	if !keys(Diff(v, s, t1, "https://x"))["ws"] {
+		t.Error("5 vitórias seguidas tem que avisar")
+	}
+}
+
+func TestEscapesNames(t *testing.T) {
+	w := fake.New(t0)
+	w.Players[fake.ID(1)].Friend.Nome = "<b>Alfa & cia</b>"
+	v := stats.Build(w.Snapshot(t0), t0)
+	b := &Bot{Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)), state: NewState()}
+	for _, cmd := range []string{"top", "partidas", "dupla"} {
+		out := b.Reply(cmd, "", Chat{}, v)
+		if strings.Contains(out, "<b>Alfa") || !strings.Contains(out, "&lt;b&gt;Alfa &amp; cia") {
+			t.Errorf("/%s não escapou o nome: %s", cmd, out)
+		}
+	}
+}
+
+func TestReplies(t *testing.T) {
+	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
+	b := &Bot{Site: "https://x", StatePath: filepath.Join(t.TempDir(), "bot.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+	cases := map[string][]string{
+		"ajuda":           {"Perfeitinha", "/assinar"},
+		"top":             {"Nota do Grupo", "Alfa", "🥇"},
+		"rank aim":        {"Aim", "Alfa"},
+		"rank reaction":   {"menor é melhor", "Eco"},
+		"rank xyz":        {"Não conheço"},
+		"jogador bravo":   {"Bravo", "View on Leetify"},
+		"jogador foxtrot": {"privado"},
+		"jogador":         {"Manda o nome"},
+		"partidas":        {"Últimas partidas"},
+		"dupla":           {"Alfa + Bravo", "5 de 6"},
+		"mapas":           {"Onde a matilha ganha"},
+	}
+	for in, wants := range cases {
+		cmd, arg, _ := strings.Cut(in, " ")
+		out := b.Reply(cmd, arg, Chat{ID: 1}, v)
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("/%s: faltou %q em %q", in, want, out)
+			}
+		}
+	}
+	if out := b.Reply("meme", "", Chat{}, v); out == "" {
+		t.Error("/meme vazio")
+	}
+	if out := b.Reply("top", "", Chat{}, nil); !strings.Contains(out, "buscando") {
+		t.Errorf("sem dados ainda, /top deveria pedir para esperar: %q", out)
+	}
+	if out := b.Reply("desconhecido", "", Chat{}, v); out != "" {
+		t.Errorf("comando desconhecido fica quieto, veio %q", out)
+	}
+}
+
+func TestComposeLimit(t *testing.T) {
+	var evs []Event
+	for i := range 9 {
+		evs = append(evs, Event{Key: string(rune('a' + i)), Text: "x", Prio: 9 - i})
+	}
+	out := compose(evs)
+	if strings.Count(out, "x") != maxEventsPerMessage || !strings.Contains(out, "E mais 3") {
+		t.Errorf("mensagem tem que cortar em %d e contar o resto: %q", maxEventsPerMessage, out)
+	}
+}
+
+// fakeTelegram responde getMe, getUpdates (uma vez) e grava cada sendMessage.
+type fakeTelegram struct {
+	mu      sync.Mutex
+	updates []Update
+	sent    []map[string]any
+	block   int // responde 403 para este chat
+}
+
+func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	json.NewDecoder(r.Body).Decode(&body)
+	method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	reply := func(v any) { json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": v}) }
+	switch method {
+	case "getMe":
+		reply(User{ID: 1, Username: "aperfeitinhabot"})
+	case "setMyCommands":
+		reply(true)
+	case "getUpdates":
+		ups := f.updates
+		f.updates = nil
+		if len(ups) == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		reply(ups)
+	case "sendMessage":
+		if int(body["chat_id"].(float64)) == f.block {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 403, "description": "Forbidden: bot was kicked"})
+			return
+		}
+		f.sent = append(f.sent, body)
+		reply(map[string]any{"message_id": 1})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *fakeTelegram) sentTo(chat int64) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, m := range f.sent {
+		if int64(m["chat_id"].(float64)) == chat {
+			out = append(out, m["text"].(string))
+		}
+	}
+	return out
+}
+
+func TestRunSubscribeAndBroadcast(t *testing.T) {
+	ft := &fakeTelegram{block: -300, updates: []Update{
+		{UpdateID: 10, Message: &Message{MessageID: 1, Chat: Chat{ID: -100, Type: "group", Title: "Matilha"}, Text: "/assinar@aperfeitinhabot"}},
+		{UpdateID: 11, Message: &Message{MessageID: 2, Chat: Chat{ID: -200, Type: "group"}, Text: "/top@outrobot"}},
+		{UpdateID: 12, Message: &Message{MessageID: 3, Chat: Chat{ID: -300, Type: "group"}, Text: "/assinar"}},
+		{UpdateID: 13, Message: &Message{MessageID: 4, Chat: Chat{ID: -100, Type: "group"}, Text: "oi gente"}},
+	}}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	path := filepath.Join(t.TempDir(), "bot.json")
+	b := &Bot{TG: tg, StatePath: path, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+
+	w := fake.New(t0)
+	b.OnView(context.Background(), stats.Build(w.Snapshot(t0), t0), t0)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { b.Run(ctx); close(done) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		b.mu.Lock()
+		off := b.state.Offset
+		b.mu.Unlock()
+		if off == 14 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	if got := ft.sentTo(-100); len(got) != 1 || !strings.Contains(got[0], "Pronto") {
+		t.Fatalf("/assinar no grupo -100 devia responder uma vez: %q", got)
+	}
+	if got := ft.sentTo(-200); len(got) != 0 {
+		t.Errorf("comando para outro bot tem que ser ignorado: %q", got)
+	}
+	b.mu.Lock()
+	_, kept := b.state.Chats[-300]
+	b.mu.Unlock()
+	if kept {
+		t.Error("chat que respondeu 403 tem que sair da lista")
+	}
+
+	t1 := t0.Add(10 * time.Minute)
+	w.AddGame(t1, fake.Game{ID: "ace-novo", Map: "de_anubis", Source: "matchmaking", Ago: time.Minute,
+		Mine: 13, Them: 9, Team: []int{5}, Kills: map[int]int{5: 22}, Aces: map[int]int{5: 1}})
+	b.OnView(context.Background(), stats.Build(w.Snapshot(t1), t1), t1)
+	got := ft.sentTo(-100)
+	if len(got) != 2 || !strings.Contains(got[1], "Eco") {
+		t.Fatalf("ACE novo devia chegar no grupo assinado: %q", got)
+	}
+
+	// Estado salvo em disco: outra instância começa sabendo o que já foi avisado.
+	b2 := &Bot{TG: tg, StatePath: path, Site: "https://x", Log: b.Log}
+	b2.Init()
+	if b2.state.Offset != 14 || b2.state.Chats[-100] == "" {
+		t.Errorf("estado não persistiu: offset=%d chats=%v", b2.state.Offset, b2.state.Chats)
+	}
+	b2.OnView(context.Background(), stats.Build(w.Snapshot(t1), t1), t1.Add(time.Minute))
+	if n := len(ft.sentTo(-100)); n != 2 {
+		t.Errorf("reinício não pode repetir aviso; mensagens no grupo: %d", n)
+	}
+}

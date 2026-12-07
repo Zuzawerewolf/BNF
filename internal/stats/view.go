@@ -1,0 +1,436 @@
+package stats
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+type Player struct {
+	ID         string
+	Name       string
+	Persona    string
+	Avatar     string
+	AvatarFull string
+	LeetifyURL string
+	SteamURL   string
+	Status     leetify.Status
+	Position   int
+	Profile    *leetify.Profile
+	Matches    []store.PlayerMatch
+	Score      *Score
+	FetchedAt  time.Time
+
+	// Números nossos, calculados das partidas do /matches.
+	KD        *float64
+	Form      []string // últimas 10, da mais antiga para a mais nova
+	Streak    int      // >0 vitórias seguidas, <0 derrotas seguidas
+	Aces      int
+	Quads     int
+	Week      int
+	BestMatch *store.PlayerMatch
+	Maps      []PlayerMap
+	Mates     []MateStat
+	Spark     []float64
+	HistFrom  time.Time
+	HistTo    time.Time
+}
+
+func (p *Player) Available() bool { return p.Status == leetify.StatusOK && p.Profile != nil }
+
+func (p *Player) ScoreValue() *float64 {
+	if p.Score == nil {
+		return nil
+	}
+	return p.Score.Value
+}
+
+type PlayerMap struct {
+	Map     string
+	Matches int
+	Wins    int
+	Rating  *float64 // média de leetify_rating das partidas (nossa)
+}
+
+type MateStat struct {
+	ID      string
+	Matches int
+	Wins    int
+}
+
+type FeedPlayer struct {
+	ID      string
+	Kills   int
+	Deaths  int
+	Rating  *float64
+	Multi5k int
+	Multi4k int
+}
+
+type FeedItem struct {
+	MatchID    string
+	At         time.Time
+	Map        string
+	DataSource string
+	Outcome    string
+	MyScore    int
+	TheirScore int
+	Players    []FeedPlayer
+}
+
+type Duo struct {
+	A, B    string
+	Matches int
+	Wins    int
+}
+
+type GroupMap struct {
+	Map        string
+	Matches    int
+	Wins       int
+	Best       string // id do jogador com maior média de rating no mapa (mín. 5 partidas)
+	BestRating float64
+}
+
+type View struct {
+	UpdatedAt  time.Time
+	OldestData time.Time
+	Players    []*Player
+	ByID       map[string]*Player
+	Rankings   []Ranking
+	Feed       []FeedItem
+	Duos       []Duo
+	Maps       []GroupMap
+}
+
+func (v *View) Available() []*Player {
+	out := make([]*Player, 0, len(v.Players))
+	for _, p := range v.Players {
+		if p.Available() {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (v *View) Ranking(id string) *Ranking {
+	for i := range v.Rankings {
+		if v.Rankings[i].Def.ID == id {
+			return &v.Rankings[i]
+		}
+	}
+	return nil
+}
+
+// FindPlayer procura por nome do grupo, nome da Steam ou steam64, sem diferenciar maiúsculas.
+func (v *View) FindPlayer(q string) *Player {
+	q = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(q, "@")))
+	if q == "" {
+		return nil
+	}
+	if p := v.ByID[q]; p != nil {
+		return p
+	}
+	var prefix *Player
+	for _, p := range v.Players {
+		n, s := strings.ToLower(p.Name), strings.ToLower(p.Persona)
+		if n == q || s == q {
+			return p
+		}
+		if prefix == nil && (strings.HasPrefix(n, q) || strings.Contains(s, q)) {
+			prefix = p
+		}
+	}
+	return prefix
+}
+
+func Build(s *store.Snapshot, now time.Time) *View {
+	v := &View{UpdatedAt: s.UpdatedAt, ByID: map[string]*Player{}}
+	profiles := map[string]*leetify.Profile{}
+	for _, f := range s.Friends {
+		e := s.Entries[f.Steam64ID]
+		p := &Player{
+			ID:         f.Steam64ID,
+			Name:       f.Nome,
+			LeetifyURL: "https://leetify.com/app/profile/" + f.Steam64ID,
+			SteamURL:   "https://steamcommunity.com/profiles/" + f.Steam64ID,
+			Status:     leetify.StatusError,
+		}
+		if f.SteamURL != "" {
+			p.SteamURL = f.SteamURL
+		}
+		if sp, okp := s.Steam[f.Steam64ID]; okp {
+			p.Persona, p.Avatar, p.AvatarFull = sp.PersonaName, sp.AvatarMedium, sp.AvatarFull
+		}
+		if e != nil {
+			p.Status, p.FetchedAt = e.Status, e.FetchedAt
+			if e.Status == leetify.StatusOK && e.Profile != nil {
+				p.Profile, p.Matches = e.Profile, e.Matches
+				profiles[p.ID] = e.Profile
+				if v.OldestData.IsZero() || e.FetchedAt.Before(v.OldestData) {
+					v.OldestData = e.FetchedAt
+				}
+			}
+		}
+		derive(p, now)
+		v.Players = append(v.Players, p)
+		v.ByID[p.ID] = p
+	}
+	for id, sc := range ComputeScores(profiles) {
+		v.ByID[id].Score = sc
+	}
+	v.Rankings = BuildRankings(v.Available())
+	if r := v.Ranking("nota"); r != nil {
+		for i, e := range r.Entries {
+			v.ByID[e.ID].Position = i + 1
+		}
+	}
+	sort.SliceStable(v.Players, func(i, j int) bool {
+		a, b := v.Players[i], v.Players[j]
+		pa, pb := a.Position, b.Position
+		if pa == 0 {
+			pa = math.MaxInt
+		}
+		if pb == 0 {
+			pb = math.MaxInt
+		}
+		if pa != pb {
+			return pa < pb
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	})
+	v.Feed = buildFeed(v)
+	v.Duos = buildDuos(v)
+	buildMates(v)
+	v.Maps = buildGroupMaps(v)
+	return v
+}
+
+func derive(p *Player, now time.Time) {
+	if p.Profile == nil {
+		return
+	}
+	recent := slices.Clone(p.Profile.RecentMatches)
+	sort.Slice(recent, func(i, j int) bool { return recent[i].FinishedAt > recent[j].FinishedAt })
+	for i, m := range recent {
+		if i == 0 {
+			switch m.Outcome {
+			case "win":
+				p.Streak = 1
+			case "loss":
+				p.Streak = -1
+			default:
+				break
+			}
+			continue
+		}
+		if (p.Streak > 0 && m.Outcome == "win") || (p.Streak < 0 && m.Outcome == "loss") {
+			if p.Streak > 0 {
+				p.Streak++
+			} else {
+				p.Streak--
+			}
+			continue
+		}
+		break
+	}
+	for i := min(10, len(recent)) - 1; i >= 0; i-- {
+		p.Form = append(p.Form, recent[i].Outcome)
+		if r := recent[i].LeetifyRating; ok(r) {
+			p.Spark = append(p.Spark, *r)
+		}
+	}
+
+	kills, deaths := 0, 0
+	maps := map[string]*PlayerMap{}
+	ratingSum := map[string]float64{}
+	ratingN := map[string]int{}
+	weekAgo := now.Add(-7 * 24 * time.Hour)
+	for i := range p.Matches {
+		m := &p.Matches[i]
+		kills += m.Kills
+		deaths += m.Deaths
+		p.Aces += m.Multi5k
+		p.Quads += m.Multi4k
+		if m.FinishedAt.After(weekAgo) {
+			p.Week++
+		}
+		if ok(m.Rating) && (p.BestMatch == nil || *m.Rating > *p.BestMatch.Rating) {
+			p.BestMatch = m
+		}
+		pm := maps[m.Map]
+		if pm == nil {
+			pm = &PlayerMap{Map: m.Map}
+			maps[m.Map] = pm
+		}
+		pm.Matches++
+		if m.Outcome == "win" {
+			pm.Wins++
+		}
+		if ok(m.Rating) {
+			ratingSum[m.Map] += *m.Rating
+			ratingN[m.Map]++
+		}
+		if p.HistTo.IsZero() || m.FinishedAt.After(p.HistTo) {
+			p.HistTo = m.FinishedAt
+		}
+		if p.HistFrom.IsZero() || m.FinishedAt.Before(p.HistFrom) {
+			p.HistFrom = m.FinishedAt
+		}
+	}
+	if deaths > 0 {
+		kd := float64(kills) / float64(deaths)
+		p.KD = &kd
+	}
+	for name, pm := range maps {
+		if n := ratingN[name]; n > 0 {
+			avg := ratingSum[name] / float64(n)
+			pm.Rating = &avg
+		}
+		p.Maps = append(p.Maps, *pm)
+	}
+	slices.SortFunc(p.Maps, func(a, b PlayerMap) int {
+		return cmp.Or(cmp.Compare(b.Matches, a.Matches), strings.Compare(a.Map, b.Map))
+	})
+}
+
+// buildFeed junta as partidas de todo mundo: uma partida com três amigos vira um item só.
+func buildFeed(v *View) []FeedItem {
+	type key struct {
+		id   string
+		mine int
+		them int
+	}
+	items := map[key]*FeedItem{}
+	for _, p := range v.Players {
+		for _, m := range p.Matches {
+			k := key{m.ID, m.MyScore, m.TheirScore}
+			it := items[k]
+			if it == nil {
+				it = &FeedItem{MatchID: m.ID, At: m.FinishedAt, Map: m.Map, DataSource: m.DataSource,
+					Outcome: m.Outcome, MyScore: m.MyScore, TheirScore: m.TheirScore}
+				items[k] = it
+			}
+			it.Players = append(it.Players, FeedPlayer{ID: p.ID, Kills: m.Kills, Deaths: m.Deaths, Rating: m.Rating, Multi5k: m.Multi5k, Multi4k: m.Multi4k})
+		}
+	}
+	out := make([]FeedItem, 0, len(items))
+	for _, it := range items {
+		slices.SortFunc(it.Players, func(a, b FeedPlayer) int {
+			return cmp.Or(cmp.Compare(rating(b.Rating), rating(a.Rating)), strings.Compare(a.ID, b.ID))
+		})
+		out = append(out, *it)
+	}
+	slices.SortFunc(out, func(a, b FeedItem) int {
+		return cmp.Or(b.At.Compare(a.At), strings.Compare(a.MatchID, b.MatchID))
+	})
+	return out
+}
+
+func rating(r *float64) float64 {
+	if ok(r) {
+		return *r
+	}
+	return math.Inf(-1)
+}
+
+// buildDuos conta cada partida uma vez por dupla, a partir dos itens do feed.
+func buildDuos(v *View) []Duo {
+	type pair struct{ a, b string }
+	duos := map[pair]*Duo{}
+	for _, it := range v.Feed {
+		for i := 0; i < len(it.Players); i++ {
+			for j := i + 1; j < len(it.Players); j++ {
+				k := pair{it.Players[i].ID, it.Players[j].ID}
+				if k.b < k.a {
+					k.a, k.b = k.b, k.a
+				}
+				d := duos[k]
+				if d == nil {
+					d = &Duo{A: k.a, B: k.b}
+					duos[k] = d
+				}
+				d.Matches++
+				if it.Outcome == "win" {
+					d.Wins++
+				}
+			}
+		}
+	}
+	out := make([]Duo, 0, len(duos))
+	for _, d := range duos {
+		out = append(out, *d)
+	}
+	slices.SortFunc(out, func(a, b Duo) int {
+		return cmp.Or(cmp.Compare(b.Matches, a.Matches), cmp.Compare(b.Wins, a.Wins), strings.Compare(a.A+a.B, b.A+b.B))
+	})
+	return out
+}
+
+func buildMates(v *View) {
+	for _, d := range v.Duos {
+		v.ByID[d.A].Mates = append(v.ByID[d.A].Mates, MateStat{ID: d.B, Matches: d.Matches, Wins: d.Wins})
+		v.ByID[d.B].Mates = append(v.ByID[d.B].Mates, MateStat{ID: d.A, Matches: d.Matches, Wins: d.Wins})
+	}
+	for _, p := range v.Players {
+		slices.SortFunc(p.Mates, func(a, b MateStat) int {
+			return cmp.Or(cmp.Compare(b.Matches, a.Matches), strings.Compare(a.ID, b.ID))
+		})
+	}
+}
+
+// BestDuo é a dupla com melhor aproveitamento entre as que jogaram pelo menos minMatches juntas.
+func (v *View) BestDuo(minMatches int) *Duo {
+	var best *Duo
+	for i := range v.Duos {
+		d := &v.Duos[i]
+		if d.Matches < minMatches {
+			continue
+		}
+		if best == nil || d.Wins*best.Matches > best.Wins*d.Matches ||
+			(d.Wins*best.Matches == best.Wins*d.Matches && d.Matches > best.Matches) {
+			best = d
+		}
+	}
+	return best
+}
+
+func buildGroupMaps(v *View) []GroupMap {
+	agg := map[string]*GroupMap{}
+	for _, it := range v.Feed {
+		g := agg[it.Map]
+		if g == nil {
+			g = &GroupMap{Map: it.Map}
+			agg[it.Map] = g
+		}
+		g.Matches++
+		if it.Outcome == "win" {
+			g.Wins++
+		}
+	}
+	for _, p := range v.Players {
+		for _, pm := range p.Maps {
+			g := agg[pm.Map]
+			if g == nil || pm.Matches < 5 || !ok(pm.Rating) {
+				continue
+			}
+			if g.Best == "" || *pm.Rating > g.BestRating {
+				g.Best, g.BestRating = p.ID, *pm.Rating
+			}
+		}
+	}
+	out := make([]GroupMap, 0, len(agg))
+	for _, g := range agg {
+		out = append(out, *g)
+	}
+	slices.SortFunc(out, func(a, b GroupMap) int {
+		return cmp.Or(cmp.Compare(b.Matches, a.Matches), strings.Compare(a.Map, b.Map))
+	})
+	return out
+}

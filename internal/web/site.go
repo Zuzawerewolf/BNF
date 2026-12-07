@@ -1,0 +1,311 @@
+package web
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"path"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+const (
+	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
+	staticCache = "public, max-age=2592000"
+	hashedCache = "public, max-age=31536000, immutable"
+	csp         = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+type asset struct {
+	body   []byte
+	gz     []byte
+	etag   string
+	ctype  string
+	cache  string
+	status int
+}
+
+func newAsset(body []byte, ctype, cache string, status int) *asset {
+	sum := sha256.Sum256(body)
+	a := &asset{body: body, ctype: ctype, cache: cache, status: status, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+	if compressible(ctype) && len(body) > 512 {
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		zw.Write(body)
+		zw.Close()
+		if buf.Len() < len(body) {
+			a.gz = buf.Bytes()
+		}
+	}
+	return a
+}
+
+func compressible(ctype string) bool {
+	return strings.HasPrefix(ctype, "text/") || strings.Contains(ctype, "svg") || strings.Contains(ctype, "json") || strings.Contains(ctype, "javascript")
+}
+
+type Site struct {
+	BaseURL string
+	Bot     string
+	Log     *slog.Logger
+
+	tmpl    *template.Template
+	static  map[string]*asset
+	cssPath string
+	pages   atomic.Pointer[map[string]*asset]
+	ready   atomic.Bool
+	updated atomic.Int64
+}
+
+func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
+	t, err := template.New("").Funcs(funcs).Funcs(template.FuncMap{"dict": dict}).ParseFS(templateFS, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	s := &Site{BaseURL: strings.TrimRight(baseURL, "/"), Bot: bot, Log: log, tmpl: t, static: map[string]*asset{}}
+	err = fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := staticFS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(p, "static/")
+		ctype := mime.TypeByExtension(path.Ext(p))
+		switch path.Ext(p) {
+		case ".webp":
+			ctype = "image/webp"
+		case ".woff2":
+			ctype = "font/woff2"
+		case ".svg":
+			ctype = "image/svg+xml"
+		}
+		if strings.HasPrefix(rel, "maps/") {
+			knownMaps[strings.TrimSuffix(path.Base(rel), ".webp")] = true
+		}
+		if rel == "app.css" {
+			sum := sha256.Sum256(body)
+			s.cssPath = "/s/app." + hex.EncodeToString(sum[:6]) + ".css"
+			s.static[s.cssPath] = newAsset(body, "text/css; charset=utf-8", hashedCache, 200)
+			return nil
+		}
+		s.static["/s/"+rel] = newAsset(body, ctype, staticCache, 200)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.static["/robots.txt"] = newAsset([]byte("User-agent: *\nAllow: /\n"), "text/plain; charset=utf-8", staticCache, 200)
+	if a := s.static["/s/favicon.ico"]; a != nil {
+		s.static["/favicon.ico"] = a
+	}
+	empty := map[string]*asset{}
+	s.pages.Store(&empty)
+	return s, nil
+}
+
+type rankRow struct {
+	D   pageData
+	Def stats.RankingDef
+	I   int
+	E   stats.RankingEntry
+}
+
+func dict(d pageData, def stats.RankingDef, i int, e stats.RankingEntry) rankRow {
+	return rankRow{d, def, i, e}
+}
+
+func (s *Site) render(name string, d pageData) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := s.tmpl.ExecuteTemplate(&buf, name, d); err != nil {
+		return nil, fmt.Errorf("template %s: %w", name, err)
+	}
+	return buf.Bytes(), nil
+}
+
+// Update renderiza todas as páginas de uma vez e troca o conjunto inteiro atomicamente.
+func (s *Site) Update(v *stats.View, now time.Time) error {
+	base := pageData{V: v, Now: now, CSS: s.cssPath, BaseURL: s.BaseURL, Bot: s.Bot}
+	pages := map[string]*asset{}
+	add := func(p, name string, d pageData, status int) error {
+		body, err := s.render(name, d)
+		if err != nil {
+			return err
+		}
+		pages[p] = newAsset(body, "text/html; charset=utf-8", htmlCache, status)
+		return nil
+	}
+
+	home := base
+	home.Path, home.Nav = "/", "home"
+	home.Desc = "Ranking de CS2 da matilha Bad News Furs: Nota do Grupo, Premier, mira e as últimas partidas. Data provided by Leetify."
+	home.Highlights = highlights(v, now)
+	home.Feed = v.Feed[:min(10, len(v.Feed))]
+	for _, p := range v.Players {
+		if !p.Available() {
+			home.Unavailable = append(home.Unavailable, p)
+		}
+	}
+	if err := add("/", "home", home, 200); err != nil {
+		return err
+	}
+
+	ranks := base
+	ranks.Path, ranks.Nav, ranks.Title = "/ranks", "ranks", "Ranks"
+	ranks.Desc = "Quem lidera cada métrica na matilha: Premier, Leetify Rating, Aim, Head Accuracy, flash e mais."
+	ranks.Rankings = v.Rankings
+	if err := add("/ranks", "ranks", ranks, 200); err != nil {
+		return err
+	}
+
+	maps := base
+	maps.Path, maps.Nav, maps.Title = "/mapas", "mapas", "Mapas"
+	maps.Desc = "Em quais mapas a matilha ganha mais e quem manda em cada um."
+	if err := add("/mapas", "mapas", maps, 200); err != nil {
+		return err
+	}
+
+	nota := base
+	nota.Path, nota.Nav, nota.Title = "/nota", "nota", "Nota do Grupo"
+	nota.Desc = "Como a Nota do Grupo do BNF é calculada: componentes, pesos e fórmula."
+	nota.Components = stats.ScoreComponents
+	if err := add("/nota", "nota", nota, 200); err != nil {
+		return err
+	}
+
+	for _, p := range v.Players {
+		d := base
+		d.Path, d.Title = "/player/"+p.ID, p.Name
+		d.Desc = fmt.Sprintf("%s na matilha Bad News Furs: ranks, rating, mapas e partidas recentes.", p.Name)
+		if err := add(d.Path, "player", playerData(d, p), 200); err != nil {
+			return err
+		}
+	}
+
+	nf := base
+	nf.Path, nf.Title = "/404", "Não encontrado"
+	if err := add("/404", "notfound", nf, 404); err != nil {
+		return err
+	}
+	pages["/404"].cache = "public, max-age=60"
+
+	s.pages.Store(&pages)
+	s.updated.Store(v.UpdatedAt.Unix())
+	s.ready.Store(true)
+	return nil
+}
+
+func (s *Site) Ready() bool { return s.ready.Load() }
+
+func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
+	h.Set("Content-Security-Policy", csp)
+
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		h.Set("Allow", "GET, HEAD")
+		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	p := r.URL.Path
+	if p == "/healthz" {
+		h.Set("Cache-Control", "no-store")
+		if !s.Ready() {
+			http.Error(w, "carregando", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintf(w, "ok %d\n", s.updated.Load())
+		return
+	}
+	if a := s.static[p]; a != nil {
+		s.write(w, r, a)
+		return
+	}
+	if len(p) > 1 && strings.HasSuffix(p, "/") {
+		http.Redirect(w, r, strings.TrimRight(p, "/"), http.StatusMovedPermanently)
+		return
+	}
+	pages := *s.pages.Load()
+	if a := pages[p]; a != nil {
+		s.write(w, r, a)
+		return
+	}
+	if !s.Ready() {
+		h.Set("Retry-After", "5")
+		http.Error(w, "O site está acordando. Tenta de novo em alguns segundos.", http.StatusServiceUnavailable)
+		return
+	}
+	if a := pages["/404"]; a != nil {
+		s.write(w, r, a)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+func (s *Site) write(w http.ResponseWriter, r *http.Request, a *asset) {
+	h := w.Header()
+	h.Set("Content-Type", a.ctype)
+	h.Set("Cache-Control", a.cache)
+	if a.gz != nil {
+		h.Set("Vary", "Accept-Encoding")
+	}
+	body, etag := a.body, a.etag
+	if a.gz != nil && acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		h.Set("Content-Encoding", "gzip")
+		body, etag = a.gz, strings.TrimSuffix(a.etag, `"`)+`-gz"`
+	}
+	h.Set("ETag", etag)
+	if a.status == http.StatusOK && etagMatch(r.Header.Get("If-None-Match"), etag) {
+		h.Del("Content-Encoding")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Length", fmt.Sprint(len(body)))
+	w.WriteHeader(a.status)
+	if r.Method != http.MethodHead {
+		w.Write(body)
+	}
+}
+
+func etagMatch(header, etag string) bool {
+	if header == "" {
+		return false
+	}
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimPrefix(strings.TrimSpace(part), "W/")
+		if part == etag || part == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func acceptsGzip(h string) bool {
+	for _, part := range strings.Split(h, ",") {
+		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			return !strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0") || strings.Contains(params, "q=0.")
+		}
+	}
+	return false
+}

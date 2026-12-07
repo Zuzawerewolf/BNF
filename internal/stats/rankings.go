@@ -1,0 +1,164 @@
+package stats
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+)
+
+type Unit int
+
+const (
+	UnitPlain    Unit = iota // número como o Leetify mostra, sem símbolo
+	UnitSigned               // Leetify Rating: +1.43
+	UnitPercent              // valor já em 0–100
+	UnitFraction             // fração 0–1 mostrada em %, como o winrate no Leetify
+	UnitMs
+	UnitDegrees
+	UnitInt
+	UnitPremier
+)
+
+type RankingDef struct {
+	ID    string
+	Title string
+	// Ours marca métrica calculada pelo BNF; as outras vêm do Leetify sem alteração.
+	Ours   bool
+	Field  string
+	Desc   bool
+	Unit   Unit
+	Digits int
+	// Note é uma frase nossa, mostrada embaixo do título. Nunca substitui o nome da métrica.
+	Note string
+	Get  func(*Player) *float64
+}
+
+type RankingEntry struct {
+	ID    string
+	Value float64
+}
+
+type Ranking struct {
+	Def     RankingDef
+	Entries []RankingEntry
+}
+
+func f(v float64) *float64 { return &v }
+
+func prof(get func(*Player) *float64) func(*Player) *float64 {
+	return func(p *Player) *float64 {
+		if p.Profile == nil {
+			return nil
+		}
+		return get(p)
+	}
+}
+
+var Rankings = []RankingDef{
+	{ID: "nota", Title: "Nota do Grupo", Ours: true, Field: "nota", Desc: true, Unit: UnitPlain, Digits: 1,
+		Note: "A nossa nota de 0 a 100, comparando a matilha entre si.", Get: func(p *Player) *float64 { return p.ScoreValue() }},
+	{ID: "premier", Title: "Premier", Field: "ranks.premier", Desc: true, Unit: UnitPremier,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Premier })},
+	{ID: "leetify", Title: "Leetify Rating", Field: "ranks.leetify", Desc: true, Unit: UnitSigned, Digits: 2,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Leetify })},
+	{ID: "aim", Title: "Aim", Field: "rating.aim", Desc: true, Unit: UnitInt,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Rating.Aim })},
+	{ID: "positioning", Title: "Positioning", Field: "rating.positioning", Desc: true, Unit: UnitInt,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Rating.Positioning })},
+	{ID: "utility", Title: "Utility", Field: "rating.utility", Desc: true, Unit: UnitInt,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Rating.Utility })},
+	{ID: "faceit", Title: "FACEIT Elo", Field: "ranks.faceit_elo", Desc: true, Unit: UnitInt,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.FaceitElo })},
+	{ID: "hs", Title: "Head Accuracy", Field: "stats.accuracy_head", Desc: true, Unit: UnitPercent, Digits: 1,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.AccuracyHead })},
+	{ID: "reaction", Title: "Reaction Time", Field: "stats.reaction_time_ms", Desc: false, Unit: UnitMs,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.ReactionTimeMs })},
+	{ID: "preaim", Title: "Preaim", Field: "stats.preaim", Desc: false, Unit: UnitDegrees, Digits: 1,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.Preaim })},
+	{ID: "spray", Title: "Spray Accuracy", Field: "stats.spray_accuracy", Desc: true, Unit: UnitPercent, Digits: 1,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.SprayAccuracy })},
+	{ID: "winrate", Title: "Winrate", Field: "winrate", Desc: true, Unit: UnitFraction, Digits: 1,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Winrate })},
+	{ID: "kd", Title: "K/D", Ours: true, Field: "Σ kills ÷ Σ deaths (/matches)", Desc: true, Unit: UnitPlain, Digits: 2,
+		Note: "Somado das partidas recentes que o Leetify devolve.", Get: func(p *Player) *float64 { return p.KD }},
+	{ID: "flash_thrown", Title: "Flashbangs Thrown", Field: "stats.flashbang_thrown", Desc: true, Unit: UnitPlain, Digits: 2,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangThrown })},
+	{ID: "flash_foe", Title: "Enemies Flashed per Flashbang", Field: "stats.flashbang_hit_foe_per_flashbang", Desc: true, Unit: UnitPlain, Digits: 2,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFoePerFlashbang })},
+	{ID: "flash_kill", Title: "Flashbangs Leading to Kill", Field: "stats.flashbang_leading_to_kill", Desc: true, Unit: UnitPlain, Digits: 2,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangLeadingToKill })},
+	{ID: "flash_friend", Title: "Teammates Flashed per Flashbang", Field: "stats.flashbang_hit_friend_per_flashbang", Desc: true, Unit: UnitPlain, Digits: 2,
+		Note: "Aqui o primeiro lugar não é motivo de orgulho. Óculos escuros pro time.",
+		Get:  prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFriendPerFlashbang })},
+	{ID: "trades", Title: "Trade Kill Success", Field: "stats.trade_kills_success_percentage", Desc: true, Unit: UnitPercent, Digits: 1,
+		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
+	{ID: "aces", Title: "Aces", Ours: true, Field: "Σ multi5k (/matches)", Desc: true, Unit: UnitInt,
+		Note: "Contados nas partidas recentes que o Leetify devolve.", Get: func(p *Player) *float64 {
+			if p.Profile == nil || len(p.Matches) == 0 {
+				return nil
+			}
+			return f(float64(p.Aces))
+		}},
+	{ID: "week", Title: "Partidas na semana", Ours: true, Field: "partidas nos últimos 7 dias (/matches)", Desc: true, Unit: UnitInt,
+		Get: func(p *Player) *float64 {
+			if p.Profile == nil {
+				return nil
+			}
+			return f(float64(p.Week))
+		}},
+}
+
+func RankingByID(id string) *RankingDef {
+	for i := range Rankings {
+		if Rankings[i].ID == id {
+			return &Rankings[i]
+		}
+	}
+	return nil
+}
+
+// tieBreak: Leetify Rating maior primeiro (nulos no fim), depois nome.
+func tieBreak(a, b *Player) int {
+	la, lb := a.Profile.Ranks.Leetify, b.Profile.Ranks.Leetify
+	switch {
+	case ok(la) && ok(lb) && *la != *lb:
+		return cmp.Compare(*lb, *la)
+	case ok(la) && !ok(lb):
+		return -1
+	case !ok(la) && ok(lb):
+		return 1
+	}
+	return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+}
+
+// BuildRankings ordena do melhor ao pior; quem não tem o valor fica de fora.
+func BuildRankings(players []*Player) []Ranking {
+	out := make([]Ranking, 0, len(Rankings))
+	for _, def := range Rankings {
+		type row struct {
+			p *Player
+			v float64
+		}
+		rows := []row{}
+		for _, p := range players {
+			if v := def.Get(p); ok(v) {
+				rows = append(rows, row{p, *v})
+			}
+		}
+		slices.SortStableFunc(rows, func(a, b row) int {
+			if a.v != b.v {
+				if def.Desc {
+					return cmp.Compare(b.v, a.v)
+				}
+				return cmp.Compare(a.v, b.v)
+			}
+			return tieBreak(a.p, b.p)
+		})
+		r := Ranking{Def: def}
+		for _, x := range rows {
+			r.Entries = append(r.Entries, RankingEntry{ID: x.p.ID, Value: x.v})
+		}
+		out = append(out, r)
+	}
+	return out
+}
