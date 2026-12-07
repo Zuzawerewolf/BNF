@@ -73,6 +73,8 @@ type Site struct {
 	BaseURL string
 	Bot     string
 	Log     *slog.Logger
+	// Marking liga o botão "Tinha cheater?" nas partidas: só faz sentido com a bot no ar.
+	Marking bool
 	// Subs são os clipes mandados à mão; sem ele o formulário fica desligado.
 	Subs *subs.Store
 	// Mixes são os mixes marcados no grupo; sem ele as páginas de mix somem.
@@ -82,6 +84,7 @@ type Site struct {
 	static  map[string]*asset
 	cssPath string
 	jsPath  string
+	chartJS string
 	pages   atomic.Pointer[map[string]*asset]
 	ready   atomic.Bool
 	updated atomic.Int64
@@ -124,13 +127,17 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
 			return nil
 		}
-		if rel == "app.css" || rel == "clip.js" {
+		if rel == "app.css" || rel == "clip.js" || rel == "charts.js" {
 			sum := sha256.Sum256(body)
 			hashed := "/s/" + strings.TrimSuffix(rel, path.Ext(rel)) + "." + hex.EncodeToString(sum[:6]) + path.Ext(rel)
 			ctype := "text/css; charset=utf-8"
-			if rel == "clip.js" {
+			if rel == "clip.js" || rel == "charts.js" {
 				ctype = "text/javascript; charset=utf-8"
-				s.jsPath = hashed
+				if rel == "charts.js" {
+					s.chartJS = hashed
+				} else {
+					s.jsPath = hashed
+				}
 			} else {
 				s.cssPath = hashed
 			}
@@ -186,8 +193,13 @@ func (s *Site) render(name string, d pageData) ([]byte, error) {
 func (s *Site) Update(v *stats.View, now time.Time) error {
 	s.upd.Lock()
 	defer s.upd.Unlock()
+	return s.update(v, now)
+}
+
+// update precisa de s.upd travado.
+func (s *Site) update(v *stats.View, now time.Time) error {
 	s.view.Store(v)
-	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot}
+	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, ChartJS: s.chartJS, BaseURL: s.BaseURL, Bot: s.Bot, Marking: s.Marking}
 	if s.Subs != nil {
 		base.Subs = s.Subs.List()
 		base.Upload = true

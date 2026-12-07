@@ -75,6 +75,7 @@ type Game struct {
 	Enemy  []int // jogadores no time 3
 	Kills  map[int]int
 	Aces   map[int]int
+	Banned bool // o Leetify avisa que a partida teve jogador banido
 }
 
 // New monta 8 amigos: 5 com perfil público, 1 privado, 2 sem conta no Leetify.
@@ -92,11 +93,15 @@ func New(now time.Time) *World {
 			PrivacyMode: "public", Name: names[n-1], Steam64ID: ID(n), TotalMatches: 500, Winrate: p(winrate),
 			Ranks: leetify.Ranks{Leetify: p(lr), Premier: p(premier), FaceitElo: p(1500 + premier/100),
 				Competitive: []leetify.MapRank{{MapName: "de_mirage", Rank: float64(10 + n)}}},
-			Rating: leetify.Rating{Aim: p(aim), Positioning: p(pos), Utility: p(util), Clutch: p(0.1 * float64(n)), Opening: p(-0.01 * float64(n))},
+			Rating: leetify.Rating{CTLeetify: p(0.02 + 0.001*float64(n)), TLeetify: p(0.03 - 0.004*float64(n)), Aim: p(aim), Positioning: p(pos), Utility: p(util), Clutch: p(0.1 * float64(n)), Opening: p(-0.01 * float64(n))},
 			Stats: leetify.Stats{AccuracyHead: p(20 + float64(n)), ReactionTimeMs: p(600 - 10*float64(n)), Preaim: p(12 - float64(n)),
 				SprayAccuracy: p(40), CounterStrafingGoodShotsRatio: p(80), FlashbangThrown: p(5), FlashbangHitFoePerFlashbang: p(0.5),
 				FlashbangHitFriendPerFlashbang: p(0.1 * float64(n)), FlashbangLeadingToKill: p(4), HEFoesDamageAvg: p(7),
-				TradeKillsSuccessPercentage: p(45)},
+				TradeKillsSuccessPercentage: p(45), AccuracyEnemySpotted: p(30 + float64(n)), HEFriendsDamageAvg: p(0.5 + 0.1*float64(n)),
+				FlashbangHitFoeAvgDuration: p(2.5 + 0.1*float64(n)), UtilityOnDeathAvg: p(100 + 10*float64(n)),
+				CTOpeningDuelSuccessPercentage: p(40 + float64(n)), TOpeningDuelSuccessPercentage: p(45 + float64(n)),
+				CTOpeningAggressionSuccessRate: p(35 + float64(n)), TOpeningAggressionSuccessRate: p(42 + float64(n)),
+				TradedDeathsSuccessPercentage: p(50 - float64(n)), TradeKillOpportunitiesPerRound: p(0.3 + 0.01*float64(n))},
 		}
 	}
 	w.Players[ID(1)].Profile = prof(1, 21500, 88, 70, 60, 3.1, 0.58)
@@ -105,13 +110,14 @@ func New(now time.Time) *World {
 	w.Players[ID(4)].Profile = prof(4, 15100, 70, 55, 50, 0.4, 0.50)
 	w.Players[ID(5)].Profile = prof(5, 0, 50, 40, 40, -1.5, 0.40)
 	w.Players[ID(5)].Profile.Ranks.Premier = nil
+	w.Players[ID(3)].Profile.Bans = []leetify.Ban{{Platform: "faceit", PlatformNickname: "delta-faceit", BannedSince: "2024-03-02T10:00:00Z"}}
 	w.Players[ID(6)].Profile = &leetify.Profile{PrivacyMode: "private", Steam64ID: ID(6)}
 	w.Players[ID(7)].Status = 404
 	w.Players[ID(8)].Status = 404
 
 	for i := range 6 {
 		g := Game{ID: fmt.Sprintf("duo-%d", i), Map: "de_mirage", Source: "matchmaking", Ago: time.Duration(i+1) * time.Hour,
-			Mine: 13, Them: 7, Team: []int{1, 2}, Kills: map[int]int{1: 25, 2: 18}}
+			Mine: 13, Them: 7, Team: []int{1, 2}, Kills: map[int]int{1: 25, 2: 18}, Banned: i == 2 || i == 5}
 		if i == 5 {
 			g.Mine, g.Them = 9, 13
 		}
@@ -124,7 +130,7 @@ func New(now time.Time) *World {
 	}
 	for i := range 12 {
 		w.add(now, Game{ID: fmt.Sprintf("solo3-%d", i), Map: "de_inferno", Source: "matchmaking_competitive",
-			Ago: time.Duration(10+i) * time.Hour, Mine: 5, Them: 13, Team: []int{3}, Kills: map[int]int{3: 9}})
+			Ago: time.Duration(10+i) * time.Hour, Mine: 5, Them: 13, Team: []int{3}, Kills: map[int]int{3: 9}, Banned: i%4 == 0})
 	}
 	for i := range 3 {
 		w.add(now, Game{ID: fmt.Sprintf("solo4-%d", i), Map: "de_nuke", Source: "matchmaking",
@@ -176,10 +182,19 @@ func (w *World) add(now time.Time, g Game) {
 	at := now.Add(-g.Ago).UTC().Format(time.RFC3339)
 	row := func(n, team int) leetify.MatchPlayerStats {
 		k := g.Kills[n]
+		rest := max(0, k-5*g.Aces[n]) // kills fora dos aces: metade em rounds de 2 kills, o resto em rounds de 1
+		j := float64(k % 7)
 		return leetify.MatchPlayerStats{Steam64ID: ID(n), Name: w.Players[ID(n)].Friend.Nome, InitialTeamNumber: float64(team),
 			TotalKills: float64(k), TotalDeaths: 15, TotalAssists: 4, TotalDamage: float64(k * 90), DPR: p(float64(k*90) / 20),
 			TotalHSKills: float64(k / 2), RoundsCount: float64(g.Mine + g.Them), Multi5k: float64(g.Aces[n]),
-			LeetifyRating: p(float64(k-15) / 100), FlashbangThrown: 4, FlashbangHitFoe: 2, FlashbangHitFriend: 1}
+			Multi1k: float64(rest - 2*(rest/4)), Multi2k: float64(rest / 4),
+			LeetifyRating: p(float64(k-15) / 100), FlashbangThrown: 4, FlashbangHitFoe: 2, FlashbangHitFriend: 1,
+			CTLeetifyRating: p(float64(k-14) / 100), TLeetifyRating: p(float64(k-16) / 100), RoundsWon: float64(g.Mine), RoundsLost: float64(g.Them),
+			Preaim: p(9 + 0.6*j), ReactionTime: p(0.55 - 0.01*j), Accuracy: p(0.3 + 0.01*j), AccuracyEnemySpotted: p(0.4 + 0.01*j),
+			AccuracyHead: p(0.2 + 0.01*j), SprayAccuracy: p(0.35 + 0.01*j), CounterStrafingShotsGoodRatio: p(0.8 - 0.01*j),
+			UtilityOnDeathAvg: p(120 + 5*j), HEFoesDamageAvg: p(6), HEFriendsDamageAvg: p(0.5), HEThrown: 2, MolotovThrown: 1, SmokeThrown: 2,
+			FlashbangLeadingToKill: 1, FlashbangHitFoeAvgDuration: p(2.8), FlashAssist: 1, RoundsSurvivedPercentage: p(0.3),
+			TradeKillOpportunities: 6, TradeKillsSucceed: 3, TradedDeathOpportunities: 7, TradedDeathsSucceed: 3}
 	}
 	put := func(n, team, mine, them int) {
 		pl := w.Players[ID(n)]
@@ -192,7 +207,7 @@ func (w *World) add(now time.Time, g Game) {
 		r := row(n, team)
 		pl.Profile.RecentMatches = append([]leetify.RecentMatch{{ID: g.ID, FinishedAt: at, DataSource: g.Source, Outcome: outcome,
 			MapName: g.Map, LeetifyRating: r.LeetifyRating, Score: []float64{float64(mine), float64(them)}}}, pl.Profile.RecentMatches...)
-		pl.Matches = append([]leetify.Match{{ID: g.ID, FinishedAt: at, DataSource: g.Source, MapName: g.Map,
+		pl.Matches = append([]leetify.Match{{ID: g.ID, FinishedAt: at, DataSource: g.Source, MapName: g.Map, HasBannedPlayer: g.Banned,
 			TeamScores: []leetify.TeamScore{{TeamNumber: float64(team), Score: float64(mine)}, {TeamNumber: float64(5 - team), Score: float64(them)}},
 			Stats:      []leetify.MatchPlayerStats{r}}}, pl.Matches...)
 	}

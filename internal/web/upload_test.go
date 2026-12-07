@@ -120,3 +120,33 @@ func TestUploadForm(t *testing.T) {
 		t.Fatalf("arquivo que não é vídeo = %d", w.Code)
 	}
 }
+
+// Com o envio ligado, só o POST de /enviar entra; o resto do site continua só leitura.
+func TestOnlyEnviarAcceptsPost(t *testing.T) {
+	s, st := uploadSite(t)
+	for _, p := range []string{"/", "/clips", "/mix", "/nota", "/player/" + fake.ID(1)} {
+		if w := get(s, "POST", p); w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
+			t.Errorf("POST %s = %d (Allow %q), queria 405", p, w.Code, w.Header().Get("Allow"))
+		}
+	}
+	if w := get(s, "POST", "/m/aaaaaaaaaa.mp4"); w.Code != 404 {
+		t.Errorf("POST no vídeo = %d, queria 404", w.Code)
+	}
+	for _, m := range []string{"PUT", "DELETE", "PATCH"} {
+		if w := get(s, m, "/enviar"); w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD, POST" {
+			t.Errorf("%s /enviar = %d (Allow %q), queria 405", m, w.Code, w.Header().Get("Allow"))
+		}
+	}
+	if w := post(s, map[string]string{"t": "lixo", "link": "https://youtu.be/abcdefgh"}, nil); w.Code != 403 {
+		t.Errorf("POST /enviar sem passe = %d, queria 403", w.Code)
+	}
+	if n := len(st.List()); n != 0 {
+		t.Errorf("entraram %d clipes sem passe", n)
+	}
+	// A página do formulário também só carrega o clip.js, sem script inline.
+	tok := st.Sign(42, "@zuza", time.Now().Add(time.Hour))
+	body := get(s, "GET", "/enviar?t="+url.QueryEscape(tok)).Body.String()
+	if strings.Count(body, "<script") != 1 || !strings.Contains(body, `src="/s/clip.`) || hasInlineScript(body) {
+		t.Error("o formulário deveria ter só o clip.js externo")
+	}
+}

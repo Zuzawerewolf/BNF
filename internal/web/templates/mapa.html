@@ -7,7 +7,7 @@
 {{if .MapRows}}
 <ol class="rows card">
   {{range $i, $r := .MapRows}}
-  <li><a class="row" href="/player/{{$r.P.ID}}">
+  <li><a class="row{{fx $r.P}}" href="/player/{{$r.P.ID}}">{{template "fxl" $r.P}}
     <span class="pos">{{pos $i}}</span>
     <span class="av" style="--h:{{hue $r.P.ID}}">{{template "avatar" $r.P}}</span>
     <span class="who"><b>{{$r.P.Name}}</b><small>{{$r.Matches}} {{plural $r.Matches "partida" "partidas"}} · {{pct $r.Wins $r.Matches}} de vitórias</small></span>

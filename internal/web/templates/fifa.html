@@ -1,0 +1,66 @@
+{{define "fifa"}}{{/* . = pageData. Carta estilo FIFA; o modelo e as fórmulas estão em fifa.go. Os ids do SVG levam a faixa no nome para não colidir se um dia houver duas cartas na mesma página. */}}{{$p := .P}}{{with fifa $p}}
+<figure class="fifa-wrap w-{{.Tier}}">
+  <div class="fifa t-{{.Tier}}" role="img" aria-label="{{.Label}}">
+    <svg class="fifa-bg" viewBox="0 0 240 340" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="fifa-rim-{{.Tier}}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="r1"/><stop offset=".5" class="r2"/><stop offset="1" class="r3"/></linearGradient>
+        <linearGradient id="fifa-face-{{.Tier}}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" class="f1"/><stop offset=".55" class="f2"/><stop offset="1" class="f3"/></linearGradient>
+        <linearGradient id="fifa-shine-{{.Tier}}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <radialGradient id="fifa-glow-{{.Tier}}" cx=".45" cy=".3" r=".7"><stop offset="0" class="g1"/><stop offset="1" class="g2"/></radialGradient>
+        <clipPath id="fifa-clip-{{.Tier}}"><path transform="matrix(.95 0 0 .95 6 8.4)" d="M30 22Q72 22 98 13Q109 3 120 3Q131 3 142 13Q168 22 210 22Q213 44 234 50V266Q234 281 220 288L134 330Q120 337 106 330L20 288Q6 281 6 266V50Q27 44 30 22Z"/></clipPath>
+      </defs>
+      <g class="d-flames">
+        <g transform="translate(8 256) rotate(-40) scale(1.2)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(232 256) rotate(40) scale(1.3)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(5 222) rotate(-32) scale(1.6)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(235 222) rotate(32) scale(1.5)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(5 184) rotate(-26) scale(1.3)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(235 184) rotate(26) scale(1.4)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(6 146) rotate(-20) scale(1.8)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(234 146) rotate(20) scale(1.7)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(7 104) rotate(-14) scale(1.3)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(233 104) rotate(14) scale(1.4)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(14 62) rotate(-10) scale(1.5)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(226 62) rotate(10) scale(1.4)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(40 26) rotate(-6) scale(1.1)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(200 26) rotate(6) scale(1.2)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+        <g transform="translate(120 8) scale(.9)"><path d="M0 0C-10-6-12-20-4-30C-4-22 0-20 2-26C4-34 0-42 4-52C10-40 14-30 10-16C14-20 14-26 12-30C18-20 16-6 0 0Z"/></g>
+      </g>
+      <path class="rim" fill="url(#fifa-rim-{{.Tier}})" d="M30 22Q72 22 98 13Q109 3 120 3Q131 3 142 13Q168 22 210 22Q213 44 234 50V266Q234 281 220 288L134 330Q120 337 106 330L20 288Q6 281 6 266V50Q27 44 30 22Z"/>
+      <g clip-path="url(#fifa-clip-{{.Tier}})">
+        <rect width="240" height="340" fill="url(#fifa-face-{{.Tier}})"/>
+        <rect class="glow" width="240" height="340" fill="url(#fifa-glow-{{.Tier}})"/>
+        <g class="d-band">
+          <path class="b1" d="M0 0H240L0 236Z"/>
+          <path class="b2" d="M244 50V76L26 306H0Z"/>
+          <path class="b3" d="M244 88V94L40 314H32Z"/>
+        </g>
+        <g class="d-veins">
+          <path class="v1" d="M4 96C30 104 44 88 70 98S118 120 150 104M140 30C150 52 132 70 150 88S170 120 160 150M180 160C196 176 218 168 238 184M10 190C34 176 52 196 80 184"/>
+          <path class="v2" d="M0 196L232 54M30 236L150 112L240 124M150 112L210 236M150 112L76 0M60 236L240 180"/>
+          <path class="v3" d="M150 112L210 236L240 124Z"/>
+        </g>
+        <g class="d-rays">
+          <path class="v2" d="M34 230L84 0M34 230L104 0M34 230L124 0M34 230L144 0M34 230L164 0M34 230L184 0M34 230L204 0M34 230L224 0M34 230L240 14M34 230L240 40M34 230L240 66M34 230L240 92M34 230L240 118"/>
+          <path class="v3" d="M120 196L232 104L222 214Z"/>
+          <path class="v3" d="M150 120L240 70V150Z"/>
+        </g>
+        <g class="d-fire">
+          <path class="v1" d="M110 20C170 20 200 70 180 110S80 160 50 110 60 30 120 36M108 40C156 42 176 80 160 106S90 140 70 108 80 52 118 56M30 30C100-10 220 20 226 100M14 70C30 150 150 190 220 140"/>
+          <path class="v2" d="M150 40L196 0M170 60L230 8M178 92L238 36M196 110L244 66M126 70L160 40M200 140L244 104"/>
+          <path class="v3" d="M12 192H228"/>
+        </g>
+        <rect class="panel" y="196" width="240" height="144"/>
+        <rect class="d-shine" x="-120" y="-80" width="70" height="500" transform="rotate(18)" fill="url(#fifa-shine-{{.Tier}})"/>
+      </g>
+      <path class="line" fill="none" transform="matrix(.9 0 0 .9 12 17)" d="M30 22Q72 22 98 13Q109 3 120 3Q131 3 142 13Q168 22 210 22Q213 44 234 50V266Q234 281 220 288L134 330Q120 337 106 330L20 288Q6 281 6 266V50Q27 44 30 22Z"/>
+    </svg>
+    <span class="fifa-ovr"><b>{{.Overall}}</b>{{if .Role}}<span title="{{.RoleName}}">{{.Role}}</span>{{end}}<svg aria-hidden="true" focusable="false"><use href="#paw"/></svg></span>
+    <span class="fifa-ph" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span>
+    <span class="fifa-name{{with .NameSize}} {{.}}{{end}}">{{$p.Name}}</span>
+    <dl class="fifa-at">{{range .Attrs}}<div title="{{.From}}"><dt>{{.Key}}</dt><dd>{{.Text}}</dd></div>{{end}}</dl>
+    <span class="fifa-foot">{{.TierName}}</span>
+  </div>
+  <figcaption><span class="tag ours">nossa</span> Atributos calculados pelo BNF a partir de Aim, Positioning, Utility, Clutch, Opening e Preaim do Leetify.</figcaption>
+</figure>
+{{end}}{{end}}

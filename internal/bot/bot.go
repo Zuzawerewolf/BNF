@@ -17,6 +17,7 @@ import (
 
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
@@ -44,9 +45,15 @@ type Bot struct {
 	state    *State
 	view     *stats.View
 	clipHits map[int64][]time.Time
+	markHits map[int64][]time.Time
 	members  map[int64]memberCache
 	lastSub  map[int64]lastSub
 	links    atomic.Pointer[map[string]string]
+
+	// Marks guarda as partidas marcadas como "tinha cheater"; sem ele a bot não aceita marcação.
+	// OnMarks é chamado depois de marcar ou desmarcar, para o site remontar a view e a nota.
+	Marks   *store.Marks
+	OnMarks func()
 }
 
 // Init carrega o estado salvo; chamar antes de Run e OnView.
@@ -114,12 +121,13 @@ var commands = []Command{
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
 	{"meme", "Uma zoeira com alguém da matilha"},
+	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
 	{"ajuda", "O que eu sei fazer"},
 }
 
-// No privado não tem aviso para assinar; no grupo não tem /eusou, que é coisa de cada um.
+// No privado não tem aviso para assinar; no grupo não tem /eusou nem /cheater, que são coisa de cada um e só valem no privado.
 func scopedCommands(drop ...string) []Command {
 	var out []Command
 	for _, c := range commands {
@@ -154,7 +162,7 @@ func (b *Bot) Run(ctx context.Context) {
 	}{
 		{"", commands},
 		{"all_private_chats", scopedCommands("assinar", "parar")},
-		{"all_group_chats", scopedCommands("eusou")},
+		{"all_group_chats", scopedCommands("eusou", "cheater")},
 	} {
 		if err := b.TG.SetCommands(ctx, sc.cmds, sc.scope); err != nil {
 			b.Log.Warn("setMyCommands falhou", "scope", sc.scope, "err", err)
@@ -188,13 +196,24 @@ func (b *Bot) Run(ctx context.Context) {
 			continue
 		}
 		for _, u := range ups {
-			b.handle(ctx, u)
+			b.safeHandle(ctx, u)
 			b.mu.Lock()
 			b.state.Offset = u.UpdateID + 1
 			b.saveState()
 			b.mu.Unlock()
 		}
 	}
+}
+
+// safeHandle isola um update que cause pânico: o offset é salvo depois do handle, e sem isso
+// o mesmo update derrubaria o processo a cada reinício.
+func (b *Bot) safeHandle(ctx context.Context, u Update) {
+	defer func() {
+		if r := recover(); r != nil {
+			b.Log.Error("pânico ao tratar um update, ignorando", "update", u.UpdateID, "err", r)
+		}
+	}()
+	b.handle(ctx, u)
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -207,16 +226,6 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 // OnView recebe cada atualização dos dados e manda os avisos para os chats assinados.
-// SetView entrega os dados à bot sem gerar aviso. Serve para a bot responder
-// logo depois de subir, com o cache do disco, antes da primeira busca.
-func (b *Bot) SetView(v *stats.View) {
-	b.mu.Lock()
-	if b.view == nil {
-		b.view = v
-	}
-	b.mu.Unlock()
-}
-
 func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
@@ -358,6 +367,14 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.deliverClip(ctx, m, arg)
 		return
 	}
+	if cmd == "start" && strings.HasPrefix(arg, cheatStart) {
+		b.askCheater(ctx, m, strings.TrimPrefix(arg, cheatStart))
+		return
+	}
+	if cmd == "cheater" {
+		b.cheaterCmd(ctx, m, arg)
+		return
+	}
 	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix") {
 		cmd, arg = arg, ""
 	}
@@ -480,6 +497,10 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		return
 	}
 	kind, arg, _ := strings.Cut(q.Data, ":")
+	if kind == "mk" || kind == "um" || kind == "nx" {
+		b.cheaterCallback(ctx, q, kind, arg)
+		return
+	}
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()

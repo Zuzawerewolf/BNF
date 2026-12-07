@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -106,8 +107,16 @@ func TestRoutes(t *testing.T) {
 	if w := get(s, "GET", "/ranks/"); w.Code != 301 || w.Header().Get("Location") != "/ranks" {
 		t.Errorf("barra no fim deveria redirecionar: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if w := get(s, "POST", "/"); w.Code != 405 {
-		t.Errorf("POST / = %d, queria 405", w.Code)
+	// Sem o envio de clipes ligado o site não aceita escrita nenhuma.
+	for _, p := range []string{"/", "/clips", "/nota", "/player/" + fake.ID(1)} {
+		if w := get(s, "POST", p); w.Code != 405 {
+			t.Errorf("POST %s = %d, queria 405", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/enviar", "/m/aaaaaaaaaa.mp4"} {
+		if w := get(s, "POST", p); w.Code != 404 {
+			t.Errorf("POST %s com o envio desligado = %d, queria 404", p, w.Code)
+		}
 	}
 	if w := get(s, "HEAD", "/"); w.Code != 200 || w.Body.Len() != 0 {
 		t.Errorf("HEAD / = %d com %d bytes", w.Code, w.Body.Len())
@@ -236,6 +245,18 @@ func TestLeetifyGuidelines(t *testing.T) {
 	}
 }
 
+var scriptTag = regexp.MustCompile(`<script\b[^>]*>`)
+
+// hasInlineScript é verdade se alguma tag <script> não aponta para um arquivo (src).
+func hasInlineScript(body string) bool {
+	for _, tag := range scriptTag.FindAllString(body, -1) {
+		if !strings.Contains(tag, ` src="`) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestNoScriptsAndSafeOutput(t *testing.T) {
 	w := fake.New(now)
 	w.Players[fake.ID(1)].Friend.Nome = `<script>alert(1)</script>`
@@ -243,13 +264,20 @@ func TestNoScriptsAndSafeOutput(t *testing.T) {
 	if err := s.Update(stats.Build(w.Snapshot(now), now), now); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/player/" + fake.ID(1)} {
+	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/clips", "/mix", "/player/" + fake.ID(1)} {
 		body := get(s, "GET", p).Body.String()
 		if strings.Contains(body, "<script>alert") || strings.Contains(body, "alert(1)</script>") {
 			t.Errorf("%s não escapou o nome", p)
 		}
-		if strings.Count(body, "<script") != 1 || !strings.Contains(body, `src="/s/clip.`) {
-			t.Errorf("%s deveria ter só o script de copiar o link", p)
+		want := 1
+		if strings.HasPrefix(p, "/player/") {
+			want = 2 // clip.js e charts.js
+		}
+		if strings.Count(body, "<script") != want || !strings.Contains(body, `src="/s/clip.`) || (want == 2) != strings.Contains(body, `src="/s/charts.`) {
+			t.Errorf("%s deveria ter exatamente %d script(s) externos (clip.js e, no jogador, charts.js)", p, want)
+		}
+		if hasInlineScript(body) {
+			t.Errorf("%s tem script inline", p)
 		}
 	}
 }
@@ -317,6 +345,102 @@ func BenchmarkUpdate(b *testing.B) {
 	v := stats.Build(fake.New(now).Snapshot(now), now)
 	for b.Loop() {
 		s.Update(v, now)
+	}
+}
+
+func TestInsightsSectionAndBans(t *testing.T) {
+	s := site(t)
+	one := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
+	for _, want := range []string{`data-ix`, `Partida a partida`, `data-metric="rating"`, `Rating por área`, `CT vs T`,
+		"média da matilha", "Partidas com banido", "só informa que a partida teve algum jogador banido", "Multi-kills", "Quando joga", "Sequência de resultados",
+		"não dá para tirar uma partida marcada como cheater delas", `<span class="tag ours">nossa</span>`} {
+		if !strings.Contains(one, want) {
+			t.Errorf("perfil sem %q", want)
+		}
+	}
+	three := get(s, "GET", "/player/"+fake.ID(3)).Body.String()
+	if !strings.Contains(three, "delta-faceit") || !strings.Contains(three, "desde 02/03/2024") || !strings.Contains(three, "FACEIT") {
+		t.Error("o ban do perfil não apareceu")
+	}
+	// Ninguém sem ban no perfil recebe o texto de ban.
+	if strings.Contains(one, "delta-faceit") || !strings.Contains(one, "não registra nenhum ban") {
+		t.Error("ban do perfil errado no jogador 1")
+	}
+	// No perfil, o rótulo da média diz que é da matilha e a posição aparece.
+	if !strings.Contains(one, "média da matilha 6") || !strings.Contains(one, "1º de 5") {
+		t.Error("a média da matilha não está explícita com posição")
+	}
+	if !strings.Contains(one, `title="Média da matilha:`) || !strings.Contains(one, "tracejado = média da matilha") {
+		t.Error("título das barras mudou")
+	}
+}
+
+// Nenhum gráfico pode vazar NaN, Inf nem SVG desbalanceado, em nenhum perfil (inclusive com 1 partida ou nenhuma).
+func TestInsightsSVGSane(t *testing.T) {
+	w := fake.New(now)
+	w.Players[fake.ID(2)].Matches = nil // sem partidas
+	w.Players[fake.ID(4)].Matches = w.Players[fake.ID(4)].Matches[:1]
+	w.Players[fake.ID(1)].Matches[0].MapName = `de_"<b>x</b>&`
+	s, _ := New("https://exemplo.test", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := s.Update(stats.Build(w.Snapshot(now), now), now); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 8; i++ {
+		path := "/player/" + fake.ID(i)
+		r := get(s, "GET", path)
+		if r.Code != 200 {
+			t.Fatalf("%s = %d", path, r.Code)
+		}
+		body := r.Body.String()
+		for _, bad := range []string{"NaN", "+Inf", "-Inf", ">Inf<", `"Inf"`, "<nil>", "%!"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s vazou %q", path, bad)
+			}
+		}
+		if strings.Count(body, "<svg") != strings.Count(body, "</svg>") {
+			t.Errorf("%s com SVG desbalanceado", path)
+		}
+		if strings.Contains(body, "<b>x</b>") {
+			t.Errorf("%s não escapou o nome do mapa", path)
+		}
+	}
+}
+
+func TestTrendPeriodsAndPoints(t *testing.T) {
+	s := site(t)
+	body := get(s, "GET", "/player/"+fake.ID(3)).Body.String() // 12 partidas: períodos 10 e Todas
+	if !strings.Contains(body, `data-period="10"`) || strings.Contains(body, `data-period="20"`) {
+		t.Error("só deve haver período 10 e Todas com 12 partidas")
+	}
+	if strings.Count(body, `class="ix-pt ix-tip`) < 12 {
+		t.Error("pontos do gráfico de tendência faltando")
+	}
+	if !strings.Contains(body, `tabindex="0"`) || !strings.Contains(body, `role="group" aria-label="Leetify Rating por partida`) {
+		t.Error("gráfico sem foco e descrição")
+	}
+}
+
+func TestChartHelpers(t *testing.T) {
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if cf(v) != "0" {
+			t.Errorf("cf(%v) = %q", v, cf(v))
+		}
+	}
+	if hbars("x", nil, ixBarOpt{}) != "" {
+		t.Error("barras sem itens devem sair vazias")
+	}
+	one := hbars("x", []ixBar{{Label: "A", Has: true, Val: 0, Tip: "t", Text: "0"}, {Label: "B", Tip: "t", Text: "—"}}, ixBarOpt{})
+	if strings.Contains(string(one), "NaN") || strings.Contains(string(one), "Inf") {
+		t.Error("barras com valores zerados quebraram")
+	}
+	if got := niceTicks(0, 1); len(got) < 3 || got[0] != 0 {
+		t.Errorf("ticks: %v", got)
+	}
+	if got := fmtDiff(-30, stats.UnitMs, 0); got != "-30 ms" {
+		t.Errorf("fmtDiff = %q", got)
+	}
+	if got := fmtDiff(4.25, stats.UnitPercent, 1); got != "+4.3 pp" && got != "+4.2 pp" {
+		t.Errorf("fmtDiff = %q", got)
 	}
 }
 

@@ -19,8 +19,9 @@ import (
 )
 
 type clipCtx struct {
-	C allstar.Clip
-	D pageData
+	C    allstar.Clip
+	D    pageData
+	Hero bool // clip da semana: vídeo grande, sem filtro
 }
 
 type subCtx struct {
@@ -51,6 +52,8 @@ type pageData struct {
 	Now     time.Time
 	CSS     string
 	JS      string
+	Marking bool   // a bot está ligada e dá para marcar partida com cheater
+	ChartJS string // gráficos interativos; só as páginas de jogador carregam
 	BaseURL string
 	Bot     string
 
@@ -68,6 +71,7 @@ type pageData struct {
 	Older    []store.PlayerMatch
 	SkillMap []skillMap
 	Radar    template.HTML
+	Ix       *ixData // gráficos e números extras do perfil (charts.go)
 	Ring     template.HTML
 
 	MapSummary *mapSummary
@@ -232,7 +236,25 @@ func mapBoard(v *stats.View, name string) []mapRow {
 type barLine struct {
 	Label string
 	Value *float64
-	Avg   *float64
+	Avg   *float64 // média da matilha inteira (igual em todo perfil), não do jogador
+	Diff  string   // jogador menos a média da matilha, ex.: "+12"
+	Rank  string   // posição do jogador entre a matilha, ex.: "2º de 6"
+}
+
+// barDelta compara o valor do Leetify com a média da matilha. Quem está fora da matilha (convidado)
+// recebe só a diferença, sem posição.
+func barDelta(all []*stats.Player, p *stats.Player, get func(*stats.Player) *float64, v, avg *float64) (diff, rank string) {
+	if !valid(v) || !valid(avg) {
+		return "", ""
+	}
+	diff = fmtDiff(math.Round(*v)-math.Round(*avg), stats.UnitInt, 0)
+	if diff == "0" {
+		diff = "igual à média"
+	}
+	if r, of := rankOf(all, p, get, true); r > 0 && of > 1 {
+		rank = ordinal(r, of)
+	}
+	return diff, rank
 }
 
 type skillMap struct {
@@ -245,50 +267,59 @@ func (d pageData) Player(id string) *stats.Player { return d.V.ByID[id] }
 func (d pageData) Ago(t time.Time) string { return ago(t, d.Now) }
 
 var funcs = template.FuncMap{
-	"fmt":      FormatPtr,
-	"fmtv":     FormatValue,
-	"signed":   func(v *float64, d int) string { return FormatPtr(v, stats.UnitSigned, d) },
-	"int":      func(v *float64) string { return FormatPtr(v, stats.UnitInt, 0) },
-	"num":      func(v *float64, d int) string { return FormatPtr(v, stats.UnitPlain, d) },
-	"premier":  func(v *float64) string { return FormatPtr(v, stats.UnitPremier, 0) },
-	"tier":     PremierTier,
-	"mapName":  MapName,
-	"mapIcon":  mapIcon,
-	"source":   DataSourceLabel,
-	"outcome":  OutcomeLabel,
-	"letter":   OutcomeLetter,
-	"initials": initials,
-	"hue":      hue,
-	"pct":      pct,
-	"clock":    clock,
-	"dt":       dateTime,
-	"sgName":   SkillGroupName,
-	"sgIcon":   sgIcon,
-	"add":      func(a, b int) int { return a + b },
-	"sub":      func(a, b int) int { return a - b },
-	"width":    width,
-	"spark":    spark,
-	"has":      valid,
-	"pos":      func(i int) int { return i + 1 },
-	"ptr":      func(v float64) *float64 { return &v },
-	"first":    func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[:min(n, len(xs))] },
-	"rest":     func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[min(n, len(xs)):] },
-	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
-	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
-	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
-	"dictsub":  func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
-	"clipkey":  allstar.ClipKey,
-	"cliptags": func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
-	"subtags":  func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
-	"unix":     func(t time.Time) int64 { return t.Unix() },
-	"q":        url.QueryEscape,
-	"mapname":  MapName,
-	"milhar":   milhar,
-	"teamicon": mix.Icon,
-	"mixstate": mixState,
-	"mul2":     func(n int) int { return 2 * n },
-	"mixp":     func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
-	"mixside":  mixSideOf,
+	"fmt":       FormatPtr,
+	"fmtv":      FormatValue,
+	"signed":    func(v *float64, d int) string { return FormatPtr(v, stats.UnitSigned, d) },
+	"int":       func(v *float64) string { return FormatPtr(v, stats.UnitInt, 0) },
+	"num":       func(v *float64, d int) string { return FormatPtr(v, stats.UnitPlain, d) },
+	"premier":   func(v *float64) string { return FormatPtr(v, stats.UnitPremier, 0) },
+	"tier":      PremierTier,
+	"mapName":   MapName,
+	"mapIcon":   mapIcon,
+	"source":    DataSourceLabel,
+	"outcome":   OutcomeLabel,
+	"letter":    OutcomeLetter,
+	"initials":  initials,
+	"hue":       hue,
+	"pct":       pct,
+	"clock":     clock,
+	"dt":        dateTime,
+	"sgName":    SkillGroupName,
+	"sgIcon":    sgIcon,
+	"add":       func(a, b int) int { return a + b },
+	"sub":       func(a, b int) int { return a - b },
+	"width":     width,
+	"spark":     spark,
+	"has":       valid,
+	"fx":        fx,
+	"mctx":      matchCtx,
+	"cheatlink": cheatLink,
+	"fifa":      cardFor,
+	"pos":       func(i int) int { return i + 1 },
+	"ptr":       func(v float64) *float64 { return &v },
+	"first":     func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[:min(n, len(xs))] },
+	"rest":      func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[min(n, len(xs)):] },
+	"pctf":      func(v float64) string { return fixed(v*100, 1) + "%" },
+	"weight":    func(v float64) string { return fixed(v*100, 0) + "%" },
+	"clipctx":   func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
+	"clipkey":   allstar.ClipKey,
+	"cliphero":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d, Hero: true} },
+	"clipkind":  clipBadges,
+	"dur":       clipDur,
+	"day":       clipDay,
+	"cliptags":  func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
+	"q":         url.QueryEscape,
+	"dictsub":   func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
+	"subtags":   func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
+	"subkind":   func(c subs.Clip) []string { return clipBadges(allstar.Clip{Title: c.Title}) },
+	"unix":      func(t time.Time) int64 { return t.Unix() },
+	"mapname":   MapName,
+	"teamicon":  mix.Icon,
+	"mixstate":  mixState,
+	"mul2":      func(n int) int { return 2 * n },
+	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
+	"mixside":   mixSideOf,
+	"milhar":    milhar,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one
@@ -357,13 +388,15 @@ func radar(bars []barLine) template.HTML {
 		label string
 		v, a  float64
 		hasA  bool
+		diff  string
+		rank  string
 	}
 	var axes []ax
 	for _, b := range bars {
 		if !valid(b.Value) || *b.Value < 0 || *b.Value > 100 {
 			continue
 		}
-		x := ax{label: b.Label, v: *b.Value}
+		x := ax{label: b.Label, v: *b.Value, diff: b.Diff, rank: b.Rank}
 		if valid(b.Avg) && *b.Avg >= 0 && *b.Avg <= 100 {
 			x.a, x.hasA = *b.Avg, true
 		}
@@ -391,7 +424,14 @@ func radar(bars []barLine) template.HTML {
 		}
 		fmt.Fprintf(&legend, `<li><b>%s</b> %s`, template.HTMLEscapeString(x.label), template.HTMLEscapeString(fixed(x.v, 0)))
 		if x.hasA {
-			fmt.Fprintf(&legend, `<small>média %s</small>`, template.HTMLEscapeString(fixed(x.a, 0)))
+			fmt.Fprintf(&legend, `<small>média da matilha %s`, template.HTMLEscapeString(fixed(x.a, 0)))
+			if x.diff != "" {
+				fmt.Fprintf(&legend, ` · %s`, template.HTMLEscapeString(x.diff))
+			}
+			if x.rank != "" {
+				fmt.Fprintf(&legend, ` · %s`, template.HTMLEscapeString(x.rank))
+			}
+			legend.WriteString(`</small>`)
 		}
 		legend.WriteString(`</li>`)
 	}
@@ -399,9 +439,13 @@ func radar(bars []barLine) template.HTML {
 	if avg.Len() > 0 {
 		avgPoly = fmt.Sprintf(`<polygon class="avg" points="%s"/>`, strings.TrimSpace(avg.String()))
 	}
+	key := ""
+	if avgPoly != "" {
+		key = `<p class="radar-legend"><span><i class="sw me"></i>este perfil</span><span><i class="sw avg"></i>média da matilha (tracejado)</span></p>`
+	}
 	return template.HTML(fmt.Sprintf(
-		`<svg viewBox="4 4 192 192" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/></svg><ul class="radar-key">%s</ul>`,
-		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), legend.String()))
+		`<svg viewBox="4 4 192 192" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/></svg><ul class="radar-key">%s</ul>%s`,
+		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), legend.String(), key))
 }
 
 func ringPoints(pt func(int, float64) (float64, float64), n int, value float64) string {
@@ -567,7 +611,9 @@ func playerData(d pageData, p *stats.Player) pageData {
 		{"Utility", func(x *stats.Player) *float64 { return x.Profile.Rating.Utility }},
 	} {
 		v, a := pr(b.get)
-		d.Bars = append(d.Bars, barLine{b.label, v, a})
+		bl := barLine{Label: b.label, Value: v, Avg: a}
+		bl.Diff, bl.Rank = barDelta(all, p, b.get, v, a)
+		d.Bars = append(d.Bars, bl)
 	}
 	type line struct {
 		label  string
@@ -608,6 +654,7 @@ func playerData(d pageData, p *stats.Player) pageData {
 		)
 	}
 	d.Radar = radar(d.Bars)
+	d.Ix = buildInsights(d, p)
 	if p.Profile.Winrate != nil {
 		d.Ring = ring(*p.Profile.Winrate)
 	}
@@ -622,12 +669,12 @@ func playerData(d pageData, p *stats.Player) pageData {
 	return d
 }
 
-func (d pageData) ClipPeople() []*stats.Player {
+func (d pageData) ClipPeople() []clipPerson {
 	if d.V == nil {
 		return nil
 	}
-	seen := map[string]bool{}
-	var out []*stats.Player
+	at := map[string]int{}
+	var out []clipPerson
 	ids := make([]string, 0, len(d.V.Clips)+len(d.Subs))
 	for _, c := range d.V.Clips {
 		ids = append(ids, c.SteamID)
@@ -636,42 +683,89 @@ func (d pageData) ClipPeople() []*stats.Player {
 		ids = append(ids, c.SteamID)
 	}
 	for _, id := range ids {
-		if seen[id] {
+		if i, ok := at[id]; ok {
+			out[i].N++
 			continue
 		}
 		p := d.V.ByID[id]
 		if p == nil {
 			continue
 		}
-		seen[id] = true
-		out = append(out, p)
+		at[id] = len(out)
+		out = append(out, clipPerson{Player: p, N: 1})
 	}
 	return out
 }
 
-func (d pageData) ClipKinds() []struct{ ID, Label string } {
+func (d pageData) ClipKinds() []clipKind {
 	if d.V == nil {
 		return nil
 	}
-	have := map[string]bool{}
+	have := map[string]int{}
 	for _, c := range d.V.Clips {
 		for _, tag := range strings.Fields(allstar.JoinTags(c.Title, c.Tags)) {
-			have[tag] = true
+			have[tag]++
 		}
 	}
 	for _, c := range d.Subs {
 		for _, tag := range strings.Fields(allstar.JoinTags(c.Title, nil)) {
-			have[tag] = true
+			have[tag]++
 		}
 	}
-	var out []struct{ ID, Label string }
+	var out []clipKind
 	if len(d.Subs) > 0 && len(d.V.Clips) > 0 {
-		out = append(out, struct{ ID, Label string }{"enviado", "Da galera"})
+		out = append(out, clipKind{ID: "enviado", Label: "Da galera", N: len(d.Subs)})
 	}
 	for _, spec := range allstar.TagOrder {
-		if have[spec.ID] {
-			out = append(out, spec)
+		if have[spec.ID] > 0 {
+			out = append(out, clipKind{ID: spec.ID, Label: spec.Label, N: have[spec.ID]})
 		}
 	}
 	return out
+}
+
+// fx é a classe do efeito de sequência: gelo com 3 derrotas seguidas ou mais, fogo com 3 vitórias.
+// Vem com espaço na frente para colar no atributo class.
+func fx(p *stats.Player) string {
+	if p == nil {
+		return ""
+	}
+	switch {
+	case p.Streak <= -3:
+		return " fx-ice"
+	case p.Streak >= 3:
+		return " fx-fire"
+	}
+	return ""
+}
+
+// matchRow é a linha de partida do histórico, com o link de marcar ou desmarcar cheater quando a bot está ligada.
+type matchRow struct {
+	M      store.PlayerMatch
+	Link   string
+	Marked bool
+	By     string
+}
+
+func matchCtx(m store.PlayerMatch, d pageData, marked bool) matchRow {
+	r := matchRow{M: m, Link: cheatLink(d, m.ID), Marked: marked}
+	if marked && d.V != nil {
+		if mi := d.V.Matches[m.ID]; mi != nil {
+			r.By = mi.MarkedBy
+		}
+	}
+	return r
+}
+
+// cheatLink leva à Perfeitinha com o id da partida no start. O site não escreve nada:
+// quem confirma e grava é a bot, e só para quem é da matilha. Sem a bot ligada, não há link.
+func cheatLink(d pageData, id string) string {
+	if !d.Marking || d.Bot == "" || !store.MatchIDPattern.MatchString(id) {
+		return ""
+	}
+	// A bot só acha partida de quem está na matilha (View.Matches). Partida de convidado não tem botão.
+	if d.V == nil || d.V.Matches[id] == nil {
+		return ""
+	}
+	return "https://t.me/" + d.Bot + "?start=cheat_" + id
 }

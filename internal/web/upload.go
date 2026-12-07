@@ -27,12 +27,16 @@ type formState struct {
 }
 
 // Refresh refaz as páginas com a última visão, para um clipe novo aparecer na hora.
+// Lê a visão com a trava pegada: assim não troca uma view nova (com marca de cheater
+// recém-feita, por exemplo) por uma mais velha.
 func (s *Site) Refresh() {
+	s.upd.Lock()
+	defer s.upd.Unlock()
 	v := s.view.Load()
 	if v == nil {
 		return
 	}
-	if err := s.Update(v, time.Now().UTC()); err != nil {
+	if err := s.update(v, time.Now().UTC()); err != nil {
 		s.Log.Error("falha ao refazer o site", "err", err)
 	}
 }

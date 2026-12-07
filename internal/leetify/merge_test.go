@@ -69,3 +69,14 @@ func TestMergeMatchesUnion(t *testing.T) {
 		t.Fatalf("linha da partida: %+v banned %v", row, got[1].HasBannedPlayer)
 	}
 }
+
+func TestMergeBansUnion(t *testing.T) {
+	x := Ban{Platform: "faceit", PlatformNickname: "fulano", BannedSince: "2025-01-02T03:04:05Z"}
+	y := Ban{Platform: "esea", PlatformNickname: "fulano", BannedSince: "2025-02-02T03:04:05Z"}
+	a := &Profile{PrivacyMode: "public", Bans: []Ban{x}}
+	b := &Profile{PrivacyMode: "public", Bans: []Ban{x, y}}
+	got := MergeProfiles(a, b)
+	if len(got.Bans) != 2 || got.Bans[0] != x || got.Bans[1] != y {
+		t.Fatalf("bans: %+v", got.Bans)
+	}
+}

@@ -31,7 +31,7 @@
 {{template "foot" .}}{{end}}
 
 {{define "rank-row"}}{{$p := .D.Player .E.ID}}
-<li><a class="row" href="/player/{{$p.ID}}">
+<li><a class="row{{fx $p}}" href="/player/{{$p.ID}}">{{template "fxl" $p}}
   {{if lt .I 3}}{{template "medal" (pos .I)}}{{else}}<span class="pos">{{pos .I}}</span>{{end}}
   <span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>
   <span class="who"><b>{{$p.Name}}</b><span class="mini"><i style="--w:{{.W}}"></i></span></span>

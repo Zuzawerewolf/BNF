@@ -248,22 +248,16 @@ func mergeMapRanks(a, b []MapRank) []MapRank {
 	return out
 }
 
-func mergeBans(a, b []any) []any {
-	seen := map[string]bool{}
-	var out []any
-	add := func(v any) {
-		raw, _ := json.Marshal(v)
-		if seen[string(raw)] {
-			return
+func mergeBans(a, b []Ban) []Ban {
+	seen := map[Ban]bool{}
+	var out []Ban
+	for _, list := range [][]Ban{a, b} {
+		for _, v := range list {
+			if !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
 		}
-		seen[string(raw)] = true
-		out = append(out, v)
-	}
-	for _, v := range a {
-		add(v)
-	}
-	for _, v := range b {
-		add(v)
 	}
 	return out
 }

@@ -14,71 +14,84 @@
   {{end}}
   <div class="card call">
     <p>O time da matilha no Allstar tem conta paga. Quem entra usa a logo e os outros benefícios dela.</p>
-    <a href="https://allstar.gg/team/bad-news-furs/YaD-di2f?ref=609c909e92b92331538815c4" rel="noopener">Entrar no time</a>
+    <a class="join" href="https://allstar.gg/team/bad-news-furs/YaD-di2f?ref=609c909e92b92331538815c4" rel="noopener">Entrar no time</a>
   </div>
 </div>
-
-{{with .V.Week}}{{if .Clip.URL}}{{$c := .Clip}}{{$p := $d.Player $c.SteamID}}
-<section aria-labelledby="h-semana" class="week">
-  <div class="sec-head"><h2 id="h-semana">Clip da semana</h2><a href="#c-{{$c.ID}}">Ver na lista</a></div>
-  <div class="card week-card">
-    <video controls preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360"><source src="{{$c.URL}}" type="video/mp4"></video>
-    <div class="week-info">
-      <span class="k">A jogada mais forte da matilha {{if eq (dt .From) (dt .To)}}em {{dt .To}}{{else}}de {{dt .From}} a {{dt .To}}{{end}}</span>
-      <b>{{if $p}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{else}}Alguém da matilha{{end}}</b>
-      <span>{{$c.Title}}</span>
-      <span class="acts">
-        <a class="act" href="https://allstar.gg/clip?clip={{$c.ID}}" rel="noopener">No Allstar</a>
-      </span>
-    </div>
-  </div>
-</section>
+{{$w := .V.Week}}
+{{if $w}}{{if or $w.Clip.ID $w.Latest}}
+<div class="spot{{if not $w.Clip.ID}} solo{{end}}">
+  {{if $w.Clip.ID}}
+  <section class="spot-main" aria-labelledby="h-semana">
+    <div class="sec-head"><h2 id="h-semana">Clip da semana</h2>{{if not $w.From.IsZero}}<span class="meta">{{day $w.From}} a {{day $w.To}}</span>{{end}}</div>
+    {{template "clip-card" (cliphero $w.Clip $d)}}
+  </section>
+  {{end}}
+  {{if $w.Latest}}
+  <section class="spot-side" aria-labelledby="h-ultimos">
+    <div class="sec-head"><h2 id="h-ultimos">Últimos do Allstar</h2></div>
+    <ul class="rows card">
+      {{range $w.Latest}}{{$p := $d.Player .SteamID}}
+      <li><a class="row" href="#c-{{.ID}}">
+        {{if .Thumb}}<img class="shot" src="{{.Thumb}}" alt="" width="112" height="63" loading="lazy" decoding="async">{{end}}
+        <span class="who"><b>{{if $p}}{{$p.Name}}{{else}}Alguém da matilha{{end}}</b><small>{{.Title}}</small></span>
+        {{if not .CreatedAt.IsZero}}<span class="val"><small>{{dt .CreatedAt}}</small></span>{{end}}
+      </a></li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
+</div>
 {{end}}{{end}}
-
-{{if .V.Week}}{{if .V.Week.Latest}}
-<section aria-labelledby="h-ultimos">
-  <div class="sec-head"><h2 id="h-ultimos">Últimos do Allstar</h2></div>
-  <ul class="rows card">
-    {{range .V.Week.Latest}}{{$p := $d.Player .SteamID}}
-    <li><a class="row" href="#c-{{.ID}}">
-      {{if .Thumb}}<img class="shot" src="{{.Thumb}}" alt="" width="112" height="63" loading="lazy">{{end}}
-      <span class="who"><b>{{if $p}}{{$p.Name}}{{else}}Alguém da matilha{{end}}</b><small>{{.Title}}</small></span>
-      {{if not .CreatedAt.IsZero}}<span class="val"><small>{{dt .CreatedAt}}</small></span>{{end}}
-    </a></li>
-    {{end}}
-  </ul>
-</section>
-{{end}}{{end}}
-
 {{if or .V.Clips .Subs}}
-<section aria-labelledby="h-todos-clips">
-<div class="sec-head"><h2 id="h-todos-clips">Todos os clipes</h2></div>
-<div class="filters">
-  <div class="tools">
-    <input type="search" id="clip-q" placeholder="Buscar por nick ou jogada" aria-label="Buscar clipes" autocomplete="off">
-    <div class="chips" data-sort>
-      <button type="button" class="act is-on" data-value="best">Melhores</button>
-      <button type="button" class="act" data-value="new">Mais novos</button>
+{{$total := add (len .V.Clips) (len .Subs)}}
+<section class="clips-ui" id="todos" aria-labelledby="h-todos" data-clips-ui>
+  <div class="sec-head"><h2 id="h-todos">Todos os clips</h2></div>
+  <div class="filters card">
+    {{if gt (len (.ClipPeople)) 1}}
+    <div class="fgroup">
+      <span class="flabel" id="fl-quem">Quem</span>
+      <div class="chips" data-filter="player" role="group" aria-labelledby="fl-quem">
+        <button type="button" class="fchip is-on" data-value="" aria-pressed="true"><span class="t">Todos</span><span class="n">{{$total}}</span></button>
+        {{range .ClipPeople}}<button type="button" class="fchip" data-value="{{.ID}}" aria-pressed="false"><span class="av sm" style="--h:{{hue .ID}}">{{template "avatar" .Player}}</span><span class="t">{{.Name}}</span><span class="n">{{.N}}</span></button>{{end}}
+      </div>
+    </div>
+    {{end}}
+    {{with .ClipKinds}}
+    <div class="fgroup">
+      <span class="flabel" id="fl-jogada">Jogada</span>
+      <div class="chips" data-filter="tag" role="group" aria-labelledby="fl-jogada">
+        <button type="button" class="fchip is-on" data-value="" aria-pressed="true"><span class="t">Todas</span><span class="n">{{$total}}</span></button>
+        {{range .}}<button type="button" class="fchip" data-value="{{.ID}}" aria-pressed="false"><span class="t">{{.Label}}</span><span class="n">{{.N}}</span></button>{{end}}
+      </div>
+    </div>
+    {{end}}
+    <div class="fgroup fsearch">
+      <label class="flabel" for="clip-q">Buscar</label>
+      <input type="search" id="clip-q" placeholder="Nick ou jogada" autocomplete="off">
+    </div>
+    <div class="fbar">
+      <p class="fcount" id="clips-count" role="status" aria-live="polite">Mostrando <b>{{$total}}</b> de {{$total}} {{plural $total "clipe" "clipes"}}</p>
+      <button type="button" class="fclear" data-clear hidden>Limpar filtros</button>
+      <label class="fsort">Ordenar
+        <select id="clips-sort">
+          <option value="">Melhores do Allstar</option>
+          <option value="recentes">Mais recentes</option>
+          <option value="longos">Mais longos</option>
+          <option value="vistos">Mais vistos</option>
+        </select>
+      </label>
     </div>
   </div>
-  {{if gt (len (.ClipPeople)) 1}}
-  <div class="chips" data-filter="player">
-    <button type="button" class="act is-on" data-value="">Todos</button>
-    {{range .ClipPeople}}<button type="button" class="act" data-value="{{.ID}}">{{.Name}}</button>{{end}}
+  <div class="clips" data-clips>
+    {{range .V.Clips}}{{template "clip-card" (clipctx . $d)}}{{end}}
+    {{range .Subs}}{{template "sub-card" (dictsub . $d)}}{{end}}
   </div>
-  {{end}}
-  {{with .ClipKinds}}
-  <div class="chips" data-filter="tag">
-    <button type="button" class="act is-on" data-value="">Todas</button>
-    {{range .}}<button type="button" class="act" data-value="{{.ID}}">{{.Label}}</button>{{end}}
+  <div class="card empty clips-none" id="clips-none" hidden>
+    <svg aria-hidden="true"><use href="#paw"/></svg>
+    <h3>Nenhum clipe com essa combinação</h3>
+    <p>A matilha ainda não tem um clipe assim. Tira um filtro e tenta de novo.</p>
+    <button type="button" class="fclear on" data-clear>Limpar filtros</button>
   </div>
-  {{end}}
-</div>
-<div class="clips">
-  {{range $i, $c := .V.Clips}}{{template "clip-card" (clipctx $c $d)}}{{end}}
-  {{range .Subs}}{{template "sub-card" (dictsub . $d)}}{{end}}
-</div>
-<p class="note" id="clips-none" hidden>Nenhum clipe com esse filtro.</p>
 </section>
 {{else}}
 <div class="card empty">
@@ -89,51 +102,104 @@
 {{end}}
 {{template "foot" .}}{{end}}
 
+{{define "ic"}}<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{if eq . "play"}}<path class="fill" d="M8 5.2v13.6l11.2-6.8z"/>{{else if eq . "send"}}<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>{{else if eq . "link"}}<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>{{else if eq . "film"}}<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>{{else if eq . "share"}}<path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>{{else if eq . "full"}}<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>{{else if eq . "more"}}<circle class="fill" cx="5" cy="12" r="1.8"/><circle class="fill" cx="12" cy="12" r="1.8"/><circle class="fill" cx="19" cy="12" r="1.8"/>{{end}}</svg>{{end}}
+
 {{define "clip-card"}}
-{{$c := .C}}{{$d := .D}}{{$p := $d.Player $c.SteamID}}
-<figure class="clip" id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}" data-at="{{unix $c.CreatedAt}}">
-  <video controls preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360">
-    <source src="{{$c.URL}}" type="video/mp4">
-  </video>
-  <figcaption>
-    <a class="who" href="/player/{{$c.SteamID}}">{{if $p}}{{$p.Name}}{{else}}{{$c.SteamID}}{{end}}</a>
-    <b>{{$c.Title}}</b>
-    <span class="meta">{{if gt $c.Duration 0}}{{$c.Duration}}s · {{end}}{{if not $c.CreatedAt.IsZero}}{{dt $c.CreatedAt}} · {{end}}<a href="https://allstar.gg/clip?clip={{$c.ID}}" rel="noopener">no Allstar</a></span>
-    {{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
-    {{$name := $c.SteamID}}{{if $p}}{{$name = $p.Name}}{{end}}
-    {{$blurb := printf "Clip da matilha, %s: %s" $name $c.Title}}
-    <span class="acts">
-      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">Encaminhar</a>
-      <button type="button" class="act" data-copy="{{$page}}">Copiar link</button>
-      <button type="button" class="act" data-copy="{{$c.URL}}">Copiar vídeo</button>
-    </span>
-  </figcaption>
-</figure>
+{{$c := .C}}{{$d := .D}}{{$p := $d.Player $c.SteamID}}{{$hero := .Hero}}
+{{$name := $c.SteamID}}{{if $p}}{{$name = $p.Name}}{{end}}
+{{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
+{{$blurb := printf "Clip da matilha, %s: %s" $name $c.Title}}
+<article class="clip{{if $hero}} is-hero{{end}}"{{if not $hero}} id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}"{{if not $c.CreatedAt.IsZero}} data-ts="{{$c.CreatedAt.Unix}}"{{end}} data-dur="{{$c.Duration}}" data-views="{{$c.Views}}"{{end}}>
+  <div class="vid">
+    <video preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360" aria-label="Clipe de {{$name}}: {{$c.Title}}">
+      <source src="{{$c.URL}}" type="video/mp4">
+    </video>
+    <a class="play" href="{{$page}}" rel="noopener" aria-label="Tocar o clipe: {{$c.Title}}">{{template "ic" "play"}}</a>
+    {{if not $hero}}<button type="button" class="fs" data-full aria-label="Tela cheia" title="Tela cheia" hidden>{{template "ic" "full"}}</button>{{end}}
+    {{with clipkind $c}}<span class="kinds">{{range .}}<span class="ktag">{{.}}</span>{{end}}</span>{{end}}
+    {{if gt $c.Duration 0}}<span class="dur" title="Duração">{{dur $c.Duration}}</span>{{end}}
+    <p class="oops" role="alert" hidden>Esse vídeo não carregou. <a href="{{$page}}" rel="noopener">Abrir no Allstar</a></p>
+  </div>
+  <div class="cbody">
+    <div class="by">
+      {{if $p}}<a class="who-av" href="/player/{{$c.SteamID}}" tabindex="-1" aria-hidden="true"><span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></a>{{end}}
+      <span class="by-t">
+        <a class="by-name" href="/player/{{$c.SteamID}}">{{$name}}</a>
+        <span class="meta">{{if not $c.CreatedAt.IsZero}}<time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{end}}{{if gt $c.Views 0}}{{if not $c.CreatedAt.IsZero}} · {{end}}{{$c.Views}} {{plural $c.Views "view" "views"}}{{end}}</span>
+      </span>
+    </div>
+    <h3 class="ttl">{{$c.Title}}</h3>
+    {{if $hero}}
+    <div class="acts">
+      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
+      <button type="button" class="act" data-copy="{{$c.URL}}">{{template "ic" "film"}}<span class="lbl">Copiar vídeo</span></button>
+      <button type="button" class="act" data-share data-share-url="{{$page}}" data-share-text="{{$blurb}}" hidden>{{template "ic" "share"}}<span class="lbl">Compartilhar</span></button>
+      <button type="button" class="act" data-full hidden>{{template "ic" "full"}}<span class="lbl">Tela cheia</span></button>
+      <a class="act sub" href="{{$page}}" rel="noopener">no Allstar</a>
+    </div>
+    {{else}}
+    <div class="acts">
+      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
+      <details class="more-acts">
+        <summary class="act" aria-label="Mais ações deste clipe" title="Mais ações">{{template "ic" "more"}}</summary>
+        <div class="more-pop">
+          <button type="button" class="act" data-copy="{{$c.URL}}">{{template "ic" "film"}}<span class="lbl">Copiar vídeo</span></button>
+          <button type="button" class="act" data-share data-share-url="{{$page}}" data-share-text="{{$blurb}}" hidden>{{template "ic" "share"}}<span class="lbl">Compartilhar</span></button>
+          <a class="act" href="{{$page}}" rel="noopener">{{template "ic" "play"}}<span class="lbl">Abrir no Allstar</span></a>
+        </div>
+      </details>
+    </div>
+    {{end}}
+  </div>
+</article>
 {{end}}
 
 {{define "sub-card"}}
 {{$c := .C}}{{$d := .D}}{{$p := $d.Player $c.SteamID}}{{$name := $d.SubWho $c}}
-<figure class="clip sub{{if not $c.Video}} link{{end}}" id="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="enviado {{subtags $c}}" data-at="{{unix $c.CreatedAt}}">
+{{$title := $c.Title}}{{if not $title}}{{$title = "Clipe"}}{{end}}
+{{$page := printf "%s/clips#m-%s" $d.BaseURL $c.ID}}
+{{$url := $c.Link}}{{if $c.Video}}{{$url = printf "%s%s" $d.BaseURL $c.Path}}{{end}}
+{{$blurb := printf "Clip da matilha, %s: %s" $name $title}}
+<article class="clip sub{{if not $c.Video}} link{{end}}" id="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="enviado {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="0">
   {{if $c.Video}}
-  <video controls preload="metadata" playsinline width="640" height="360">
-    <source src="{{$c.Path}}" type="{{$c.Mime}}">
-  </video>
+  <div class="vid">
+    <video preload="metadata" playsinline width="640" height="360" aria-label="Clipe de {{$name}}: {{$title}}">
+      <source src="{{$c.Path}}" type="{{$c.Mime}}">
+    </video>
+    <a class="play" href="{{$c.Path}}" aria-label="Tocar o clipe: {{$title}}">{{template "ic" "play"}}</a>
+    <button type="button" class="fs" data-full aria-label="Tela cheia" title="Tela cheia" hidden>{{template "ic" "full"}}</button>
+    {{with subkind $c}}<span class="kinds">{{range .}}<span class="ktag">{{.}}</span>{{end}}</span>{{end}}
+    <p class="oops" role="alert" hidden>Esse vídeo não carregou. <a href="{{$c.Path}}">Abrir o vídeo</a></p>
+  </div>
   {{else}}
   <a class="link-shot" href="{{$c.Link}}" rel="noopener nofollow">
-    {{with $c.YouTubeID}}<img src="https://i.ytimg.com/vi/{{.}}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy">{{else}}<svg aria-hidden="true"><use href="#i-clips"/></svg>{{end}}
+    {{with $c.YouTubeID}}<img src="https://i.ytimg.com/vi/{{.}}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">{{else}}<svg aria-hidden="true"><use href="#i-clips"/></svg>{{end}}
     <span>Abrir no {{$c.Host}}</span>
   </a>
   {{end}}
-  <figcaption>
-    {{if $p}}<a class="who" href="/player/{{$p.ID}}">{{$p.Name}}</a>{{else}}<span class="who">{{$name}}</span>{{end}}
-    <b>{{if $c.Title}}{{$c.Title}}{{else}}Clipe{{end}}</b>
-    <span class="meta"><span class="tag ours">da galera</span> {{dt $c.CreatedAt}}{{if $c.Link}} · <a href="{{$c.Link}}" rel="noopener nofollow">no {{$c.Host}}</a>{{end}}</span>
-    {{$url := $c.Link}}{{if $c.Video}}{{$url = printf "%s%s" $d.BaseURL $c.Path}}{{end}}
-    {{$blurb := printf "Clip da matilha, %s: %s" $name $c.Title}}
-    <span class="acts">
-      <a class="act" href="https://t.me/share/url?url={{q $url}}&text={{q $blurb}}" rel="noopener">Encaminhar</a>
-      <button type="button" class="act" data-copy="{{$d.BaseURL}}/clips#m-{{$c.ID}}">Copiar link</button>
-    </span>
-  </figcaption>
-</figure>
+  <div class="cbody">
+    <div class="by">
+      {{if $p}}<a class="who-av" href="/player/{{$p.ID}}" tabindex="-1" aria-hidden="true"><span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></a>{{end}}
+      <span class="by-t">
+        {{if $p}}<a class="by-name" href="/player/{{$p.ID}}">{{$p.Name}}</a>{{else}}<span class="by-name">{{$name}}</span>{{end}}
+        <span class="meta"><span class="tag ours">da galera</span> <time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{if $c.Link}} · {{$c.Host}}{{end}}</span>
+      </span>
+    </div>
+    <h3 class="ttl">{{$title}}</h3>
+    <div class="acts">
+      <a class="act" href="https://t.me/share/url?url={{q $url}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
+      <details class="more-acts">
+        <summary class="act" aria-label="Mais ações deste clipe" title="Mais ações">{{template "ic" "more"}}</summary>
+        <div class="more-pop">
+          {{if $c.Video}}<button type="button" class="act" data-copy="{{$url}}">{{template "ic" "film"}}<span class="lbl">Copiar vídeo</span></button>{{end}}
+          <button type="button" class="act" data-share data-share-url="{{$page}}" data-share-text="{{$blurb}}" hidden>{{template "ic" "share"}}<span class="lbl">Compartilhar</span></button>
+          {{if $c.Link}}<a class="act" href="{{$c.Link}}" rel="noopener nofollow">{{template "ic" "play"}}<span class="lbl">Abrir no {{$c.Host}}</span></a>{{end}}
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
 {{end}}
