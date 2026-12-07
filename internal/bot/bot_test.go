@@ -505,3 +505,52 @@ func TestTeamInviteSendsOnce(t *testing.T) {
 		t.Fatal("o convite tinha que ficar marcado")
 	}
 }
+
+func TestClipRequestStaysWithThePerson(t *testing.T) {
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{
+		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		view: &stats.View{
+			ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Acey"}},
+			Clips: []allstar.Clip{
+				{ID: "ok", Title: "Ace na Mirage", SteamID: "1", URL: "https://media2.allstar.gg/ok.mp4"},
+				{ID: "ruim", Title: "fora", SteamID: "1", URL: "https://evil.example/x.mp4"},
+			},
+		},
+	}
+	ctx := context.Background()
+	ask := func(chat int64, kind, text string) {
+		b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: Chat{ID: chat, Type: kind}, From: &User{ID: 7}, Text: text}})
+	}
+	ask(42, "private", "/start c_ok")
+	ask(-100, "supergroup", "/start c_ok")
+	ask(42, "private", "/start c_ruim")
+	for i := 0; i < clipBurst; i++ {
+		ask(42, "private", "/start c_ok")
+	}
+	if n := len(ft.sentTo(-100)); n != 0 {
+		t.Fatalf("o grupo recebeu %d mensagens", n)
+	}
+	got := ft.sentTo(42)
+	videos := 0
+	ft.mu.Lock()
+	for _, m := range ft.sent {
+		if int64(m["chat_id"].(float64)) == 42 && m["_video"] == true {
+			videos++
+			if m["video"] != "https://media2.allstar.gg/ok.mp4" {
+				t.Fatalf("vídeo inesperado: %v", m["video"])
+			}
+		}
+	}
+	ft.mu.Unlock()
+	if videos != clipBurst || len(got) != clipBurst+2 {
+		t.Fatalf("vídeos=%d mensagens=%q", videos, got)
+	}
+	if !strings.Contains(got[0], "Acey") || !strings.Contains(got[len(got)-1], "Espera um pouco") || !strings.Contains(strings.Join(got, "\n"), "Não achei") {
+		t.Fatalf("respostas: %q", got)
+	}
+}

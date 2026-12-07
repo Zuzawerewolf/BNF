@@ -30,6 +30,7 @@ type Bot struct {
 	mu       sync.Mutex
 	state    *State
 	view     *stats.View
+	clipHits map[int64][]time.Time
 }
 
 // Init carrega o estado salvo; chamar antes de Run e OnView.
@@ -276,10 +277,15 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		}
 		cmd = name
 	}
+	arg = strings.TrimSpace(arg)
+	if cmd == "start" && strings.HasPrefix(arg, "c_") {
+		b.deliverClip(ctx, m, arg)
+		return
+	}
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
-	if o := b.Answer(cmd, strings.TrimSpace(arg), m.Chat, v); o.Text != "" {
+	if o := b.Answer(cmd, arg, m.Chat, v); o.Text != "" {
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 	}
 }

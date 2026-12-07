@@ -178,6 +178,7 @@ var funcs = template.FuncMap{
 	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
 	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
 	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
+	"clipkey":  allstar.ClipKey,
 	"q":        url.QueryEscape,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
