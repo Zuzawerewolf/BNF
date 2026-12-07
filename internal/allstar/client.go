@@ -35,11 +35,12 @@ type Clip struct {
 	Play float64 `json:"play,omitempty"`
 }
 
-// Week é o clip vencedor de um intervalo de sete dias.
+// Week é o clip vencedor de um intervalo de sete dias e os clips mais novos da lista.
 type Week struct {
-	Clip Clip      `json:"clip"`
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"`
+	Clip   Clip      `json:"clip"`
+	Latest []Clip    `json:"latest,omitempty"`
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
 }
 
 type Client struct {

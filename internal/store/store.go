@@ -228,7 +228,7 @@ func (r *Refresher) ClipsDue(every time.Duration) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.last == nil || r.last.ClipsAt.IsZero() || r.last.Week == nil {
+	if r.last == nil || r.last.ClipsAt.IsZero() || r.last.Week == nil || len(r.last.Week.Latest) == 0 {
 		return true
 	}
 	return time.Since(r.last.ClipsAt) >= every

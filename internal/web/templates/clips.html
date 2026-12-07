@@ -4,6 +4,16 @@
   <h1>Clips da matilha</h1>
   <p class="note">Os melhores de CS2 de quem está na lista, na ordem do <a href="https://allstar.gg/" rel="noopener">Allstar</a>. No máximo quatro por pessoa. Quem ainda não ligou a Steam lá não aparece.</p>
 </div>
+{{if .V.Week}}{{if .V.Week.Latest}}
+<section aria-labelledby="h-ultimos">
+  <div class="sec-head"><h2 id="h-ultimos">Últimos</h2></div>
+  <ul class="rows card">
+    {{range .V.Week.Latest}}{{$p := $d.Player .SteamID}}
+    <li><a href="https://allstar.gg/clip?clip={{.ID}}" rel="noopener">{{if $p}}{{$p.Name}}{{else}}Alguém da matilha{{end}} — {{.Title}}</a> <span class="meta">{{if not .CreatedAt.IsZero}}{{dt .CreatedAt}}{{end}}</span></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}{{end}}
 {{if .V.Clips}}
 <div class="clips">
   {{range .V.Clips}}{{template "clip-card" (clipctx . $d)}}{{end}}

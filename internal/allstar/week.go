@@ -3,6 +3,7 @@ package allstar
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -100,6 +101,7 @@ func (c *Client) Week(ctx context.Context, steamIDs []string, now time.Time) (*W
 	if newest.IsZero() {
 		return nil, nil
 	}
+	recent := newestClips(latest.nodes, 5)
 	from, to := Window(newest, now)
 	var raw []Clip
 	var after string
@@ -120,5 +122,38 @@ func (c *Client) Week(ctx context.Context, steamIDs []string, now time.Time) (*W
 	if clip == nil {
 		return nil, nil
 	}
-	return &Week{Clip: *clip, From: from, To: to}, nil
+	return &Week{Clip: *clip, Latest: recent, From: from, To: to}, nil
+}
+
+// newestClips devolve os mais novos, sem repetir id.
+func newestClips(in []Clip, n int) []Clip {
+	out := make([]Clip, 0, min(n, len(in)))
+	seen := map[string]bool{}
+	sorted := slices.Clone(in)
+	slices.SortFunc(sorted, func(a, b Clip) int {
+		if a.CreatedAt.Equal(b.CreatedAt) {
+			if a.ID < b.ID {
+				return -1
+			}
+			if a.ID > b.ID {
+				return 1
+			}
+			return 0
+		}
+		if a.CreatedAt.After(b.CreatedAt) {
+			return -1
+		}
+		return 1
+	})
+	for _, c := range sorted {
+		if c.ID == "" || c.URL == "" || seen[c.ID] {
+			continue
+		}
+		seen[c.ID] = true
+		out = append(out, c)
+		if len(out) >= n {
+			break
+		}
+	}
+	return out
 }

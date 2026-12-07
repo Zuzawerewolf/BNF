@@ -411,3 +411,36 @@ func TestWeekClipSendsOnceUntilANewWeekHasANewPlay(t *testing.T) {
 		t.Fatalf("clip novo da semana: %q", got)
 	}
 }
+
+func TestWeekCatchupListsUnseenLatestClips(t *testing.T) {
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+	b.state.Chats[-100] = "grupo"
+	b.state.Ready = true
+	now := time.Date(2026, 12, 7, 19, 0, 0, 0, time.UTC)
+	b.state.WeekKey = isoWeek(now)
+	b.state.WeekClip = "ja"
+	b.OnView(context.Background(), &stats.View{
+		ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Acey"}, "2": {ID: "2", Name: "Shine"}},
+		Week: &allstar.Week{
+			Clip: allstar.Clip{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour), Play: 200},
+			Latest: []allstar.Clip{
+				{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour)},
+				{ID: "novo", Title: "Mirage 1v4", SteamID: "2", URL: "https://media2.allstar.gg/novo.mp4", Thumb: "https://media2.allstar.gg/novo.jpg", CreatedAt: now.Add(-72 * time.Hour)},
+			},
+		},
+	}, now)
+	got := ft.sentTo(-100)
+	if len(got) != 1 || !strings.Contains(got[0], "Últimos clips") || !strings.Contains(got[0], "Shine") || strings.Contains(got[0], "já foi") {
+		t.Fatalf("atualização: %q", got)
+	}
+	b.OnView(context.Background(), b.view, now.Add(time.Minute))
+	if n := len(ft.sentTo(-100)); n != 1 {
+		t.Fatalf("não repete a lista: %d", n)
+	}
+}
