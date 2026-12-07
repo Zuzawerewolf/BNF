@@ -251,6 +251,7 @@ func (b *Bot) submitVideo(ctx context.Context, m, src *Message, title string, v 
 		SteamID: b.linkedSteam(m.From, v),
 		Title:   firstNonEmpty(title, captionTitle(src.Caption)),
 		TGFile:  f.FileID,
+		MixID:   b.clipMix(m.From),
 		By:      m.From.ID,
 		ByName:  userName(m.From),
 	}, rc, tgDownloadMax, time.Now())
@@ -279,6 +280,7 @@ func (b *Bot) submitLink(ctx context.Context, m *Message, link, title string, v 
 		SteamID: b.linkedSteam(m.From, v),
 		Title:   title,
 		Link:    link,
+		MixID:   b.clipMix(m.From),
 		By:      m.From.ID,
 		ByName:  userName(m.From),
 	}, nil, 0, time.Now())
@@ -335,6 +337,9 @@ func (b *Bot) subCard(c subs.Clip, v *stats.View, private bool) Out {
 	if c.SteamID != "" && v != nil && v.ByID[c.SteamID] != nil {
 		fmt.Fprintf(&sb, "\nJogada de <b>%s</b>.", esc(v.ByID[c.SteamID].Name))
 	}
+	if c.MixID != "" {
+		sb.WriteString("\n🎯 Entrou na página do mix: " + b.Site + "/mix/" + c.MixID)
+	}
 	if private && c.Title == "" {
 		sb.WriteString("\n\nQuer dar um nome? É só escrever agora.")
 	}
@@ -342,6 +347,9 @@ func (b *Bot) subCard(c subs.Clip, v *stats.View, private bool) Out {
 	if c.SteamID == "" && v != nil {
 		sb.WriteString("\n\nDe quem é a jogada? 👇")
 		kb = append(kb, ownerKB(v, "w:"+c.ID+":")...)
+	}
+	if c.MixID != "" {
+		kb = append(kb, []Button{{Text: "Não é do mix", Data: "u:" + c.ID}})
 	}
 	kb = append(kb, []Button{{Text: "🌐 Ver no site", URL: b.Site + "/clips#m-" + c.ID}, {Text: "🗑 Apagar", Data: "x:" + c.ID}})
 	return Out{Text: sb.String(), KB: kb}
@@ -389,7 +397,7 @@ func (b *Bot) maybeTitle(ctx context.Context, m *Message, v *stats.View) bool {
 	return true
 }
 
-// subCallback trata "w:id:steam" (de quem é) e "x:id" (apagar). Só quem mandou ou admin mexe.
+// subCallback trata "w:id:steam" (de quem é), "u:id" (não é do mix) e "x:id" (apagar). Só quem mandou ou admin mexe.
 func (b *Bot) subCallback(ctx context.Context, q *CallbackQuery, kind, arg string, v *stats.View) string {
 	if b.Subs == nil {
 		return ""
@@ -416,6 +424,16 @@ func (b *Bot) subCallback(ctx context.Context, q *CallbackQuery, kind, arg strin
 		}
 		b.replace(ctx, q.Message, b.subCard(c, v, false))
 		return "Marquei como jogada de " + v.ByID[steam].Name
+	case "u":
+		c, err := b.Subs.Update(id, func(c *subs.Clip) { c.MixID = "" })
+		if err != nil {
+			return "Não consegui salvar."
+		}
+		if b.OnSubs != nil {
+			b.OnSubs()
+		}
+		b.replace(ctx, q.Message, b.subCard(c, v, false))
+		return "Tirei do mix"
 	case "x":
 		if err := b.Subs.Delete(id); err != nil {
 			return "Não consegui apagar."

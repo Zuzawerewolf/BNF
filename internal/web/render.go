@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
+	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
@@ -80,6 +81,47 @@ type pageData struct {
 	Upload   bool
 	BotLink  string
 	Form     *formState
+
+	Mixes    []mix.Mix
+	Mix      *mix.Mix
+	MixClips []subs.Clip
+}
+
+type mixPl struct {
+	Pl mix.Player
+	D  pageData
+}
+
+// mixSide é um dos lados de um jogo na chave.
+type mixSide struct {
+	I                           int
+	Name                        string
+	Score                       int
+	Known, Won, Lost, ShowScore bool
+}
+
+func mixSideOf(m *mix.Mix, team, winner, score int, scored bool) mixSide {
+	s := mixSide{I: team, Score: score, ShowScore: scored}
+	if team >= 0 && team < len(m.Teams) {
+		s.Known, s.Name = true, m.Teams[team].Name
+		s.Won = winner >= 0 && winner == team
+		s.Lost = winner >= 0 && winner != team
+	}
+	return s
+}
+
+func mixState(st string) string {
+	switch st {
+	case mix.StateOpen:
+		return "lista aberta"
+	case mix.StateClosed:
+		return "em jogo"
+	case mix.StateDone:
+		return "encerrado"
+	case mix.StateCanceled:
+		return "cancelado"
+	}
+	return st
 }
 
 // SubWho é o nome de quem fez a jogada de um clipe manual.
@@ -219,6 +261,12 @@ var funcs = template.FuncMap{
 	"subtags":  func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
 	"unix":     func(t time.Time) int64 { return t.Unix() },
 	"q":        url.QueryEscape,
+	"mapname":  MapName,
+	"teamicon": mix.Icon,
+	"mixstate": mixState,
+	"mul2":     func(n int) int { return 2 * n },
+	"mixp":     func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
+	"mixside":  mixSideOf,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one

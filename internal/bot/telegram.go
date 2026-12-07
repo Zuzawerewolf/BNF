@@ -376,3 +376,22 @@ func (t *Telegram) SetCommands(ctx context.Context, cmds []Command, scope string
 	}
 	return t.call(ctx, "setMyCommands", p, nil)
 }
+
+// SendMsg manda texto com botões e devolve o id da mensagem, para editar depois.
+func (t *Telegram) SendMsg(ctx context.Context, chatID int64, o Out, replyTo int64) (int64, error) {
+	p := map[string]any{
+		"chat_id": chatID, "text": o.Text, "parse_mode": "HTML",
+		"link_preview_options": map[string]any{"is_disabled": true},
+	}
+	if len(o.KB) > 0 {
+		p["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
+	}
+	if replyTo != 0 {
+		p["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
+	var m Message
+	if err := t.call(ctx, "sendMessage", p, &m); err != nil {
+		return 0, err
+	}
+	return m.MessageID, nil
+}

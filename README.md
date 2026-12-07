@@ -69,7 +69,7 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/menu`, `/clips`, `/enviar`, `/clip`, `/eusou`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
+Comandos: `/menu`, `/clips`, `/enviar`, `/clip`, `/mix`, `/placar`, `/eusou`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
 
 Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás, uma vez por semana. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
 
@@ -86,6 +86,15 @@ Além do Allstar, a matilha manda clipe à mão:
 `/clips` passa os clipes com setas (◀ 🎲 ▶) editando o mesmo vídeo, e `/clips nome` mostra os de uma pessoa. `/eusou nick` liga a conta do Telegram ao nick, para a bot marcar a pessoa e os clipes saírem no nome dela; o campo `telegram` do `friends.json` continua valendo.
 
 Modo inline: escrever `@aperfeitinhabot ace` em qualquer chat lista os clipes que batem para mandar ali. Precisa ligar uma vez no BotFather com `/setinline`.
+
+### Mix
+
+- `/mix hoje 22h mirage` abre a lista no grupo. `2x2`, `3x3` ou `4x4` mudam o tamanho do time; sem isso é 5x5. O nome do mapa vira o mapa do mix.
+- Qualquer pessoa do grupo entra no ✋ e sai no 🚪. Quem não tem Telegram entra com `/mix add Nome`. Quem não está no `friends.json` entra como convidado, com a mediana da Nota do Grupo no sorteio.
+- O 🎲 sorteia os times pela Nota do Grupo: ordena com um pouco de ruído, distribui em serpentina e troca pares enquanto a diferença entre os times cair. Com gente para 3 times sai rei da mesa; com 4, semifinal e final. Quem chegou por último e não cabe fica na reserva. Antes do primeiro placar dá para sortear de novo ou voltar para a lista.
+- O placar entra pelo botão do time que ganhou, por `/placar 13 9` (na ordem do jogo) ou sozinho: a cada busca no Leetify, a bot procura uma partida que terminou depois do sorteio com gente dos dois times. ↩️ desfaz o último placar.
+- Clipe mandado por quem jogou, até 12 horas depois do sorteio, entra na página do mix. O botão "Não é do mix" tira.
+- O cartão do mix é uma mensagem só, editada a cada clique. O site mostra a lista em `/mix` e cada mix em `/mix/<id>`. Os dados ficam em `DATA_DIR/mix.json`.
 
 ## Licença
 

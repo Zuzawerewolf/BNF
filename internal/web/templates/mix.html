@@ -1,0 +1,109 @@
+{{define "mixes"}}{{template "head" .}}
+{{$d := .}}
+<div class="intro">
+  <h1>Mix</h1>
+  <p class="note">O mix se marca no grupo com <code>/mix</code>. A Perfeitinha sorteia times equilibrados pela Nota do Grupo e anota o placar. Com gente pra 3 ou 4 times, vira mini torneio.</p>
+  {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">🎯 Como marcar</a></p>{{end}}
+</div>
+{{if .Mixes}}
+<ul class="rows card mix-list">
+  {{range .Mixes}}
+  <li><a class="row" href="/mix/{{.ID}}">
+    <span class="mix-dot st-{{.State}}" aria-hidden="true"></span>
+    <span class="who"><b>{{if .Title}}{{.Title}}{{else}}Mix{{end}}{{with .Map}} · {{mapname .}}{{end}}</b>
+      <small>{{dt .CreatedAt}} · {{.Size}}x{{.Size}} · {{len .Players}} {{if eq (len .Players) 1}}pessoa{{else}}pessoas{{end}}</small></span>
+    <span class="val">{{$c := .Champion}}{{if ge $c 0}}{{teamicon $c}} {{(index .Teams $c).Name}}{{else}}<small>{{mixstate .State}}</small>{{end}}</span>
+  </a></li>
+  {{end}}
+</ul>
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  <h2>Nenhum mix marcado ainda</h2>
+  <p>Manda <code>/mix hoje 22h mirage</code> no grupo e a lista abre ali mesmo.</p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "mix"}}{{template "head" .}}
+{{$d := .}}{{$m := .Mix}}
+<div class="intro">
+  <p class="crumb"><a href="/mix">Mix</a></p>
+  <h1>{{if $m.Title}}{{$m.Title}}{{else}}Mix de {{dt $m.CreatedAt}}{{end}}</h1>
+  <p class="mix-meta">
+    <span class="tag st-{{$m.State}}">{{mixstate $m.State}}</span>
+    <span>{{$m.Size}}x{{$m.Size}}</span>
+    {{with $m.Map}}<span>{{mapname .}}</span>{{end}}
+    <span>{{dt $m.CreatedAt}}</span>
+    {{with $m.ByName}}<span>marcado por {{.}}</span>{{end}}
+  </p>
+</div>
+
+{{$champ := $m.Champion}}
+{{if ge $champ 0}}{{$t := index $m.Teams $champ}}
+<div class="card mix-champ team-{{$champ}}">
+  <span class="trophy" aria-hidden="true">🏆</span>
+  <div><span class="k">Campeão</span><b>{{teamicon $champ}} {{$t.Name}}</b>
+  <span class="names">{{range $i, $p := $t.Players}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</span></div>
+</div>
+{{end}}
+
+{{if $m.Games}}
+<section aria-labelledby="h-chave">
+  <div class="sec-head"><h2 id="h-chave">{{if gt (len $m.Games) 1}}Chave{{else}}Jogo{{end}}</h2></div>
+  <div class="bracket n{{len $m.Games}}">
+    {{range $i, $g := $m.Games}}
+    <div class="card game{{if $g.Played}} played{{else if $g.Ready}} live{{end}}">
+      {{if or (gt (len $m.Games) 1) $g.Auto}}<span class="k">{{if gt (len $m.Games) 1}}{{$m.GameLabel $i}}{{end}}{{if $g.Auto}}{{if gt (len $m.Games) 1}} · {{end}}placar do Leetify{{end}}</span>{{end}}
+      {{template "mix-side" (mixside $m $g.A $g.Winner $g.ScoreA $g.Scored)}}
+      {{template "mix-side" (mixside $m $g.B $g.Winner $g.ScoreB $g.Scored)}}
+      {{if and $g.Ready (not $g.Played)}}<span class="hint">Placar no grupo: <code>/placar 13 9</code></span>{{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{if $m.Teams}}
+<section aria-labelledby="h-times">
+  <div class="sec-head"><h2 id="h-times">Times</h2><span class="note">nota média do time</span></div>
+  <div class="teams">
+    {{range $i, $t := $m.Teams}}
+    <div class="card team team-{{$i}}">
+      <div class="team-head"><b>{{teamicon $i}} {{$t.Name}}</b><span class="score-pill">{{printf "%.0f" $t.Rating}}</span></div>
+      <ul>{{range $t.Players}}<li>{{template "mix-player" (mixp . $d)}}</li>{{end}}</ul>
+    </div>
+    {{end}}
+  </div>
+  {{if $m.Bench}}<p class="bench"><b>🪑 Reserva:</b> {{range $i, $p := $m.Bench}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</p>{{end}}
+</section>
+{{else if $m.Players}}
+<section aria-labelledby="h-lista">
+  <div class="sec-head"><h2 id="h-lista">Lista</h2><span class="note">{{len $m.Players}} de {{mul2 $m.Size}}</span></div>
+  <ol class="card mix-roster">
+    {{range $m.Players}}<li>{{template "mix-player" (mixp . $d)}}</li>{{end}}
+  </ol>
+</section>
+{{end}}
+
+<section aria-labelledby="h-mix-clips">
+  <div class="sec-head"><h2 id="h-mix-clips">Clipes do mix</h2></div>
+  {{if .MixClips}}
+  <div class="clips">{{range .MixClips}}{{template "sub-card" (dictsub . $d)}}{{end}}</div>
+  {{else}}
+  <p class="note">Nenhum ainda. Quem jogou e mandar clipe pra Perfeitinha em até 12 horas depois do sorteio aparece aqui.</p>
+  {{end}}
+</section>
+{{template "foot" .}}{{end}}
+
+{{define "mix-side"}}
+<div class="gside{{if .Won}} won{{end}}{{if .Lost}} lost{{end}}">
+  {{if .Known}}<span class="name">{{teamicon .I}} {{.Name}}</span>{{else}}<span class="name tbd">a definir</span>{{end}}
+  {{if .ShowScore}}<span class="pts">{{.Score}}</span>{{else if .Won}}<span class="pts">✓</span>{{end}}
+</div>
+{{end}}
+
+{{define "mix-player"}}{{$p := .Pl}}{{$sp := .D.Player $p.Steam}}
+{{if $sp}}<a class="mp" href="/player/{{$sp.ID}}"><span class="av sm" style="--h:{{hue $sp.ID}}">{{template "avatar" $sp}}</span><span>{{$sp.Name}}</span></a>
+{{else}}<span class="mp"><span class="av sm" style="--h:{{hue $p.Name}}">{{initials $p.Name}}</span><span>{{$p.Name}} <small class="tag">convidado</small></span></span>{{end}}
+{{end}}

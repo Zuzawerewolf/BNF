@@ -59,7 +59,9 @@ type Clip struct {
 	File    string `json:"file,omitempty"`
 	Mime    string `json:"mime,omitempty"`
 	// TGFile é o file_id do Telegram, para a bot reenviar sem baixar de novo.
-	TGFile    string    `json:"tg_file,omitempty"`
+	TGFile string `json:"tg_file,omitempty"`
+	// MixID liga o clipe ao mix em que a jogada aconteceu.
+	MixID     string    `json:"mix,omitempty"`
 	By        int64     `json:"by,omitempty"`
 	ByName    string    `json:"by_name,omitempty"`
 	CreatedAt time.Time `json:"created_at"`

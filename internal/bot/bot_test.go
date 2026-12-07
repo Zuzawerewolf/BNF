@@ -232,7 +232,7 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body["_video"] = method == "sendVideo"
 		}
 		f.sent = append(f.sent, body)
-		reply(map[string]any{"message_id": 1})
+		reply(map[string]any{"message_id": 100 + len(f.sent)})
 	case "answerCallbackQuery":
 		f.answered++
 		if t, ok := body["text"].(string); ok {

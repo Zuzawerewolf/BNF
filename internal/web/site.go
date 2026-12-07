@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
@@ -20,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
@@ -73,6 +75,8 @@ type Site struct {
 	Log     *slog.Logger
 	// Subs são os clipes mandados à mão; sem ele o formulário fica desligado.
 	Subs *subs.Store
+	// Mixes são os mixes marcados no grupo; sem ele as páginas de mix somem.
+	Mixes *mix.Store
 
 	tmpl    *template.Template
 	static  map[string]*asset
@@ -249,6 +253,37 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 	clips.BotLink = s.botLink("enviar")
 	if err := add("/clips", "clips", clips, 200); err != nil {
 		return err
+	}
+
+	if s.Mixes != nil {
+		list := s.Mixes.List()
+		mixes := base
+		mixes.Path, mixes.Nav, mixes.Title = "/mix", "mix", "Mix"
+		mixes.Desc = "Os mixes da matilha: times sorteados pela Nota do Grupo, chave e placar."
+		mixes.BotLink = s.botLink("mix")
+		for _, m := range list {
+			if m.State != mix.StateCanceled {
+				mixes.Mixes = append(mixes.Mixes, m)
+			}
+		}
+		if err := add("/mix", "mixes", mixes, 200); err != nil {
+			return err
+		}
+		for i := range list {
+			m := &list[i]
+			d := base
+			d.Path, d.Nav, d.Title = "/mix/"+m.ID, "mix", cmp.Or(m.Title, "Mix")
+			d.Desc = fmt.Sprintf("Mix da matilha em %s: times, chave e clipes.", dateTime(m.CreatedAt))
+			d.Mix = m
+			for _, c := range base.Subs {
+				if c.MixID == m.ID {
+					d.MixClips = append(d.MixClips, c)
+				}
+			}
+			if err := add(d.Path, "mix", d, 200); err != nil {
+				return err
+			}
+		}
 	}
 
 	nota := base

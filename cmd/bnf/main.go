@@ -22,6 +22,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/bot"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -135,6 +136,11 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Subs = sub
+	mixes, err := mix.Open(dataDir)
+	if err != nil {
+		return err
+	}
+	site.Mixes = mixes
 
 	var b *bot.Bot
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
@@ -143,7 +149,7 @@ func run(log *slog.Logger, listen string) error {
 			tg.BaseURL = u
 		}
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
-			Subs: sub, OnSubs: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS"))}
+			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS"))}
 		b.Init()
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")

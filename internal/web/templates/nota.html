@@ -1,7 +1,7 @@
 {{define "nota"}}{{template "head" .}}
 <div class="intro">
   <h1>Como a Nota do Grupo funciona</h1>
-  <p>A Nota do Grupo é uma conta do BNF, não do Leetify. Ela compara a matilha entre si: 100 é o melhor do grupo naquele quesito, 0 é quem está mais atrás. Se a matilha muda, a nota de todo mundo muda junto.</p>
+  <p>A Nota do Grupo é conta do BNF, feita com números do Leetify. Ela compara a matilha entre si: em cada quesito, 100 é o melhor do grupo e 0 é quem está mais atrás. Quando entra ou sai alguém, a nota de todo mundo se mexe.</p>
 </div>
 <section class="card">
   <div class="table-wrap">
@@ -17,10 +17,10 @@
   <div class="prose">
     <h2>A conta</h2>
     <p>Para cada componente, o valor do jogador vira um número de 0 a 100 entre o menor e o maior valor da matilha: <code>(valor − menor) ÷ (maior − menor) × 100</code>. Se todo mundo tem o mesmo valor, conta 50.</p>
-    <p>A nota é a média desses números já na escala de 0 a 100, cada um com o peso da tabela. Leetify Rating e Premier pesam o mesmo. Quando um jogador não tem um dos valores, aquele peso sai da conta e o outro fica com a nota inteira. Ninguém perde ponto por dado que não existe.</p>
-    <p>O HLTV Rating entraria com peso 1. Ele foi feito para jogador profissional e, na nossa faixa, separa pouco quem joga junto. A API pública não manda esse número, e a fórmula oficial não é aberta. Não dá para calcular daqui sem inventar, então ele fica de fora até o campo existir.</p>
+    <p>A nota é a média desses números já na escala de 0 a 100, cada um com o peso da tabela. Leetify Rating e Premier pesam o mesmo. Quando um jogador não tem um dos valores, aquele peso sai da conta e o outro fica com a nota inteira. Ninguém perde ponto por um número que o Leetify não tem.</p>
+    <p>O HLTV Rating ficou de fora. A API pública do Leetify não manda esse número e a fórmula oficial é fechada, então só daria para chutar. Se o campo aparecer na API, ele entra com peso 1.</p>
     <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
-    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, fica esse. Partida, mapa ou companheiro que só uma chave viu também entra. O nome da métrica continua o da API. Aim, Positioning e as outras métricas seguem nos ranks, fora da nota.</p>
+    <p>O site lê cada jogador com duas chaves da API do Leetify. Se as duas mandam o número, vale a mediana; se só uma manda, vale o dela. Partida, mapa ou companheiro que só uma chave viu também conta. Aim, Positioning e as outras métricas ficam nos ranks, fora da nota.</p>
   </div>
 </section>
 {{template "foot" .}}{{end}}

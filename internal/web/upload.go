@@ -197,6 +197,11 @@ func (s *Site) formClip(f formState, pass subs.Pass, v *stats.View) subs.Clip {
 	if p := v.ByID[f.Steam]; p != nil && !p.Guest {
 		c.SteamID = p.ID
 	}
+	if s.Mixes != nil {
+		if m, ok := s.Mixes.ForClip(pass.User, time.Now().UTC()); ok {
+			c.MixID = m.ID
+		}
+	}
 	return c
 }
 

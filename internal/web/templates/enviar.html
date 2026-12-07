@@ -2,7 +2,7 @@
 {{$f := .Form}}
 <div class="intro">
   <h1>Mandar clipe</h1>
-  <p class="note">Vídeo de até 90 MB ou link do YouTube, Medal, Twitch e afins. O clipe entra em <a href="/clips">Clips</a> na hora. Pra mostrar no grupo, use o Encaminhar do clipe.</p>
+  <p class="note">Vídeo de até 90 MB ou link do YouTube, Medal, Twitch e parecidos. O clipe aparece em <a href="/clips">Clips</a> na hora. Pra mostrar no grupo, usa o Encaminhar do clipe.</p>
 </div>
 {{if $f.Token}}
 <form class="card upload" method="post" action="/enviar" enctype="multipart/form-data" data-upload>
@@ -31,7 +31,7 @@
 <div class="card empty">
   <svg aria-hidden="true"><use href="#paw"/></svg>
   {{if $f.Expired}}<h2>Esse link venceu</h2><p>Os links de envio valem 2 horas. Pede outro pra Perfeitinha.</p>
-  {{else}}<h2>Pega seu link com a Perfeitinha</h2><p>Pra ninguém de fora mandar coisa, o formulário abre por um link que a bot manda só pra quem está no grupo.</p>{{end}}
+  {{else}}<h2>Pega seu link com a Perfeitinha</h2><p>O formulário só abre pelo link que a Perfeitinha manda pra quem está no grupo. Assim ninguém de fora posta aqui.</p>{{end}}
   <p>O jeito mais rápido é mandar o vídeo direto pra ela no Telegram.</p>
   {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">📤 Abrir a Perfeitinha</a>{{end}}
 </div>

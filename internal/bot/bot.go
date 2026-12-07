@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/web"
@@ -33,6 +34,10 @@ type Bot struct {
 	OnSubs func()
 	// Admins podem mexer em qualquer clipe e trocar vínculos do /eusou.
 	Admins map[int64]bool
+	// Mixes guarda os mixes marcados no grupo. Sem ele o /mix fica desligado.
+	Mixes *mix.Store
+	// OnMix é chamado quando um mix muda, para o site se refazer.
+	OnMix func()
 
 	username string
 	mu       sync.Mutex
@@ -99,6 +104,8 @@ var commands = []Command{
 	{"clips", "Passar os clipes da matilha: /clips ou /clips nome"},
 	{"enviar", "Mandar um clipe pro site (vídeo ou link)"},
 	{"clip", "O clip da semana"},
+	{"mix", "Marcar um mix: /mix hoje 22h mirage"},
+	{"placar", "Placar do jogo do mix: /placar 13 9"},
 	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
@@ -124,7 +131,7 @@ func scopedCommands(drop ...string) []Command {
 }
 
 const (
-	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs 🐾\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha e coloco no site os clipes que você me mandar: é só arrastar o vídeo ou colar o link aqui.\n\nToca em Começar e escolhe no menu."
+	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs 🐾\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
 	botShort       = "Ranking de CS2 e clipes da matilha Bad News Furs. Manda seu clipe aqui que ele vai pro site."
 )
 
@@ -157,7 +164,7 @@ func (b *Bot) Run(ctx context.Context) {
 		b.Log.Warn("setMyDescription falhou", "err", err)
 	}
 	b.Log.Info("bot no ar", "username", b.username)
-	if b.Subs != nil {
+	if b.Subs != nil || b.Mixes != nil {
 		go b.watchSubs(ctx)
 	}
 
@@ -212,6 +219,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.saveState()
 	b.mu.Unlock()
 
+	b.checkMixes(ctx, v, now)
 	if len(chats) == 0 {
 		return
 	}
@@ -242,7 +250,7 @@ func (b *Bot) SendTeamInvite(ctx context.Context) {
 	b.saveState()
 	b.mu.Unlock()
 	o := Out{
-		Text: "Time da matilha no Allstar 🐾\nEntra no time. A conta é paga, e a logo e o resto dos benefícios ficam lá.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
+		Text: "Time da matilha no Allstar 🐾\nO time tem conta paga. Quem entra usa a logo e os outros benefícios dela.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
 		KB: Keyboard{{
 			{Text: "🎮 Entrar no time", URL: teamInviteURL},
 			{Text: "🌐 Ver os clips", URL: b.Site + "/clips"},
@@ -340,7 +348,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.deliverClip(ctx, m, arg)
 		return
 	}
-	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou") {
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix") {
 		cmd, arg = arg, ""
 	}
 	b.mu.Lock()
@@ -349,6 +357,12 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	switch cmd {
 	case "enviar", "mandar", "clipe":
 		b.cmdEnviar(ctx, m, arg, v)
+		return
+	case "mix":
+		b.cmdMix(ctx, m, arg, v)
+		return
+	case "placar":
+		b.cmdPlacar(ctx, m, arg)
 		return
 	case "eusou":
 		if text := b.cmdEuSou(ctx, m.Chat, m.From, arg, v, nil); text != "" {
@@ -426,8 +440,15 @@ func (b *Bot) watchSubs(ctx context.Context) {
 	last := ""
 	for sleep(ctx, 20*time.Second) {
 		sig := ""
-		for _, c := range b.Subs.List() {
-			sig += c.ID + c.SteamID + c.Title + ";"
+		if b.Subs != nil {
+			for _, c := range b.Subs.List() {
+				sig += c.ID + c.SteamID + c.Title + c.MixID + ";"
+			}
+		}
+		if b.Mixes != nil {
+			for _, m := range b.Mixes.List() {
+				sig += fmt.Sprintf("%s%s%d%d;", m.ID, m.State, len(m.Players), m.Next())
+			}
 		}
 		if sig != last && last != "" && b.OnSubs != nil {
 			b.OnSubs()
@@ -464,8 +485,11 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	case "n":
 		b.replace(ctx, q.Message, b.browseCallback(arg, v))
 		return
-	case "w", "x":
+	case "w", "x", "u":
 		toast = b.subCallback(ctx, q, kind, arg, v)
+		return
+	case "m":
+		toast = b.mixCallback(ctx, q, arg, v)
 		return
 	case "e":
 		if text := b.cmdEuSou(ctx, q.Message.Chat, q.From, arg, v, q.Message); text != "" {
@@ -480,6 +504,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		return
 	case "clips":
 		b.replace(ctx, q.Message, b.browse(v, "", 0))
+		return
+	case "mix":
+		b.replace(ctx, q.Message, Out{Text: mixHelp(), KB: Keyboard{{{Text: "↩️ Menu", Data: "c:menu"}}}})
 		return
 	case "enviar":
 		if q.Message.Chat.Type == "private" {
@@ -549,12 +576,15 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 }
 
 func menuText() string {
-	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify, então pode confiar no veredito.\n\nTem clipe bom? Manda o vídeo ou o link no meu privado que ele vai pro site."
+	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
 }
 
 func (b *Bot) menuKB() Keyboard {
 	kb := Keyboard{
 		{{Text: "🎬 Clipes", Data: "c:clips"}, {Text: "🏅 Clip da semana", Data: "c:clip"}},
+	}
+	if b.Mixes != nil {
+		kb = append(kb, []Button{{Text: "🎯 Mix", Data: "c:mix"}})
 	}
 	if b.Subs != nil {
 		kb = append(kb, []Button{{Text: "📤 Mandar clipe", Data: "c:enviar"}})
@@ -640,12 +670,15 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 
 func helpText(site string) string {
 	var sb strings.Builder
-	sb.WriteString("Oi! Eu sou a Perfeitinha, a assistente da matilha 🐾\n\n")
+	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha 🐾\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
 	sb.WriteString("• Manda o vídeo ou o link no meu privado e ele vai pro site. No grupo, responde o vídeo com /enviar.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
 	sb.WriteString("• Em qualquer chat, escreve @aperfeitinhabot e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
+	sb.WriteString("<b>Mix</b>\n")
+	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no ✋ e eu sorteio times equilibrados pela Nota do Grupo.\n")
+	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinha.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Command, esc(c.Description))

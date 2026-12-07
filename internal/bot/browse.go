@@ -107,7 +107,7 @@ func (b *Bot) browse(v *stats.View, steam string, i int) Out {
 	if r.steam != "" {
 		who = b.who(v, r.steam)
 	}
-	text := fmt.Sprintf("%s — %s", who, esc(r.title))
+	text := fmt.Sprintf("%s: %s", who, esc(r.title))
 	if !r.at.IsZero() {
 		text += " · " + day(r.at)
 	}
@@ -167,9 +167,9 @@ func (b *Bot) handleInline(ctx context.Context, q *InlineQuery) {
 			continue
 		}
 		sum := sha256.Sum256([]byte(r.key))
-		caption := fmt.Sprintf("<b>%s</b> — %s\n<a href=\"%s/clips#%s\">mais clipes da matilha</a>", esc(r.who), esc(r.title), b.Site, r.anchor)
+		caption := fmt.Sprintf("<b>%s</b>: %s\n<a href=\"%s/clips#%s\">mais clipes da matilha</a>", esc(r.who), esc(r.title), b.Site, r.anchor)
 		res := map[string]any{
-			"type": "video", "id": hex.EncodeToString(sum[:12]), "title": r.who + " — " + r.title,
+			"type": "video", "id": hex.EncodeToString(sum[:12]), "title": r.who + ": " + r.title,
 			"caption": caption, "parse_mode": "HTML",
 		}
 		if r.tags != "" {
