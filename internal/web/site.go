@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"path"
@@ -127,10 +128,21 @@ type rankRow struct {
 	Def stats.RankingDef
 	I   int
 	E   stats.RankingEntry
+	W   string
 }
 
+// dict monta a linha do rank. W é o tamanho da barra: o líder enche, o último fica com um toquinho.
+// Só para desenhar; o número mostrado continua o do Leetify.
 func dict(d pageData, def stats.RankingDef, i int, e stats.RankingEntry) rankRow {
-	return rankRow{d, def, i, e}
+	w := "100%"
+	if r := d.V.Ranking(def.ID); r != nil && len(r.Entries) > 1 {
+		best, worst := r.Entries[0].Value, r.Entries[len(r.Entries)-1].Value
+		if best != worst {
+			f := (e.Value - worst) / (best - worst)
+			w = fixed(8+math.Max(0, math.Min(1, f))*92, 0) + "%"
+		}
+	}
+	return rankRow{d, def, i, e, w}
 }
 
 func (s *Site) render(name string, d pageData) ([]byte, error) {
@@ -179,6 +191,7 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 	maps := base
 	maps.Path, maps.Nav, maps.Title = "/mapas", "mapas", "Mapas"
 	maps.Desc = "Em quais mapas a matilha ganha mais e quem manda em cada um."
+	maps.MapSummary = summarizeMaps(v.Maps)
 	if err := add("/mapas", "mapas", maps, 200); err != nil {
 		return err
 	}

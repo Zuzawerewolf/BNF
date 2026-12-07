@@ -5,6 +5,14 @@
   <p>Como a matilha vai em cada mapa nas partidas recentes. Uma partida com três amigos no mesmo time conta uma vez só. Os números desta página são contas nossas em cima das partidas que o Leetify devolve.</p>
 </div>
 {{if .V.Maps}}
+{{with .MapSummary}}
+<div class="kpis map-kpis">
+  <div class="card kpi"><span class="k">Partidas</span><span class="v">{{.Matches}}</span></div>
+  <div class="card kpi"><span class="k">Vitórias</span><span class="v">{{pct .Wins .Matches}}</span></div>
+  {{with .Best}}<div class="card kpi"><span class="k">Melhor mapa</span><span class="v small">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="24" height="24">{{end}}{{mapName .Map}}</span><small>{{pct .Wins .Matches}} em {{.Matches}}</small></div>{{end}}
+  {{with .Worst}}<div class="card kpi"><span class="k">Onde apanha</span><span class="v small">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="24" height="24">{{end}}{{mapName .Map}}</span><small>{{pct .Wins .Matches}} em {{.Matches}}</small></div>{{end}}
+</div>
+{{end}}
 <ul class="maplist">
   {{range .V.Maps}}
   <li class="card mapcard">

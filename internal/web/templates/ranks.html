@@ -34,7 +34,7 @@
 <li><a class="row" href="/player/{{$p.ID}}">
   {{if lt .I 3}}{{template "medal" (pos .I)}}{{else}}<span class="pos">{{pos .I}}</span>{{end}}
   <span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>
-  <span class="who"><b>{{$p.Name}}</b></span>
+  <span class="who"><b>{{$p.Name}}</b><span class="mini"><i style="--w:{{.W}}"></i></span></span>
   <span class="val">{{fmtv .E.Value .Def.Unit .Def.Digits}}</span>
 </a></li>
 {{end}}

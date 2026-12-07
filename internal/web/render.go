@@ -53,6 +53,39 @@ type pageData struct {
 	SkillMap []skillMap
 	Radar    template.HTML
 	Ring     template.HTML
+
+	MapSummary *mapSummary
+}
+
+type mapSummary struct {
+	Matches, Wins int
+	Best, Worst   *stats.GroupMap
+}
+
+// summarizeMaps só considera mapa com 10 partidas ou mais para melhor e pior.
+func summarizeMaps(ms []stats.GroupMap) *mapSummary {
+	if len(ms) == 0 {
+		return nil
+	}
+	s := &mapSummary{}
+	for i := range ms {
+		m := &ms[i]
+		s.Matches += m.Matches
+		s.Wins += m.Wins
+		if m.Matches < 10 {
+			continue
+		}
+		if s.Best == nil || m.Wins*s.Best.Matches > s.Best.Wins*m.Matches {
+			s.Best = m
+		}
+		if s.Worst == nil || m.Wins*s.Worst.Matches < s.Worst.Wins*m.Matches {
+			s.Worst = m
+		}
+	}
+	if s.Best == s.Worst {
+		s.Worst = nil
+	}
+	return s
 }
 
 type barLine struct {
@@ -91,6 +124,7 @@ var funcs = template.FuncMap{
 	"sgName":   SkillGroupName,
 	"sgIcon":   func(r int) string { return fmt.Sprintf("/s/ranks/sg%d.webp", max(0, min(18, r))) },
 	"add":      func(a, b int) int { return a + b },
+	"sub":      func(a, b int) int { return a - b },
 	"width":    width,
 	"spark":    spark,
 	"has":      valid,
@@ -153,7 +187,7 @@ func width(v *float64, maxv float64) string {
 	return fixed(math.Max(0, math.Min(100, *v/maxv*100)), 1) + "%"
 }
 
-// radar desenha Aim, Positioning e Utility (e Clutch/Opening quando também vêm de 0 a 100).
+// radar desenha Aim, Positioning e Utility, que o Leetify entrega de 0 a 100.
 // O polígono tracejado é a média da matilha. Sem script: o SVG já sai pronto.
 func radar(bars []barLine) template.HTML {
 	type ax struct {
@@ -175,7 +209,7 @@ func radar(bars []barLine) template.HTML {
 	if len(axes) < 3 {
 		return ""
 	}
-	const cx, cy, r = 120.0, 118.0, 72.0
+	const cx, cy, r = 160.0, 112.0, 76.0
 	n := float64(len(axes))
 	pt := func(i int, value float64) (float64, float64) {
 		ang := -math.Pi/2 + 2*math.Pi*float64(i)/n
@@ -209,7 +243,7 @@ func radar(bars []barLine) template.HTML {
 		avgPoly = fmt.Sprintf(`<polygon class="avg" points="%s"/>`, strings.TrimSpace(avg.String()))
 	}
 	return template.HTML(fmt.Sprintf(
-		`<svg viewBox="0 0 240 236" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/>%s</svg>`,
+		`<svg viewBox="0 0 320 210" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/>%s</svg>`,
 		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), strings.Join(labels, "")))
 }
 
@@ -406,18 +440,7 @@ func playerData(d pageData, p *stats.Player) pageData {
 			statLine{Label: "Partidas na semana", Value: fmt.Sprint(p.Week)},
 		)
 	}
-	axes := slices.Clone(d.Bars)
-	for _, b := range []struct {
-		label string
-		get   func(*stats.Player) *float64
-	}{
-		{"Clutch", func(x *stats.Player) *float64 { return x.Profile.Rating.Clutch }},
-		{"Opening", func(x *stats.Player) *float64 { return x.Profile.Rating.Opening }},
-	} {
-		v, a := pr(b.get)
-		axes = append(axes, barLine{b.label, v, a})
-	}
-	d.Radar = radar(axes)
+	d.Radar = radar(d.Bars)
 	if p.Profile.Winrate != nil {
 		d.Ring = ring(*p.Profile.Winrate)
 	}

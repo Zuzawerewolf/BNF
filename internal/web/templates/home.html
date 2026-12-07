@@ -1,8 +1,12 @@
 {{define "home"}}{{template "head" .}}
 {{$d := .}}
-<div class="intro">
+<div class="intro welcome">
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
+  <div class="pack-faces" aria-label="A matilha">
+    {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
+    {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}
+  </div>
 </div>
 
 {{$nota := .V.Ranking "nota"}}
