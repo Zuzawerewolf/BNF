@@ -79,6 +79,7 @@ func (b *Bot) saveState() {
 }
 
 var commands = []Command{
+	{"menu", "Menu com botões"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -162,9 +163,15 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	if len(events) == 0 || len(chats) == 0 {
 		return
 	}
-	text := compose(events)
+	o := Out{Text: compose(events), KB: Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}, {Text: "🐾 Menu", Data: "c:menu"}}}}
+	for _, e := range events {
+		if e.Photo != "" {
+			o.Photo = e.Photo
+			break
+		}
+	}
 	for _, id := range chats {
-		b.send(ctx, id, text, 0)
+		b.sendOut(ctx, id, o, 0)
 	}
 }
 
@@ -183,11 +190,15 @@ func compose(events []Event) string {
 }
 
 func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
-	err := b.TG.Send(ctx, chat, text, reply)
+	b.sendOut(ctx, chat, Out{Text: text}, reply)
+}
+
+func (b *Bot) sendOut(ctx context.Context, chat int64, o Out, reply int64) {
+	err := b.TG.SendOut(ctx, chat, o, reply)
 	var ae *APIError
 	if errors.As(err, &ae) && ae.Code == 429 && ae.RetryAfter > 0 {
 		sleep(ctx, time.Duration(ae.RetryAfter)*time.Second)
-		err = b.TG.Send(ctx, chat, text, reply)
+		err = b.TG.SendOut(ctx, chat, o, reply)
 	}
 	if err == nil {
 		return
@@ -202,6 +213,10 @@ func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
 }
 
 func (b *Bot) handle(ctx context.Context, u Update) {
+	if q := u.CallbackQuery; q != nil {
+		b.handleCallback(ctx, q)
+		return
+	}
 	m := u.Message
 	if m == nil {
 		return
@@ -223,10 +238,117 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
-	reply := b.Reply(cmd, strings.TrimSpace(arg), m.Chat, v)
-	if reply != "" {
-		b.send(ctx, m.Chat.ID, reply, m.MessageID)
+	if o := b.Answer(cmd, strings.TrimSpace(arg), m.Chat, v); o.Text != "" {
+		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 	}
+}
+
+// handleCallback responde o clique e manda a resposta como mensagem nova no mesmo chat.
+func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
+	defer func() {
+		if err := b.TG.AnswerCallback(ctx, q.ID, ""); err != nil {
+			b.Log.Warn("answerCallbackQuery falhou", "err", err)
+		}
+	}()
+	if q.Message == nil {
+		return
+	}
+	kind, arg, _ := strings.Cut(q.Data, ":")
+	var cmd string
+	switch kind {
+	case "c":
+		cmd = arg
+		arg = ""
+	case "r":
+		cmd = "rank"
+	case "p":
+		cmd = "jogador"
+	default:
+		return
+	}
+	if cmd == "assinar" || cmd == "parar" {
+		return
+	}
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	if o := b.Answer(cmd, arg, q.Message.Chat, v); o.Text != "" {
+		b.sendOut(ctx, q.Message.Chat.ID, o, 0)
+	}
+}
+
+// Answer é o Reply com foto e botões.
+func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
+	if cmd == "menu" || cmd == "start" {
+		return Out{Text: menuText(), Photo: b.Site + "/s/og.png", KB: b.menuKB()}
+	}
+	if cmd == "ajuda" || cmd == "help" {
+		return Out{Text: b.Reply(cmd, arg, chat, v), KB: b.menuKB()}
+	}
+	o := Out{Text: b.Reply(cmd, arg, chat, v)}
+	if o.Text == "" || v == nil {
+		return o
+	}
+	back := []Button{{Text: "🐾 Menu", Data: "c:menu"}}
+	switch cmd {
+	case "top":
+		if r := v.Ranking("nota"); r != nil && len(r.Entries) > 0 {
+			lead := v.ByID[r.Entries[0].ID]
+			o.Photo = lead.AvatarFull
+			o.KB = Keyboard{{{Text: "👑 Ficha do alfa", Data: "p:" + lead.ID}, {Text: "📊 Outros ranks", Data: "c:ranks"}}, back}
+		}
+	case "rank", "ranks":
+		id := findRanking(arg)
+		if arg == "" || id == "" {
+			o.Text = "Escolhe um rank 👇"
+			o.KB = append(rankKB(), back)
+			return o
+		}
+		if r := v.Ranking(id); r != nil && len(r.Entries) > 0 {
+			o.Photo = v.ByID[r.Entries[0].ID].AvatarFull
+		}
+		o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/ranks#" + id}, {Text: "📊 Outros ranks", Data: "c:ranks"}}, back}
+	case "jogador", "player", "perfil":
+		if p := v.FindPlayer(arg); arg != "" && p != nil {
+			o.Photo = p.AvatarFull
+			o.KB = Keyboard{{{Text: "🌐 Ficha no site", URL: b.Site + "/player/" + p.ID}, {Text: "View on Leetify", URL: p.LeetifyURL}}, back}
+		}
+	case "partidas", "mapas", "dupla", "duplas", "meme":
+		o.KB = Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}}, back}
+		if cmd == "meme" {
+			o.KB = Keyboard{{{Text: "😹 Outra", Data: "c:meme"}}, back}
+		}
+	}
+	return o
+}
+
+func menuText() string {
+	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify, então pode confiar no veredito."
+}
+
+func (b *Bot) menuKB() Keyboard {
+	return Keyboard{
+		{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
+		{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
+		{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "😹 Meme", Data: "c:meme"}},
+		{{Text: "🌐 Abrir o site", URL: b.Site}},
+	}
+}
+
+func rankKB() Keyboard {
+	var kb Keyboard
+	var row []Button
+	for _, d := range stats.Rankings {
+		row = append(row, Button{Text: d.Title, Data: "r:" + d.ID})
+		if len(row) == 2 {
+			kb = append(kb, row)
+			row = nil
+		}
+	}
+	if len(row) > 0 {
+		kb = append(kb, row)
+	}
+	return kb
 }
 
 // Reply monta a resposta de um comando. Separado do envio para dar para testar.

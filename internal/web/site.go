@@ -193,7 +193,7 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 
 	maps := base
 	maps.Path, maps.Nav, maps.Title = "/mapas", "mapas", "Mapas"
-	maps.Desc = "Em quais mapas a matilha ganha mais e quem manda em cada um."
+	maps.Desc = "Em quais mapas a matilha ganha mais e quem é o alfa de cada um."
 	maps.MapSummary = summarizeMaps(v.Maps)
 	if err := add("/mapas", "mapas", maps, 200); err != nil {
 		return err

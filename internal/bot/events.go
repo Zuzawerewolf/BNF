@@ -37,6 +37,8 @@ type Event struct {
 	Text string
 	// Prio menor sai primeiro quando há mais eventos que o limite da mensagem.
 	Prio int
+	// Photo é a foto da Steam de quem protagoniza o aviso.
+	Photo string
 }
 
 func (s *State) seen(key string, now time.Time, cooldown time.Duration) bool {
@@ -61,13 +63,18 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 	link := func(p *stats.Player) string {
 		return fmt.Sprintf(` <a href="%s/player/%s">ver</a>`, site, p.ID)
 	}
+	var who *stats.Player
 	emit := func(key string, prio int, text string, cooldown time.Duration) {
 		if s.seen(key, now, cooldown) {
 			return
 		}
 		s.mark(key, now)
 		if s.Ready {
-			out = append(out, Event{Key: key, Text: text, Prio: prio})
+			e := Event{Key: key, Text: text, Prio: prio}
+			if who != nil {
+				e.Photo = who.AvatarFull
+			}
+			out = append(out, e)
 		}
 	}
 
@@ -97,10 +104,12 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 			def := stats.RankingByID(id)
 			text = fmt.Sprintf("Novo primeiro lugar em %s: <b>%s</b>.", esc(def.Title), esc(lead.Name))
 		}
+		who = lead
 		emit(key, 2, text+link(lead), leaderCooldown)
 	}
 
 	for _, p := range v.Available() {
+		who = p
 		if pr := p.Profile.Ranks.Premier; pr != nil && !math.IsNaN(*pr) {
 			cur := int(*pr)
 			if old, ok := s.Premier[p.ID]; ok && cur/1000 > old/1000 && cur >= 5000 {
@@ -129,6 +138,7 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 		if s.Podium != nil {
 			for _, id := range cur {
 				if !contains(s.Podium, id) && id != r.Entries[0].ID {
+					who = v.ByID[id]
 					key := "podium:" + id
 					emit(key, 3, fill(pick(memePodium, key), v.ByID[id].Name, "", "")+link(v.ByID[id]), 24*time.Hour)
 				}
@@ -143,6 +153,7 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 		}
 		for _, fp := range it.Players {
 			p := v.ByID[fp.ID]
+			who = p
 			if fp.Multi5k > 0 {
 				key := "ace:" + it.MatchID + ":" + fp.ID
 				emit(key, 1, fill(pick(memeAce, key), p.Name, web.MapName(it.Map), "")+link(p), 0)
@@ -152,6 +163,7 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 			}
 		}
 		if len(it.Players) >= 3 {
+			who = v.ByID[it.Players[0].ID]
 			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
 			emit(key, 2, partyText(v, it), 0)
 		}

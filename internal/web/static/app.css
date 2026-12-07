@@ -1411,6 +1411,18 @@ td .mapcell img {
   height: 32px;
   justify-self: end;
 }
+.meta.alpha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+.meta.alpha svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
 .who.duo {
   display: flex;
   flex-wrap: wrap;

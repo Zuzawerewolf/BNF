@@ -22,11 +22,11 @@
       <div class="mc-wr"><b>{{pct .Wins .Matches}}</b><small>vitórias</small></div>
     </a>
     <span class="track" role="img" aria-label="{{pct .Wins .Matches}} de vitórias"><i style="--w:{{pct .Wins .Matches}}"></i></span>
-    <div class="mc-best">{{if .Best}}{{$p := $d.Player .Best}}<span class="meta">Quem manda</span><a class="chip" href="/player/{{$p.ID}}"><span class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>{{$p.Name}}</a>{{else}}<span class="meta">Ninguém com 5 partidas aqui ainda</span>{{end}}</div>
+    <div class="mc-best">{{if .Best}}{{$p := $d.Player .Best}}<span class="meta alpha"><svg aria-hidden="true"><use href="#paw"/></svg>Alfa da matilha</span><a class="chip" href="/player/{{$p.ID}}"><span class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span>{{$p.Name}}</a>{{else}}<span class="meta">Território sem alfa: ninguém com 5 partidas aqui ainda</span>{{end}}</div>
   </li>
   {{end}}
 </ul>
-<p class="note">"Quem manda" é quem tem a maior média de Leetify Rating no mapa, com pelo menos 5 partidas nele.</p>
+<p class="note">O alfa da matilha é quem tem a maior média de Leetify Rating no mapa, com pelo menos 5 partidas nele.</p>
 {{else}}
 <div class="card empty"><svg aria-hidden="true"><use href="#paw"/></svg><p>Ainda não tem partida suficiente para montar os mapas.</p></div>
 {{end}}

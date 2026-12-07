@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,9 +34,36 @@ func (e *APIError) Error() string {
 }
 
 type Update struct {
-	UpdateID int64    `json:"update_id"`
-	Message  *Message `json:"message"`
+	UpdateID      int64          `json:"update_id"`
+	Message       *Message       `json:"message"`
+	CallbackQuery *CallbackQuery `json:"callback_query"`
 }
+
+type CallbackQuery struct {
+	ID      string   `json:"id"`
+	From    *User    `json:"from"`
+	Message *Message `json:"message"`
+	Data    string   `json:"data"`
+}
+
+// Button é um botão inline: Data volta como callback, URL abre o link.
+type Button struct {
+	Text string `json:"text"`
+	Data string `json:"callback_data,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+type Keyboard [][]Button
+
+// Out é uma mensagem pronta para mandar. Photo é a URL de uma imagem que o Telegram busca sozinho.
+type Out struct {
+	Text  string
+	Photo string
+	KB    Keyboard
+}
+
+// O Telegram corta legenda de foto em 1024 caracteres.
+const captionMax = 1024
 
 type Message struct {
 	MessageID int64  `json:"message_id"`
@@ -102,7 +130,7 @@ func (t *Telegram) GetMe(ctx context.Context) (User, error) {
 func (t *Telegram) GetUpdates(ctx context.Context, offset int64, timeout int) ([]Update, error) {
 	var ups []Update
 	err := t.call(ctx, "getUpdates", map[string]any{
-		"offset": offset, "timeout": timeout, "allowed_updates": []string{"message"},
+		"offset": offset, "timeout": timeout, "allowed_updates": []string{"message", "callback_query"},
 	}, &ups)
 	return ups, err
 }
@@ -116,6 +144,46 @@ func (t *Telegram) Send(ctx context.Context, chatID int64, html string, replyTo 
 		p["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
 	return t.call(ctx, "sendMessage", p, nil)
+}
+
+// SendOut manda foto com legenda quando dá; se a foto falhar ou o texto passar do limite, vai como texto.
+func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int64) error {
+	base := map[string]any{"chat_id": chatID, "parse_mode": "HTML"}
+	if len(o.KB) > 0 {
+		base["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
+	}
+	if replyTo != 0 {
+		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
+	if o.Photo != "" && len([]rune(o.Text)) <= captionMax {
+		p := clone(base)
+		p["photo"], p["caption"] = o.Photo, o.Text
+		err := t.call(ctx, "sendPhoto", p, nil)
+		var ae *APIError
+		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
+			return err
+		}
+	}
+	p := clone(base)
+	p["text"] = o.Text
+	p["link_preview_options"] = map[string]any{"is_disabled": true}
+	return t.call(ctx, "sendMessage", p, nil)
+}
+
+func (t *Telegram) AnswerCallback(ctx context.Context, id, text string) error {
+	p := map[string]any{"callback_query_id": id}
+	if text != "" {
+		p["text"] = text
+	}
+	return t.call(ctx, "answerCallbackQuery", p, nil)
+}
+
+func clone(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m)+3)
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 type Command struct {

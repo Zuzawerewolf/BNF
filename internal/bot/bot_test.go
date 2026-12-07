@@ -156,10 +156,12 @@ func TestComposeLimit(t *testing.T) {
 
 // fakeTelegram responde getMe, getUpdates (uma vez) e grava cada sendMessage.
 type fakeTelegram struct {
-	mu      sync.Mutex
-	updates []Update
-	sent    []map[string]any
-	block   int // responde 403 para este chat
+	mu       sync.Mutex
+	updates  []Update
+	sent     []map[string]any
+	block    int // responde 403 para este chat
+	badPhoto bool
+	answered int
 }
 
 func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -181,13 +183,24 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		reply(ups)
-	case "sendMessage":
+	case "sendMessage", "sendPhoto":
 		if int(body["chat_id"].(float64)) == f.block {
 			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 403, "description": "Forbidden: bot was kicked"})
 			return
 		}
+		if method == "sendPhoto" {
+			if f.badPhoto {
+				json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: wrong file identifier/HTTP URL specified"})
+				return
+			}
+			body["text"] = body["caption"]
+			body["_photo"] = true
+		}
 		f.sent = append(f.sent, body)
 		reply(map[string]any{"message_id": 1})
+	case "answerCallbackQuery":
+		f.answered++
+		reply(true)
 	default:
 		http.NotFound(w, r)
 	}
@@ -203,6 +216,83 @@ func (f *fakeTelegram) sentTo(chat int64) []string {
 		}
 	}
 	return out
+}
+
+func TestMenuButtonsAndPhotos(t *testing.T) {
+	ft := &fakeTelegram{updates: []Update{
+		{UpdateID: 1, Message: &Message{MessageID: 1, Chat: Chat{ID: -100, Type: "group"}, Text: "/menu"}},
+		{UpdateID: 2, CallbackQuery: &CallbackQuery{ID: "q1", Data: "c:top", Message: &Message{MessageID: 9, Chat: Chat{ID: -100, Type: "group"}}}},
+		{UpdateID: 3, CallbackQuery: &CallbackQuery{ID: "q2", Data: "r:aim", Message: &Message{MessageID: 9, Chat: Chat{ID: -100, Type: "group"}}}},
+		{UpdateID: 4, CallbackQuery: &CallbackQuery{ID: "q3", Data: "c:assinar", Message: &Message{MessageID: 9, Chat: Chat{ID: -100, Type: "group"}}}},
+	}}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+	w := fake.New(t0)
+	snap := w.Snapshot(t0)
+	for id, p := range snap.Steam {
+		p.AvatarFull = "https://avatars.steamstatic.com/" + id + "_full.jpg"
+		snap.Steam[id] = p
+	}
+	b.OnView(context.Background(), stats.Build(snap, t0), t0)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { b.Run(ctx); close(done) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		b.mu.Lock()
+		off := b.state.Offset
+		b.mu.Unlock()
+		if off == 5 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	ft.mu.Lock()
+	sent, answered := ft.sent, ft.answered
+	ft.mu.Unlock()
+	if len(sent) != 3 {
+		t.Fatalf("queria menu, top e rank; veio %d mensagens", len(sent))
+	}
+	if sent[0]["reply_markup"] == nil || !strings.Contains(sent[0]["text"].(string), "Perfeitinha") {
+		t.Errorf("menu sem botões: %v", sent[0])
+	}
+	if sent[1]["_photo"] != true || !strings.Contains(sent[1]["photo"].(string), fake.ID(1)) {
+		t.Errorf("/top tinha que sair com a foto do alfa: %v", sent[1])
+	}
+	if !strings.Contains(sent[2]["text"].(string), "Aim") {
+		t.Errorf("botão de rank devia mostrar Aim: %v", sent[2]["text"])
+	}
+	if answered != 3 {
+		t.Errorf("todo clique precisa de answerCallbackQuery; respondidos %d", answered)
+	}
+	b.mu.Lock()
+	_, sub := b.state.Chats[-100]
+	b.mu.Unlock()
+	if sub {
+		t.Error("botão não pode assinar o chat sem o comando")
+	}
+}
+
+func TestPhotoFallsBackToText(t *testing.T) {
+	ft := &fakeTelegram{badPhoto: true}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	if err := tg.SendOut(context.Background(), 7, Out{Text: "oi", Photo: "https://x/y.jpg"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := ft.sentTo(7); len(got) != 1 || got[0] != "oi" {
+		t.Errorf("foto recusada tinha que virar texto: %q", got)
+	}
 }
 
 func TestRunSubscribeAndBroadcast(t *testing.T) {
