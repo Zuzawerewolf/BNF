@@ -31,6 +31,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | Variável | Padrão | Para quê |
 | --- | --- | --- |
 | `LEETIFY_API_KEY` | | chave da Leetify Public API |
+| `LEETIFY_API_KEY_2` | | segunda chave da mesma API; mediana quando os números divergem |
 | `STEAM_API_KEY` | | nome e avatar dos amigos |
 | `TELEGRAM_BOT_TOKEN` | | liga a bot; sem ele, só o site |
 | `TELEGRAM_BOT_USERNAME` | | link da bot no rodapé |

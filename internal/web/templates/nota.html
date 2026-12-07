@@ -20,7 +20,7 @@
     <p>A nota é a média desses números já na escala de 0 a 100, cada um com o peso da tabela. Leetify Rating e Premier pesam o mesmo. Quando um jogador não tem um dos valores, aquele peso sai da conta e o outro fica com a nota inteira. Ninguém perde ponto por dado que não existe.</p>
     <p>O HLTV Rating entraria com peso 1. Ele foi feito para jogador profissional e, na nossa faixa, separa pouco quem joga junto. A API pública não manda esse número, e a fórmula oficial não é aberta. Não dá para calcular daqui sem inventar, então ele fica de fora até o campo existir.</p>
     <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
-    <p>Leetify Rating e Premier entram como a API entrega. Aim, Positioning e as outras métricas continuam nos ranks, fora dessa conta.</p>
+    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, fica esse. Partida, mapa ou companheiro que só uma chave viu também entra. O nome da métrica continua o da API. Aim, Positioning e as outras métricas seguem nos ranks, fora da nota.</p>
   </div>
 </section>
 {{template "foot" .}}{{end}}

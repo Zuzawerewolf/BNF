@@ -109,6 +109,7 @@ func Save(path string, s *Snapshot) error {
 
 type Refresher struct {
 	Leetify   *leetify.Client
+	Leetify2  *leetify.Client // segunda chave da mesma API; vazio lê só a primeira
 	Steam     *steam.Client
 	Friends   []friends.Friend
 	CachePath string
@@ -208,7 +209,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now time.Time) *Entry {
 	fresh := func(t time.Time) bool { return !t.IsZero() && now.Sub(t) <= MaxAge }
 
-	p, at, err := r.Leetify.Profile(ctx, id)
+	p, at, err := r.profile(ctx, id)
 	switch {
 	case errors.Is(err, leetify.ErrNotFound):
 		return &Entry{Status: leetify.StatusNotFound, FetchedAt: now}
@@ -227,7 +228,7 @@ func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now ti
 	for _, m := range p.RecentMatches {
 		outcomes[m.ID] = m.Outcome
 	}
-	ms, mat, err := r.Leetify.Matches(ctx, id)
+	ms, mat, err := r.matches(ctx, id)
 	switch {
 	case err == nil:
 		e.Matches, e.MatchesAt = Trim(ms, id, outcomes), mat
@@ -238,6 +239,74 @@ func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now ti
 		r.Log.Warn("leetify partidas falhou", "id", id, "err", err)
 	}
 	return e
+}
+
+type read[T any] struct {
+	v   T
+	at  time.Time
+	err error
+}
+
+// profile lê as duas chaves em paralelo. As duas respostas viram uma mediana.
+// Se uma falha, fica a que respondeu.
+func (r *Refresher) profile(ctx context.Context, id string) (*leetify.Profile, time.Time, error) {
+	if r.Leetify2 == nil {
+		return r.Leetify.Profile(ctx, id)
+	}
+	var a, b read[*leetify.Profile]
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		a.v, a.at, a.err = r.Leetify.Profile(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		b.v, b.at, b.err = r.Leetify2.Profile(ctx, id)
+	}()
+	wg.Wait()
+	return join(a, b, leetify.MergeProfiles)
+}
+
+func (r *Refresher) matches(ctx context.Context, id string) ([]leetify.Match, time.Time, error) {
+	if r.Leetify2 == nil {
+		return r.Leetify.Matches(ctx, id)
+	}
+	var a, b read[[]leetify.Match]
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		a.v, a.at, a.err = r.Leetify.Matches(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		b.v, b.at, b.err = r.Leetify2.Matches(ctx, id)
+	}()
+	wg.Wait()
+	return join(a, b, leetify.MergeMatches)
+}
+
+func join[T any](a, b read[T], merge func(T, T) T) (T, time.Time, error) {
+	var zero T
+	switch {
+	case a.err == nil && b.err == nil:
+		at := a.at
+		if b.at.After(at) {
+			at = b.at
+		}
+		return merge(a.v, b.v), at, nil
+	case a.err == nil:
+		return a.v, a.at, nil
+	case b.err == nil:
+		return b.v, b.at, nil
+	case errors.Is(a.err, leetify.ErrNotFound) && errors.Is(b.err, leetify.ErrNotFound):
+		return zero, time.Time{}, leetify.ErrNotFound
+	case a.err != nil:
+		return zero, time.Time{}, a.err
+	default:
+		return zero, time.Time{}, b.err
+	}
 }
 
 const (

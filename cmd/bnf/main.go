@@ -101,6 +101,14 @@ func run(log *slog.Logger, listen string) error {
 	if u := os.Getenv("LEETIFY_BASE_URL"); u != "" {
 		lc.BaseURL = u
 	}
+	var lc2 *leetify.Client
+	if k2 := os.Getenv("LEETIFY_API_KEY_2"); k2 != "" && k2 != os.Getenv("LEETIFY_API_KEY") {
+		lc2 = leetify.NewClient(k2)
+		if u := os.Getenv("LEETIFY_BASE_URL"); u != "" {
+			lc2.BaseURL = u
+		}
+		log.Info("leetify em duas chaves")
+	}
 	sc := steam.NewClient(os.Getenv("STEAM_API_KEY"))
 	if u := os.Getenv("STEAM_BASE_URL"); u != "" {
 		sc.BaseURL = u
@@ -122,7 +130,7 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
-	ref := &store.Refresher{Leetify: lc, Steam: sc, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
+	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
 
 	publish := func(s *store.Snapshot) *stats.View {
 		now := time.Now().UTC()
