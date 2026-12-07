@@ -12,17 +12,17 @@
 }
 
 :root {
-  --bg: #fbf5ee;
+  --bg: #f4f6fd;
   --surface: #ffffff;
-  --surface-2: #f4eadf;
-  --ink: #2a2130;
-  --ink-2: #6b5d68;
-  --ink-3: #9a8c95;
-  --line: #ebdfd2;
-  --accent: #e0633f;
-  --accent-ink: #b0431f;
-  --bean: #f4a7b9;
-  --bean-ink: #c2577a;
+  --surface-2: #e6edf8;
+  --ink: #1a2340;
+  --ink-2: #4e5d78;
+  --ink-3: #8492a8;
+  --line: #d7e0f0;
+  --accent: #4a52c8;
+  --accent-ink: #343ca6;
+  --bean: #9eb0f5;
+  --bean-ink: #3d4ab8;
   --win: #22865b;
   --loss: #c8403f;
   --tie: #8d828a;
@@ -41,7 +41,7 @@
   --s5: 24px;
   --s6: 32px;
   --s7: 48px;
-  --shadow: 0 1px 0 rgba(42, 33, 48, 0.04), 0 6px 18px -10px rgba(42, 33, 48, 0.18);
+  --shadow: 0 1px 0 rgba(26, 35, 64, 0.04), 0 6px 18px -10px rgba(26, 35, 64, 0.18);
 
   --display: "Fredoka", "Nunito", ui-rounded, system-ui, sans-serif;
   --body: "Nunito", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -50,17 +50,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1820;
-    --surface: #26212b;
-    --surface-2: #2f2935;
-    --ink: #f6eee6;
-    --ink-2: #c3b5be;
-    --ink-3: #8f838c;
-    --line: #3b343f;
-    --accent: #ff8a65;
-    --accent-ink: #ffa184;
-    --bean: #f7a8bc;
-    --bean-ink: #f7a8bc;
+    --bg: #121722;
+    --surface: #1a2230;
+    --surface-2: #243044;
+    --ink: #e8eef8;
+    --ink-2: #b6c2d6;
+    --ink-3: #8493ab;
+    --line: #314058;
+    --accent: #8ea2ff;
+    --accent-ink: #c9d4ff;
+    --bean: #b7c6ff;
+    --bean-ink: #c9d4ff;
     --win: #4cc18c;
     --loss: #ff7a72;
     --tie: #a89ca5;

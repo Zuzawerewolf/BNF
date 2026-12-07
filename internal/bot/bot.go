@@ -280,7 +280,7 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 // Answer é o Reply com foto e botões.
 func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 	if cmd == "menu" || cmd == "start" {
-		return Out{Text: menuText(), Photo: b.Site + "/s/og.png", KB: b.menuKB()}
+		return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=azul", KB: b.menuKB()}
 	}
 	if cmd == "ajuda" || cmd == "help" {
 		return Out{Text: b.Reply(cmd, arg, chat, v), KB: b.menuKB()}
