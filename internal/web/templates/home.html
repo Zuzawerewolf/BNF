@@ -33,7 +33,7 @@
 {{if .V.Companions}}
 <section aria-labelledby="h-junto">
   <div class="sec-head"><h2 id="h-junto">Joga com o Zuza</h2></div>
-  <p class="note">Gente que aparece nas partidas recentes do Zuza e não está na lista da matilha. Nome e foto vêm da Steam. Não entra na Nota do Grupo.</p>
+  <p class="note">Quem tem jogado com o Zuza e ainda não está na lista da matilha. Fica fora da Nota do Grupo.</p>
   <div class="pack">
     {{range .V.Companions}}
     <a class="card{{fx .}}" href="/player/{{.ID}}">
@@ -53,11 +53,11 @@
   <div class="hl">
     {{range .Highlights}}
     {{if .P2}}
-    <div class="card">
+    <div class="card item">
       <span class="k">{{.Label}}</span>
       <span class="who duo">
-        <a href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span>{{.P.Name}}</a>
-        <a href="/player/{{.P2.ID}}"><span class="av sm" style="--h:{{hue .P2.ID}}">{{template "avatar" .P2}}</span>{{.P2.Name}}</a>
+        <a href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.P.Name}}</span></a>
+        <a href="/player/{{.P2.ID}}"><span class="av sm" style="--h:{{hue .P2.ID}}">{{template "avatar" .P2}}</span><span>{{.P2.Name}}</span></a>
       </span>
       <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
     </div>

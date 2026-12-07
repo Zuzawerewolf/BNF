@@ -160,7 +160,13 @@ type fakeTelegram struct {
 	mu       sync.Mutex
 	updates  []Update
 	sent     []map[string]any
-	block    int // responde 403 para este chat
+	edits    []map[string]any
+	deleted  int
+	inline   []map[string]any
+	toasts   []string
+	files    map[string][]byte // file_id -> conteúdo
+	members  map[int64]string  // user_id -> status no grupo
+	block    int               // responde 403 para este chat
 	badPhoto bool
 	answered int
 }
@@ -172,7 +178,34 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	reply := func(v any) { json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": v}) }
+	if strings.Contains(r.URL.Path, "/file/bot") {
+		w.Write(f.files[method])
+		return
+	}
 	switch method {
+	case "setMyDescription", "setMyShortDescription":
+		reply(true)
+	case "getFile":
+		id, _ := body["file_id"].(string)
+		reply(map[string]any{"file_id": id, "file_path": "videos/" + id})
+	case "getChatMember":
+		st := f.members[int64(body["user_id"].(float64))]
+		if st == "" {
+			st = "left"
+		}
+		reply(map[string]any{"status": st})
+	case "editMessageText", "editMessageMedia":
+		body["_method"] = method
+		f.edits = append(f.edits, body)
+		reply(true)
+	case "deleteMessage":
+		f.deleted++
+		reply(true)
+	case "answerInlineQuery":
+		for _, r := range body["results"].([]any) {
+			f.inline = append(f.inline, r.(map[string]any))
+		}
+		reply(true)
 	case "getMe":
 		reply(User{ID: 1, Username: "aperfeitinhabot"})
 	case "setMyCommands":
@@ -199,9 +232,12 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body["_video"] = method == "sendVideo"
 		}
 		f.sent = append(f.sent, body)
-		reply(map[string]any{"message_id": 1})
+		reply(map[string]any{"message_id": 100 + len(f.sent)})
 	case "answerCallbackQuery":
 		f.answered++
+		if t, ok := body["text"].(string); ok {
+			f.toasts = append(f.toasts, t)
+		}
 		reply(true)
 	default:
 		http.NotFound(w, r)
@@ -412,7 +448,7 @@ func TestWeekClipSendsOnceUntilANewWeekHasANewPlay(t *testing.T) {
 	}
 }
 
-func TestWeekCatchupListsUnseenLatestClips(t *testing.T) {
+func TestWeekDoesNotPostNewClipsMidWeek(t *testing.T) {
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)
 	defer srv.Close()
@@ -431,22 +467,12 @@ func TestWeekCatchupListsUnseenLatestClips(t *testing.T) {
 			Clip: allstar.Clip{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour), Play: 200},
 			Latest: []allstar.Clip{
 				{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour)},
-				{ID: "novo", Title: "Mirage 1v4", SteamID: "2", URL: "https://media2.allstar.gg/novo.mp4", Thumb: "https://media2.allstar.gg/novo.jpg", CreatedAt: now.Add(-72 * time.Hour)},
+				{ID: "novo", Title: "Mirage 1v4", SteamID: "2", URL: "https://media2.allstar.gg/novo.mp4", CreatedAt: now.Add(-time.Hour)},
 			},
 		},
 	}, now)
-	got := ft.sentTo(-100)
-	if len(got) != 1 || !strings.Contains(got[0], "Shine") || !strings.Contains(got[0], "Mirage") || strings.Contains(got[0], "já foi") {
-		t.Fatalf("atualização: %q", got)
-	}
-	ft.mu.Lock()
-	if ft.sent[0]["_video"] != true || ft.sent[0]["_photo"] == true {
-		t.Fatal("clip novo tinha que ir como vídeo, sem capa")
-	}
-	ft.mu.Unlock()
-	b.OnView(context.Background(), b.view, now.Add(time.Minute))
-	if n := len(ft.sentTo(-100)); n != 1 {
-		t.Fatalf("não repete o vídeo: %d", n)
+	if got := ft.sentTo(-100); len(got) != 0 {
+		t.Fatalf("clipe novo no meio da semana foi pro grupo: %q", got)
 	}
 }
 

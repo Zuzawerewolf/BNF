@@ -11,14 +11,21 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
+	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
 type clipCtx struct {
 	C    allstar.Clip
 	D    pageData
 	Hero bool // clip da semana: vídeo grande, sem filtro
+}
+
+type subCtx struct {
+	C subs.Clip
+	D pageData
 }
 
 type highlight struct {
@@ -71,6 +78,76 @@ type pageData struct {
 	MapID      string
 
 	Mine []allstar.Clip
+
+	// Subs são os clipes mandados à mão; MineSubs, os da pessoa da página.
+	Subs     []subs.Clip
+	MineSubs []subs.Clip
+	Upload   bool
+	BotLink  string
+	Form     *formState
+
+	Mixes    []mix.Mix
+	Mix      *mix.Mix
+	MixClips []subs.Clip
+}
+
+type mixPl struct {
+	Pl mix.Player
+	D  pageData
+}
+
+// mixSide é um dos lados de um jogo na chave.
+type mixSide struct {
+	I                           int
+	Name                        string
+	Score                       int
+	Known, Won, Lost, ShowScore bool
+}
+
+func mixSideOf(m *mix.Mix, team, winner, score int, scored bool) mixSide {
+	s := mixSide{I: team, Score: score, ShowScore: scored}
+	if team >= 0 && team < len(m.Teams) {
+		s.Known, s.Name = true, m.Teams[team].Name
+		s.Won = winner >= 0 && winner == team
+		s.Lost = winner >= 0 && winner != team
+	}
+	return s
+}
+
+func mixState(st string) string {
+	switch st {
+	case mix.StateOpen:
+		return "lista aberta"
+	case mix.StateClosed:
+		return "em jogo"
+	case mix.StateDone:
+		return "encerrado"
+	case mix.StateCanceled:
+		return "cancelado"
+	}
+	return st
+}
+
+// SubWho é o nome de quem fez a jogada de um clipe manual.
+func (d pageData) SubWho(c subs.Clip) string {
+	if p := d.V.ByID[c.SteamID]; p != nil {
+		return p.Name
+	}
+	if c.ByName != "" {
+		return c.ByName
+	}
+	return "Alguém da matilha"
+}
+
+// Members é a matilha sem os convidados, para o formulário.
+func (d pageData) Members() []*stats.Player {
+	var out []*stats.Player
+	for _, p := range d.V.Players {
+		if !p.Guest {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 type mapSummary struct {
@@ -211,6 +288,16 @@ var funcs = template.FuncMap{
 	"day":       clipDay,
 	"cliptags":  func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
 	"q":         url.QueryEscape,
+	"dictsub":   func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
+	"subtags":   func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
+	"subkind":   func(c subs.Clip) []string { return clipBadges(allstar.Clip{Title: c.Title}) },
+	"unix":      func(t time.Time) int64 { return t.Unix() },
+	"mapname":   MapName,
+	"teamicon":  mix.Icon,
+	"mixstate":  mixState,
+	"mul2":      func(n int) int { return 2 * n },
+	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
+	"mixside":   mixSideOf,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one
@@ -476,6 +563,7 @@ func compare(v, avg *float64, higherBetter bool) string {
 
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
+	d.MineSubs = subsFor(d.Subs, p.ID)
 	for _, c := range d.V.Clips {
 		if c.SteamID != p.ID {
 			continue
@@ -565,16 +653,23 @@ func (d pageData) ClipPeople() []clipPerson {
 	}
 	at := map[string]int{}
 	var out []clipPerson
+	ids := make([]string, 0, len(d.V.Clips)+len(d.Subs))
 	for _, c := range d.V.Clips {
-		if i, ok := at[c.SteamID]; ok {
+		ids = append(ids, c.SteamID)
+	}
+	for _, c := range d.Subs {
+		ids = append(ids, c.SteamID)
+	}
+	for _, id := range ids {
+		if i, ok := at[id]; ok {
 			out[i].N++
 			continue
 		}
-		p := d.V.ByID[c.SteamID]
+		p := d.V.ByID[id]
 		if p == nil {
 			continue
 		}
-		at[c.SteamID] = len(out)
+		at[id] = len(out)
 		out = append(out, clipPerson{Player: p, N: 1})
 	}
 	return out
@@ -590,7 +685,15 @@ func (d pageData) ClipKinds() []clipKind {
 			have[tag]++
 		}
 	}
+	for _, c := range d.Subs {
+		for _, tag := range strings.Fields(allstar.JoinTags(c.Title, nil)) {
+			have[tag]++
+		}
+	}
 	var out []clipKind
+	if len(d.Subs) > 0 && len(d.V.Clips) > 0 {
+		out = append(out, clipKind{ID: "enviado", Label: "Da galera", N: len(d.Subs)})
+	}
 	for _, spec := range allstar.TagOrder {
 		if have[spec.ID] > 0 {
 			out = append(out, clipKind{ID: spec.ID, Label: spec.Label, N: have[spec.ID]})

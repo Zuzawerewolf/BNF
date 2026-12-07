@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
 func TestClipsPageUI(t *testing.T) {
@@ -54,5 +56,41 @@ func TestClipsPageUI(t *testing.T) {
 	}
 	if clipDur(5) != "0:05" || clipDur(125) != "2:05" {
 		t.Errorf("duração mal formatada: %s %s", clipDur(5), clipDur(125))
+	}
+}
+
+// Os clipes da galera entram na mesma grade, com o mesmo card, e ganham o filtro "Da galera".
+func TestClipsPageWithSubs(t *testing.T) {
+	s, st := uploadSite(t)
+	vid, err := st.Add(subs.Clip{SteamID: fake.ID(2), Title: "Ace de deagle"}, bytes.NewReader(mp4()), subs.MaxVideo, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := st.Add(subs.Clip{SteamID: fake.ID(1), Title: "Clutch 1v3", Link: "https://youtu.be/abcDEF12345"}, nil, 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := fake.New(now).Snapshot(now)
+	snap.Clips = []allstar.Clip{{ID: "a", Title: "Ace na Mirage", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/a.mp4", Thumb: "https://media2.allstar.gg/a.jpg", Duration: 20, CreatedAt: now, Tags: allstar.TagsFrom("Ace na Mirage")}}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/clips").Body.String()
+	for _, want := range []string{
+		`id="m-` + vid.ID + `"`, `src="/m/` + vid.File + `"`, `id="m-` + link.ID + `"`, "Abrir no YouTube",
+		`data-value="enviado"`, `<span class="t">Da galera</span><span class="n">2</span>`,
+		`data-copy="https://exemplo.test/clips#m-` + vid.ID + `"`, `data-copy="https://exemplo.test/m/` + vid.File + `"`,
+		`id="clip-q"`, `href="/enviar"`, ">da galera<",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("a página de clips com clipes da galera perdeu %q", want)
+		}
+	}
+	grid := body[strings.Index(body, `data-clips>`):]
+	if n := strings.Count(grid, `<details class="more-acts">`); n != 3 {
+		t.Errorf("o card da galera também usa o menu de mais ações: vieram %d menus para 3 clipes", n)
+	}
+	if !strings.Contains(body, `Mostrando <b>3</b> de 3 clipes`) {
+		t.Error("a contagem tinha que somar o Allstar e a galera")
 	}
 }

@@ -195,7 +195,7 @@ svg use {
   inset: auto 0 0 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
@@ -281,7 +281,8 @@ main.wrap {
   font-weight: 600;
 }
 
-section + section {
+section + section,
+.two + section {
   margin-top: var(--s6);
 }
 .sec-head {
@@ -579,9 +580,10 @@ section + section {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.hl a,
-.hl div.item {
+.hl > a,
+.hl > div.item {
   display: grid;
+  align-content: start;
   gap: 6px;
   padding: var(--s3) var(--s4);
   text-decoration: none;
@@ -1192,7 +1194,7 @@ td .mapcell img {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     align-items: stretch;
   }
-  .two > div > section {
+  .two > div > section:only-child {
     height: 100%;
   }
   .two .rows.card,
@@ -1456,14 +1458,24 @@ td .mapcell img {
 .who.duo {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s3);
+  gap: var(--s2) var(--s3);
+  min-width: 0;
 }
 .who.duo a {
   display: inline-flex;
+  padding: 0;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   font-weight: 800;
   text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who.duo a .av {
+  flex: none;
 }
 .map-title {
   display: flex;
@@ -3626,4 +3638,343 @@ td .mapcell img {
 .formula .src code {
   font-size: inherit;
   white-space: normal;
+}
+
+/* ---------- clipes mandados e formulário ---------- */
+
+.act.strong {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.act.strong:hover {
+  background: var(--accent-ink);
+}
+.act[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.call.send .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.fsearch input[type="search"],
+.upload input[type="text"],
+.upload input[type="url"],
+.upload select {
+  font: 600 0.95rem/1.3 var(--body);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 10px 14px;
+  width: 100%;
+}
+.upload select,
+.upload input[type="text"],
+.upload input[type="url"] {
+  border-radius: 12px;
+}
+.link-shot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+.link-shot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.link-shot svg {
+  width: 48px;
+  height: 48px;
+  color: var(--accent);
+}
+.link-shot span {
+  position: absolute;
+  bottom: var(--s2);
+  left: var(--s2);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font: 700 0.8rem/1.2 var(--body);
+}
+.upload {
+  display: grid;
+  gap: var(--s4);
+  max-width: 36rem;
+  padding: var(--s5);
+}
+.upload label {
+  display: grid;
+  gap: 6px;
+  font-weight: 800;
+}
+.upload label small {
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.upload .err {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.upload .err[hidden] {
+  display: none;
+}
+.upload button {
+  justify-self: start;
+  font-size: 1rem;
+  padding: 12px 20px;
+}
+.empty .act {
+  margin-top: var(--s2);
+}
+/* clipe da galera com link: a capa ocupa o lugar do vídeo no card da grade */
+.clip > .link-shot {
+  border-radius: 0;
+}
+.fsearch input[type="search"] {
+  max-width: 24rem;
+}
+
+/* Mix */
+.crumb {
+  margin: 0 0 var(--s1);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.crumb a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.crumb a::before {
+  content: "← ";
+}
+.mix-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin: var(--s2) 0 0;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.tag.st-open {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  color: var(--accent-ink);
+}
+.tag.st-closed {
+  background: color-mix(in oklab, var(--gold) 22%, transparent);
+  color: var(--ink);
+}
+.tag.st-done {
+  background: color-mix(in oklab, var(--win) 18%, transparent);
+  color: var(--win);
+}
+.mix-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.mix-dot.st-open {
+  background: var(--accent);
+}
+.mix-dot.st-closed {
+  background: var(--gold);
+}
+.mix-dot.st-done {
+  background: var(--win);
+}
+.mix-list .row {
+  gap: var(--s3);
+}
+.team-0 {
+  --team: #3b82f6;
+}
+.team-1 {
+  --team: #e5484d;
+}
+.team-2 {
+  --team: #30a46c;
+}
+.team-3 {
+  --team: #e2a400;
+}
+.mix-champ {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  margin: var(--s5) 0 var(--s6);
+  padding: var(--s4) var(--s5);
+  border-left: 6px solid var(--team);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--team) 14%, var(--surface)), var(--surface) 70%);
+}
+.mix-champ .trophy {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+.mix-champ div {
+  display: grid;
+  gap: 2px;
+}
+.mix-champ .k,
+.game .k {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.mix-champ b {
+  font-family: var(--display);
+  font-size: 1.5rem;
+}
+.mix-champ .names {
+  color: var(--ink-2);
+}
+.bracket {
+  display: grid;
+  gap: var(--s3);
+}
+@media (min-width: 640px) {
+  .bracket.n2 {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .bracket.n3 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto;
+    align-items: center;
+  }
+  .bracket.n3 .game:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+.game {
+  display: grid;
+  gap: 6px;
+  padding: var(--s3) var(--s4);
+}
+.game.live {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent), var(--shadow);
+}
+.gside {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 6px var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.gside.won {
+  background: color-mix(in oklab, var(--win) 16%, var(--surface-2));
+}
+.gside.lost {
+  opacity: 0.6;
+}
+.gside .tbd {
+  color: var(--ink-3);
+  font-style: italic;
+  font-weight: 600;
+}
+.gside .pts {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.game .hint {
+  color: var(--ink-3);
+  font-size: 0.82rem;
+}
+.teams {
+  display: grid;
+  gap: var(--s3);
+}
+@media (min-width: 640px) {
+  .teams {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.team {
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: 4px solid var(--team);
+}
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s2);
+  font-family: var(--display);
+  font-size: 1.15rem;
+}
+.score-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--team) 16%, transparent);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.team ul,
+.mix-roster {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mix-roster {
+  padding: var(--s3) var(--s4);
+  counter-reset: roster;
+}
+.mix-roster li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  counter-increment: roster;
+}
+.mix-roster li::before {
+  content: counter(roster);
+  width: 1.6em;
+  color: var(--ink-3);
+  font-weight: 800;
+  text-align: right;
+}
+.mp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+a.mp:hover span:last-child {
+  text-decoration: underline;
+}
+.mp .tag {
+  margin-left: 4px;
+}
+.bench {
+  margin: var(--s3) 0 0;
+  color: var(--ink-2);
 }

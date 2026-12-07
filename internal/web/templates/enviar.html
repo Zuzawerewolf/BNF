@@ -1,0 +1,39 @@
+{{define "enviar"}}{{template "head" .}}
+{{$f := .Form}}
+<div class="intro">
+  <h1>Mandar clipe</h1>
+  <p class="note">Vídeo de até 90 MB ou link do YouTube, Medal, Twitch e parecidos. O clipe aparece em <a href="/clips">Clips</a> na hora. Pra mostrar no grupo, usa o Encaminhar do clipe.</p>
+</div>
+{{if $f.Token}}
+<form class="card upload" method="post" action="/enviar" enctype="multipart/form-data" data-upload>
+  <input type="hidden" name="t" value="{{$f.Token}}">
+  {{with $f.Err}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <p class="meta">Mandando como <b>{{$f.Name}}</b>. Este link é só seu e vale por 2 horas.</p>
+  <label>De quem é a jogada
+    <select name="quem">
+      <option value="">Escolhe…</option>
+      {{range .Members}}<option value="{{.ID}}"{{if eq .ID $f.Steam}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label>Nome da jogada <small>opcional</small>
+    <input type="text" name="titulo" maxlength="120" value="{{$f.Title}}" placeholder="Ace de deagle no bomb B">
+  </label>
+  <label>Link <small>se o clipe estiver em outro site</small>
+    <input type="url" name="link" inputmode="url" value="{{$f.Link}}" placeholder="https://youtu.be/...">
+  </label>
+  <label>Ou o vídeo <small>MP4, MOV ou WebM, até 90 MB</small>
+    <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm" data-max="94371840">
+  </label>
+  <p class="err" id="upload-err" role="alert" hidden></p>
+  <button type="submit" class="act strong">📤 Mandar</button>
+</form>
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  {{if $f.Expired}}<h2>Esse link venceu</h2><p>Os links de envio valem 2 horas. Pede outro pra Perfeitinha.</p>
+  {{else}}<h2>Pega seu link com a Perfeitinha</h2><p>O formulário só abre pelo link que a Perfeitinha manda pra quem está no grupo. Assim ninguém de fora posta aqui.</p>{{end}}
+  <p>O jeito mais rápido é mandar o vídeo direto pra ela no Telegram.</p>
+  {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">📤 Abrir a Perfeitinha</a>{{end}}
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

@@ -2,7 +2,7 @@
 {{$d := .}}
 <div class="intro">
   <h1>Ranks</h1>
-  <p>Do melhor ao pior em cada métrica. Os nomes em inglês são as métricas do Leetify, mostradas do jeito que a API entrega. As marcadas como <span class="tag ours">nossa</span> são contas do BNF.</p>
+  <p>Do melhor ao pior em cada métrica. Nome em inglês é métrica do Leetify, com o valor que a API manda. O que tem a marca <span class="tag ours">nossa</span> é conta do BNF.</p>
 </div>
 <nav class="jump" aria-label="Ir para o rank">
   {{range .Rankings}}{{if .Entries}}<a href="#{{.Def.ID}}">{{.Def.Title}}</a>{{end}}{{end}}

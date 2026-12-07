@@ -16,13 +16,14 @@ import (
 
 // Marcar uma partida como "tinha cheater" é uma escrita, e o site só aceita GET. Por isso o botão da
 // partida leva para cá: t.me/<bot>?start=cheat_<id>. Quem decide é o Telegram, que diz quem clicou.
-// Só marca quem é da matilha, isto é, quem tem o campo `telegram` em friends.json batendo com o @ ou o id.
+// Só marca quem é da matilha: quem tem o campo `telegram` em friends.json batendo com o @ ou o id,
+// ou quem se ligou a um nick da matilha pelo /eusou.
 const (
 	cheatStart  = "cheat_"
 	markBurst   = 10
 	markWindow  = 10 * time.Minute
 	listMax     = 8
-	refuseText  = "Só quem é da matilha marca partida, e eu não achei você na lista. Peça para colocarem seu @ do Telegram no friends.json."
+	refuseText  = "Só quem é da matilha marca partida, e eu não achei você na lista. Manda /eusou com o seu nick aqui no privado, ou peça para colocarem seu @ do Telegram no friends.json."
 	loadingText = "Ainda tô buscando os dados no Leetify. Tenta de novo em um minuto."
 	privateOnly = "Isso eu só faço no privado, para não encher o grupo. Me chama aqui no direto."
 )
@@ -34,11 +35,29 @@ func (b *Bot) SetView(v *stats.View) {
 	b.mu.Unlock()
 }
 
-// markerFor devolve quem da matilha é esse usuário do Telegram, ou nil.
-func markerFor(v *stats.View, u *User) *stats.Player {
+// markerFor devolve quem da matilha é esse usuário do Telegram, ou nil. O friends.json manda;
+// sem ele, vale o vínculo do /eusou (convidado não marca).
+func (b *Bot) markerFor(v *stats.View, u *User) *stats.Player {
 	if v == nil || u == nil {
 		return nil
 	}
+	if p := friendFor(v, u); p != nil {
+		return p
+	}
+	b.mu.Lock()
+	var id string
+	if b.state != nil {
+		id = b.state.Links[strconv.FormatInt(u.ID, 10)]
+	}
+	b.mu.Unlock()
+	if p := v.ByID[id]; p != nil && !p.Guest {
+		return p
+	}
+	return nil
+}
+
+// friendFor acha o jogador pelo campo `telegram` do friends.json.
+func friendFor(v *stats.View, u *User) *stats.Player {
 	for _, p := range v.Players {
 		t := p.Telegram
 		if t == "" {
@@ -94,7 +113,7 @@ func (b *Bot) askCheater(ctx context.Context, m *Message, id string) {
 		b.send(ctx, m.Chat.ID, loadingText, m.MessageID)
 		return
 	}
-	who := markerFor(v, m.From)
+	who := b.markerFor(v, m.From)
 	if who == nil {
 		b.send(ctx, m.Chat.ID, refuseText, m.MessageID)
 		return
@@ -141,7 +160,7 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 		b.send(ctx, chat, loadingText, 0)
 		return
 	}
-	who := markerFor(v, q.From)
+	who := b.markerFor(v, q.From)
 	if who == nil {
 		b.send(ctx, chat, refuseText, 0)
 		return
@@ -209,7 +228,7 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		b.send(ctx, m.Chat.ID, loadingText, m.MessageID)
 		return
 	}
-	if markerFor(v, m.From) == nil {
+	if b.markerFor(v, m.From) == nil {
 		b.send(ctx, m.Chat.ID, refuseText, m.MessageID)
 		return
 	}

@@ -37,6 +37,13 @@ type Update struct {
 	UpdateID      int64          `json:"update_id"`
 	Message       *Message       `json:"message"`
 	CallbackQuery *CallbackQuery `json:"callback_query"`
+	InlineQuery   *InlineQuery   `json:"inline_query"`
+}
+
+type InlineQuery struct {
+	ID    string `json:"id"`
+	From  *User  `json:"from"`
+	Query string `json:"query"`
 }
 
 type CallbackQuery struct {
@@ -60,17 +67,68 @@ type Out struct {
 	Text  string
 	Photo string
 	Video string
-	KB    Keyboard
+	// VideoFile é um file_id do Telegram; vem antes de Video quando os dois existem.
+	VideoFile string
+	KB        Keyboard
+}
+
+func (o Out) media() (kind, ref string) {
+	switch {
+	case o.VideoFile != "":
+		return "video", o.VideoFile
+	case o.Video != "":
+		return "video", o.Video
+	case o.Photo != "":
+		return "photo", o.Photo
+	}
+	return "", ""
 }
 
 // O Telegram corta legenda de foto em 1024 caracteres.
 const captionMax = 1024
 
 type Message struct {
-	MessageID int64  `json:"message_id"`
-	Chat      Chat   `json:"chat"`
-	From      *User  `json:"from"`
-	Text      string `json:"text"`
+	MessageID int64    `json:"message_id"`
+	Chat      Chat     `json:"chat"`
+	From      *User    `json:"from"`
+	Text      string   `json:"text"`
+	Caption   string   `json:"caption"`
+	Photo     []File   `json:"photo"`
+	Video     *File    `json:"video"`
+	Animation *File    `json:"animation"`
+	Document  *File    `json:"document"`
+	ReplyTo   *Message `json:"reply_to_message"`
+}
+
+// File é o pedaço comum de vídeo, documento e foto que a bot usa.
+type File struct {
+	FileID   string `json:"file_id"`
+	FileSize int64  `json:"file_size"`
+	MimeType string `json:"mime_type"`
+	FileName string `json:"file_name"`
+	Duration int    `json:"duration"`
+}
+
+// HasMedia diz se a mensagem é foto, vídeo ou animação, o que muda como ela é editada.
+func (m *Message) HasMedia() bool {
+	return m != nil && (len(m.Photo) > 0 || m.Video != nil || m.Animation != nil || m.Document != nil)
+}
+
+// VideoFile devolve o vídeo da mensagem: vídeo, GIF do Telegram ou documento de vídeo.
+func (m *Message) VideoFile() *File {
+	if m == nil {
+		return nil
+	}
+	if m.Video != nil {
+		return m.Video
+	}
+	if m.Animation != nil {
+		return m.Animation
+	}
+	if d := m.Document; d != nil && strings.HasPrefix(d.MimeType, "video/") {
+		return d
+	}
+	return nil
 }
 
 type Chat struct {
@@ -81,6 +139,7 @@ type Chat struct {
 
 type User struct {
 	ID        int64  `json:"id"`
+	IsBot     bool   `json:"is_bot"`
 	FirstName string `json:"first_name"`
 	Username  string `json:"username"`
 }
@@ -131,7 +190,7 @@ func (t *Telegram) GetMe(ctx context.Context) (User, error) {
 func (t *Telegram) GetUpdates(ctx context.Context, offset int64, timeout int) ([]Update, error) {
 	var ups []Update
 	err := t.call(ctx, "getUpdates", map[string]any{
-		"offset": offset, "timeout": timeout, "allowed_updates": []string{"message", "callback_query"},
+		"offset": offset, "timeout": timeout, "allowed_updates": []string{"message", "callback_query", "inline_query"},
 	}, &ups)
 	return ups, err
 }
@@ -152,6 +211,15 @@ func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int
 	base := map[string]any{"chat_id": chatID, "parse_mode": "HTML"}
 	if len(o.KB) > 0 {
 		base["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
+	}
+	if o.VideoFile != "" && len([]rune(o.Text)) <= captionMax {
+		p := clone(base)
+		p["video"], p["caption"] = o.VideoFile, o.Text
+		err := t.call(ctx, "sendVideo", p, nil)
+		var ae *APIError
+		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
+			return err
+		}
 	}
 	if replyTo != 0 {
 		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
@@ -189,6 +257,103 @@ func (t *Telegram) AnswerCallback(ctx context.Context, id, text string) error {
 	return t.call(ctx, "answerCallbackQuery", p, nil)
 }
 
+// notModified é o erro que o Telegram devolve quando a edição não muda nada.
+func notModified(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Code == 400 && strings.Contains(ae.Description, "not modified")
+}
+
+// Edit troca o conteúdo de uma mensagem da bot no lugar, sem mandar outra.
+// Texto vira texto e mídia vira mídia; o resto o chamador resolve apagando e mandando de novo.
+func (t *Telegram) Edit(ctx context.Context, chatID, msgID int64, o Out) error {
+	p := map[string]any{"chat_id": chatID, "message_id": msgID}
+	if len(o.KB) > 0 {
+		p["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
+	}
+	kind, ref := o.media()
+	var err error
+	if kind == "" {
+		p["text"], p["parse_mode"] = o.Text, "HTML"
+		p["link_preview_options"] = map[string]any{"is_disabled": true}
+		err = t.call(ctx, "editMessageText", p, nil)
+	} else {
+		media := map[string]any{"type": kind, "media": ref, "caption": o.Text, "parse_mode": "HTML"}
+		if kind == "video" {
+			media["supports_streaming"] = true
+		}
+		p["media"] = media
+		err = t.call(ctx, "editMessageMedia", p, nil)
+	}
+	if notModified(err) {
+		return nil
+	}
+	return err
+}
+
+func (t *Telegram) Delete(ctx context.Context, chatID, msgID int64) error {
+	return t.call(ctx, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": msgID}, nil)
+}
+
+// FilePath pergunta ao Telegram onde baixar um arquivo. Bots só baixam até 20 MB.
+func (t *Telegram) FilePath(ctx context.Context, fileID string) (string, error) {
+	var f struct {
+		FilePath string `json:"file_path"`
+	}
+	if err := t.call(ctx, "getFile", map[string]any{"file_id": fileID}, &f); err != nil {
+		return "", err
+	}
+	if f.FilePath == "" {
+		return "", fmt.Errorf("telegram getFile: sem caminho")
+	}
+	return f.FilePath, nil
+}
+
+// Download abre o arquivo do Telegram para leitura.
+func (t *Telegram) Download(ctx context.Context, filePath string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.BaseURL+"/file/bot"+t.Token+"/"+filePath, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := t.HTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("telegram download: %s", strings.ReplaceAll(err.Error(), t.Token, "***"))
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, fmt.Errorf("telegram download: HTTP %d", res.StatusCode)
+	}
+	return res.Body, nil
+}
+
+// MemberStatus devolve o status de alguém num chat: creator, administrator, member, restricted, left ou kicked.
+func (t *Telegram) MemberStatus(ctx context.Context, chatID, userID int64) (string, error) {
+	var m struct {
+		Status string `json:"status"`
+	}
+	err := t.call(ctx, "getChatMember", map[string]any{"chat_id": chatID, "user_id": userID}, &m)
+	return m.Status, err
+}
+
+// AnswerInline responde uma busca do modo inline.
+func (t *Telegram) AnswerInline(ctx context.Context, id string, results []map[string]any, button map[string]any) error {
+	if results == nil {
+		results = []map[string]any{}
+	}
+	p := map[string]any{"inline_query_id": id, "results": results, "cache_time": 60}
+	if button != nil {
+		p["button"] = button
+	}
+	return t.call(ctx, "answerInlineQuery", p, nil)
+}
+
+// SetDescription preenche o "o que essa bot faz" e o texto curto do perfil.
+func (t *Telegram) SetDescription(ctx context.Context, long, short string) error {
+	if err := t.call(ctx, "setMyDescription", map[string]any{"description": long}, nil); err != nil {
+		return err
+	}
+	return t.call(ctx, "setMyShortDescription", map[string]any{"short_description": short}, nil)
+}
+
 func clone(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m)+3)
 	for k, v := range m {
@@ -202,6 +367,31 @@ type Command struct {
 	Description string `json:"description"`
 }
 
-func (t *Telegram) SetCommands(ctx context.Context, cmds []Command) error {
-	return t.call(ctx, "setMyCommands", map[string]any{"commands": cmds}, nil)
+// SetCommands define a lista de comandos. scope vazio vale para todo lugar;
+// "all_private_chats" e "all_group_chats" separam privado e grupo.
+func (t *Telegram) SetCommands(ctx context.Context, cmds []Command, scope string) error {
+	p := map[string]any{"commands": cmds}
+	if scope != "" {
+		p["scope"] = map[string]any{"type": scope}
+	}
+	return t.call(ctx, "setMyCommands", p, nil)
+}
+
+// SendMsg manda texto com botões e devolve o id da mensagem, para editar depois.
+func (t *Telegram) SendMsg(ctx context.Context, chatID int64, o Out, replyTo int64) (int64, error) {
+	p := map[string]any{
+		"chat_id": chatID, "text": o.Text, "parse_mode": "HTML",
+		"link_preview_options": map[string]any{"is_disabled": true},
+	}
+	if len(o.KB) > 0 {
+		p["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
+	}
+	if replyTo != 0 {
+		p["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
+	var m Message
+	if err := t.call(ctx, "sendMessage", p, &m); err != nil {
+		return 0, err
+	}
+	return m.MessageID, nil
 }

@@ -117,6 +117,32 @@ func TestCheaterIDByNumber(t *testing.T) {
 	}
 }
 
+// Quem se ligou pelo /eusou também marca, sem precisar do campo telegram no friends.json.
+// Convidado não marca, nem ligado.
+func TestCheaterEuSouLink(t *testing.T) {
+	r := newCheatRig(t)
+	linked := &User{ID: 77, Username: "sem_friends"}
+	r.say(44, "private", linked, "/start cheat_duo-0")
+	if got := r.last(44); !strings.Contains(got, "/eusou") {
+		t.Fatalf("a recusa devia sugerir o /eusou: %q", got)
+	}
+	r.b.state = NewState()
+	r.b.state.Links["77"] = fake.ID(3)
+	r.click(44, linked, "mk:duo-0")
+	if !r.marks.Has("duo-0") {
+		t.Fatal("quem se ligou pelo /eusou tinha que poder marcar")
+	}
+	if by := r.marks.Snapshot()["duo-0"].By; by != r.b.view.ByID[fake.ID(3)].Name {
+		t.Fatalf("quem marcou: %q", by)
+	}
+	r.b.view.ByID[fake.ID(4)].Guest = true
+	r.b.state.Links["78"] = fake.ID(4)
+	r.click(45, &User{ID: 78}, "mk:duo-1")
+	if r.marks.Has("duo-1") {
+		t.Fatal("convidado ligado pelo /eusou não pode marcar")
+	}
+}
+
 func TestCheaterRefusesOutsiders(t *testing.T) {
 	r := newCheatRig(t)
 	stranger := &User{ID: 9, Username: "intruso"}

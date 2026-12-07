@@ -1,0 +1,578 @@
+// Package mix guarda os mixes que a matilha marca no grupo: quem entrou, os
+// times sorteados, a chave do mini torneio e o placar de cada jogo.
+//
+// O arquivo é DATA_DIR/mix.json. Na troca de versão as duas instâncias podem
+// escrever, então toda escrita trava o arquivo (flock) e relê antes de mexer.
+package mix
+
+import (
+	"cmp"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"math"
+	mrand "math/rand/v2"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+const (
+	// MaxTeams é o máximo de times num mix. Quem sobra fica na reserva.
+	MaxTeams = 4
+	// MaxPlayers é o tamanho máximo da lista, contando a reserva.
+	MaxPlayers = 24
+	// MaxTitle é o tamanho máximo do título, em caracteres.
+	MaxTitle = 60
+	// MaxKept é quantos mixes ficam guardados; os mais velhos saem primeiro.
+	MaxKept = 200
+	// ActiveFor é por quanto tempo um mix aberto ou em jogo continua valendo no grupo.
+	ActiveFor = 24 * time.Hour
+	// ClipWindow é por quanto tempo depois de fechar um clipe mandado entra no mix.
+	ClipWindow = 12 * time.Hour
+)
+
+// Estados de um mix.
+const (
+	StateOpen     = "open"
+	StateClosed   = "closed"
+	StateDone     = "done"
+	StateCanceled = "canceled"
+)
+
+var (
+	ErrNotFound = errors.New("mix não encontrado")
+	ErrFull     = errors.New("lista cheia")
+	ErrIn       = errors.New("já está na lista")
+	ErrNotIn    = errors.New("não está na lista")
+	ErrState    = errors.New("o mix não está nesse passo")
+	ErrFew      = errors.New("gente de menos para dois times")
+	ErrGame     = errors.New("jogo não existe ou ainda não tem os dois times")
+)
+
+// Player é alguém na lista. Steam vazio quer dizer que a pessoa é de fora da matilha.
+type Player struct {
+	Name   string  `json:"name"`
+	Steam  string  `json:"steam64_id,omitempty"`
+	TG     int64   `json:"tg,omitempty"`
+	Rating float64 `json:"rating,omitempty"`
+}
+
+// Guest diz se a pessoa não está no site.
+func (p Player) Guest() bool { return p.Steam == "" }
+
+type Team struct {
+	Name    string   `json:"name"`
+	Players []Player `json:"players"`
+}
+
+// Rating é a média da nota do time, usada só para mostrar o equilíbrio.
+func (t Team) Rating() float64 {
+	if len(t.Players) == 0 {
+		return 0
+	}
+	sum := 0.0
+	for _, p := range t.Players {
+		sum += p.Rating
+	}
+	return sum / float64(len(t.Players))
+}
+
+// Game é um jogo da chave. A e B são índices de Teams; -1 quer dizer que o
+// time sai do vencedor de FromA ou FromB.
+type Game struct {
+	A      int    `json:"a"`
+	B      int    `json:"b"`
+	FromA  int    `json:"from_a"`
+	FromB  int    `json:"from_b"`
+	ScoreA int    `json:"score_a,omitempty"`
+	ScoreB int    `json:"score_b,omitempty"`
+	Winner int    `json:"winner"`
+	Match  string `json:"match,omitempty"`
+	// Auto diz que o placar veio do Leetify, não de alguém do grupo.
+	Auto bool `json:"auto,omitempty"`
+}
+
+// Ready diz se o jogo já tem os dois times.
+func (g Game) Ready() bool { return g.A >= 0 && g.B >= 0 }
+
+// Played diz se o jogo já tem resultado.
+func (g Game) Played() bool { return g.Winner >= 0 }
+
+// Scored diz se o resultado veio com placar.
+func (g Game) Scored() bool { return g.ScoreA > 0 || g.ScoreB > 0 }
+
+type Mix struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title,omitempty"`
+	Map     string   `json:"map,omitempty"`
+	Size    int      `json:"size"`
+	Chat    int64    `json:"chat,omitempty"`
+	Msg     int64    `json:"msg,omitempty"`
+	By      int64    `json:"by,omitempty"`
+	ByName  string   `json:"by_name,omitempty"`
+	State   string   `json:"state"`
+	Players []Player `json:"players"`
+	Teams   []Team   `json:"teams,omitempty"`
+	Bench   []Player `json:"bench,omitempty"`
+	Games   []Game   `json:"games,omitempty"`
+
+	CreatedAt time.Time `json:"created_at"`
+	ClosedAt  time.Time `json:"closed_at,omitzero"`
+	DoneAt    time.Time `json:"done_at,omitzero"`
+}
+
+// TeamNames são os nomes dos times, na ordem do sorteio.
+var TeamNames = []string{"Azul", "Vermelho", "Verde", "Amarelo"}
+
+// TeamIcons acompanham TeamNames.
+var TeamIcons = []string{"🔵", "🔴", "🟢", "🟡"}
+
+// Icon devolve a bolinha do time i.
+func Icon(i int) string {
+	if i < 0 || i >= len(TeamIcons) {
+		return "⚪"
+	}
+	return TeamIcons[i]
+}
+
+// New monta um mix aberto a partir do texto do comando, como "hoje 22h mirage" ou "2x2 agora".
+func New(text string, now time.Time) Mix {
+	m := Mix{ID: newID(), Size: 5, State: StateOpen, CreatedAt: now, Players: []Player{}}
+	var rest []string
+	for _, w := range strings.Fields(text) {
+		lw := strings.ToLower(w)
+		switch {
+		case lw == "2x2" || lw == "wingman":
+			m.Size = 2
+		case lw == "3x3":
+			m.Size = 3
+		case lw == "4x4":
+			m.Size = 4
+		case lw == "5x5":
+			m.Size = 5
+		default:
+			if id, ok := FindMap(lw); ok && m.Map == "" {
+				m.Map = id
+				continue
+			}
+			rest = append(rest, w)
+		}
+	}
+	m.Title = cut(strings.Join(rest, " "), MaxTitle)
+	return m
+}
+
+var maps = map[string]string{
+	"mirage": "de_mirage", "inferno": "de_inferno", "nuke": "de_nuke", "ancient": "de_ancient",
+	"anubis": "de_anubis", "dust2": "de_dust2", "dust": "de_dust2", "d2": "de_dust2", "train": "de_train",
+	"overpass": "de_overpass", "vertigo": "de_vertigo", "office": "cs_office", "italy": "cs_italy",
+}
+
+// FindMap reconhece o nome curto de um mapa ("mirage", "de_mirage", "d2").
+func FindMap(w string) (string, bool) {
+	w = strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(w), "de_"), "cs_")
+	id, ok := maps[w]
+	return id, ok
+}
+
+func cut(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+func newID() string {
+	b := make([]byte, 4)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Active diz se o mix ainda está valendo no grupo.
+func (m Mix) Active(now time.Time) bool {
+	return (m.State == StateOpen || m.State == StateClosed) && now.Sub(m.CreatedAt) < ActiveFor
+}
+
+// Need é quantos faltam para fechar o primeiro confronto completo.
+func (m Mix) Need() int { return max(0, 2*m.Size-len(m.Players)) }
+
+// Index acha a pessoa na lista pelo Telegram (ou pelo nome, para quem foi posto por outro).
+func (m Mix) Index(tg int64, name string) int {
+	for i, p := range m.Players {
+		if tg != 0 && p.TG == tg {
+			return i
+		}
+		if tg == 0 && strings.EqualFold(p.Name, name) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Has diz se alguém do Telegram está no mix, na lista ou nos times.
+func (m Mix) Has(tg int64) bool {
+	if tg == 0 {
+		return false
+	}
+	return m.Index(tg, "") >= 0
+}
+
+// Join põe alguém no fim da lista.
+func (m *Mix) Join(p Player) error {
+	if m.State != StateOpen {
+		return ErrState
+	}
+	p.Name = cut(p.Name, 32)
+	if p.Name == "" {
+		return ErrNotIn
+	}
+	if m.Index(p.TG, p.Name) >= 0 || (p.Steam != "" && slices.ContainsFunc(m.Players, func(q Player) bool { return q.Steam == p.Steam })) {
+		return ErrIn
+	}
+	if len(m.Players) >= MaxPlayers {
+		return ErrFull
+	}
+	m.Players = append(m.Players, p)
+	return nil
+}
+
+// Leave tira alguém da lista.
+func (m *Mix) Leave(tg int64, name string) error {
+	if m.State != StateOpen {
+		return ErrState
+	}
+	i := m.Index(tg, name)
+	if i < 0 {
+		return ErrNotIn
+	}
+	m.Players = slices.Delete(m.Players, i, i+1)
+	return nil
+}
+
+// Shape diz quantos times e de quantos jogadores saem de n pessoas.
+// Com menos gente que dois times cheios, os dois times encolhem.
+func Shape(n, size int) (teams, per int) {
+	if size < 1 {
+		size = 5
+	}
+	if n >= 2*size {
+		return min(MaxTeams, n/size), size
+	}
+	if n < 2 {
+		return 0, 0
+	}
+	return 2, n / 2
+}
+
+// Draw fecha a lista e sorteia os times. Quem chegou primeiro joga; quem
+// sobra fica na reserva. Os times saem equilibrados pela nota de cada um, e
+// rng mexe um pouco na ordem para "sortear de novo" dar outro resultado.
+func (m *Mix) Draw(rng *mrand.Rand, now time.Time) error {
+	if m.State != StateOpen && !(m.State == StateClosed && !m.anyPlayed()) {
+		return ErrState
+	}
+	k, per := Shape(len(m.Players), m.Size)
+	if k < 2 {
+		return ErrFew
+	}
+	playing := slices.Clone(m.Players[:k*per])
+	m.Bench = slices.Clone(m.Players[k*per:])
+	m.Teams = balance(playing, k, rng)
+	m.Games = bracket(k)
+	m.State = StateClosed
+	m.ClosedAt = now
+	return nil
+}
+
+func (m Mix) anyPlayed() bool {
+	return slices.ContainsFunc(m.Games, Game.Played)
+}
+
+// Reopen volta para a lista, desfazendo os times. Só antes do primeiro resultado.
+func (m *Mix) Reopen() error {
+	if m.State != StateClosed || m.anyPlayed() {
+		return ErrState
+	}
+	m.State = StateOpen
+	m.Teams, m.Bench, m.Games = nil, nil, nil
+	m.ClosedAt = time.Time{}
+	return nil
+}
+
+// balance divide em k times: ordena pela nota com um pouco de ruído, distribui
+// em serpentina (1-2-2-1) e depois troca pares enquanto a diferença cair.
+func balance(ps []Player, k int, rng *mrand.Rand) []Team {
+	type cand struct {
+		p   Player
+		key float64
+	}
+	cs := make([]cand, len(ps))
+	for i, p := range ps {
+		noise := 0.0
+		if rng != nil {
+			noise = (rng.Float64()*2 - 1) * 6
+		}
+		cs[i] = cand{p, p.Rating + noise}
+	}
+	slices.SortStableFunc(cs, func(a, b cand) int { return cmp.Compare(b.key, a.key) })
+	teams := make([]Team, k)
+	for i := range teams {
+		teams[i].Name = TeamNames[i]
+	}
+	for i, c := range cs {
+		round, pos := i/k, i%k
+		if round%2 == 1 {
+			pos = k - 1 - pos
+		}
+		teams[pos].Players = append(teams[pos].Players, c.p)
+	}
+	sum := func(t Team) float64 {
+		s := 0.0
+		for _, p := range t.Players {
+			s += p.Rating
+		}
+		return s
+	}
+	spread := func() float64 {
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, t := range teams {
+			s := sum(t)
+			lo, hi = min(lo, s), max(hi, s)
+		}
+		return hi - lo
+	}
+	for pass := 0; pass < 20; pass++ {
+		best, improved := spread(), false
+		for a := 0; a < k; a++ {
+			for b := a + 1; b < k; b++ {
+				for i := range teams[a].Players {
+					for j := range teams[b].Players {
+						teams[a].Players[i], teams[b].Players[j] = teams[b].Players[j], teams[a].Players[i]
+						if s := spread(); s < best-0.01 {
+							best, improved = s, true
+							continue
+						}
+						teams[a].Players[i], teams[b].Players[j] = teams[b].Players[j], teams[a].Players[i]
+					}
+				}
+			}
+		}
+		if !improved {
+			break
+		}
+	}
+	for i := range teams {
+		slices.SortStableFunc(teams[i].Players, func(a, b Player) int { return cmp.Compare(b.Rating, a.Rating) })
+	}
+	return teams
+}
+
+// bracket monta a chave: 2 times jogam uma vez; 3 times fazem rei da mesa
+// (quem ganha o primeiro pega o terceiro); 4 times fazem semifinal e final.
+func bracket(k int) []Game {
+	g := func(a, b, fa, fb int) Game { return Game{A: a, B: b, FromA: fa, FromB: fb, Winner: -1} }
+	switch k {
+	case 2:
+		return []Game{g(0, 1, -1, -1)}
+	case 3:
+		return []Game{g(0, 1, -1, -1), g(-1, 2, 0, -1)}
+	default:
+		return []Game{g(0, 3, -1, -1), g(1, 2, -1, -1), g(-1, -1, 0, 1)}
+	}
+}
+
+// Final é o último jogo da chave.
+func (m Mix) Final() int { return len(m.Games) - 1 }
+
+// GameLabel é o nome do jogo i na chave.
+func (m Mix) GameLabel(i int) string {
+	switch {
+	case len(m.Games) == 1:
+		return "Jogo"
+	case i == m.Final():
+		return "Final"
+	case len(m.Games) == 3:
+		return "Semi " + string(rune('1'+i))
+	default:
+		return "Abertura"
+	}
+}
+
+// Next é o primeiro jogo pronto e sem resultado, ou -1.
+func (m Mix) Next() int {
+	for i, g := range m.Games {
+		if g.Ready() && !g.Played() {
+			return i
+		}
+	}
+	return -1
+}
+
+// Champion é o time campeão, ou -1.
+func (m Mix) Champion() int {
+	if len(m.Games) == 0 {
+		return -1
+	}
+	return m.Games[m.Final()].Winner
+}
+
+// Result grava o vencedor do jogo gi (0 = lado A, 1 = lado B) e o placar, se veio.
+// Trocar um resultado já dado apaga os jogos seguintes que mudaram de time.
+func (m *Mix) Result(gi, side, scoreA, scoreB int, match string, auto bool, now time.Time) error {
+	if m.State != StateClosed && m.State != StateDone {
+		return ErrState
+	}
+	if gi < 0 || gi >= len(m.Games) || !m.Games[gi].Ready() || side < 0 || side > 1 {
+		return ErrGame
+	}
+	g := &m.Games[gi]
+	g.Winner = g.A
+	if side == 1 {
+		g.Winner = g.B
+	}
+	g.ScoreA, g.ScoreB, g.Match, g.Auto = scoreA, scoreB, match, auto
+	m.advance()
+	if m.Champion() >= 0 {
+		if m.State != StateDone {
+			m.DoneAt = now
+		}
+		m.State = StateDone
+	} else {
+		m.State = StateClosed
+		m.DoneAt = time.Time{}
+	}
+	return nil
+}
+
+// advance leva os vencedores para os jogos seguintes.
+func (m *Mix) advance() {
+	for i := range m.Games {
+		g := &m.Games[i]
+		changed := false
+		if g.FromA >= 0 {
+			if w := m.Games[g.FromA].Winner; w != g.A {
+				g.A, changed = w, true
+			}
+		}
+		if g.FromB >= 0 {
+			if w := m.Games[g.FromB].Winner; w != g.B {
+				g.B, changed = w, true
+			}
+		}
+		if changed {
+			g.Winner, g.ScoreA, g.ScoreB, g.Match, g.Auto = -1, 0, 0, "", false
+		}
+	}
+}
+
+// Cancel encerra sem jogo.
+func (m *Mix) Cancel() error {
+	if m.State == StateDone || m.State == StateCanceled {
+		return ErrState
+	}
+	m.State = StateCanceled
+	return nil
+}
+
+// Matches devolve as partidas recentes de um jogador da matilha.
+type Matches func(steam string) []store.PlayerMatch
+
+// Detect procura no Leetify a partida do próximo jogo: uma que terminou depois
+// de o mix fechar, com gente dos dois times, cada lado com o próprio resultado.
+// Devolve o lado vencedor e o placar visto pelo lado A.
+func (m Mix) Detect(gi int, matches Matches) (side, scoreA, scoreB int, id string, ok bool) {
+	if gi < 0 || gi >= len(m.Games) || !m.Games[gi].Ready() || m.Games[gi].Played() || m.ClosedAt.IsZero() {
+		return 0, 0, 0, "", false
+	}
+	used := map[string]bool{}
+	for _, g := range m.Games {
+		if g.Match != "" {
+			used[g.Match] = true
+		}
+	}
+	from, to := m.ClosedAt.Add(-15*time.Minute), m.ClosedAt.Add(ClipWindow)
+	type seen struct {
+		a, b   int
+		pm     store.PlayerMatch
+		fromA  bool
+		finish time.Time
+	}
+	found := map[string]*seen{}
+	scan := func(t Team, isA bool) {
+		for _, p := range t.Players {
+			if p.Steam == "" {
+				continue
+			}
+			for _, pm := range matches(p.Steam) {
+				if used[pm.ID] || pm.FinishedAt.Before(from) || pm.FinishedAt.After(to) {
+					continue
+				}
+				s := found[pm.ID]
+				if s == nil {
+					s = &seen{finish: pm.FinishedAt}
+					found[pm.ID] = s
+				}
+				if isA {
+					s.a++
+					if !s.fromA {
+						s.pm, s.fromA = pm, true
+					}
+				} else {
+					s.b++
+					if s.pm.ID == "" {
+						s.pm = pm
+					}
+				}
+			}
+		}
+	}
+	g := m.Games[gi]
+	scan(m.Teams[g.A], true)
+	scan(m.Teams[g.B], false)
+	var best *seen
+	for _, s := range found {
+		if s.a == 0 || s.b == 0 || s.pm.Outcome == "tie" || s.pm.Outcome == "" {
+			continue
+		}
+		if best == nil || s.finish.Before(best.finish) {
+			best = s
+		}
+	}
+	if best == nil {
+		return 0, 0, 0, "", false
+	}
+	pm := best.pm
+	aWon := pm.Outcome == "win"
+	sa, sb := pm.MyScore, pm.TheirScore
+	if !best.fromA {
+		aWon = !aWon
+		sa, sb = sb, sa
+	}
+	if aWon {
+		return 0, sa, sb, pm.ID, true
+	}
+	return 1, sa, sb, pm.ID, true
+}
+
+// Undo apaga o último resultado dado, para corrigir placar errado.
+func (m *Mix) Undo() error {
+	last := -1
+	for i, g := range m.Games {
+		if g.Played() {
+			last = i
+		}
+	}
+	if last < 0 {
+		return ErrGame
+	}
+	g := &m.Games[last]
+	g.Winner, g.ScoreA, g.ScoreB, g.Match, g.Auto = -1, 0, 0, "", false
+	m.advance()
+	m.State, m.DoneAt = StateClosed, time.Time{}
+	return nil
+}

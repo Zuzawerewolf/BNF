@@ -107,8 +107,16 @@ func TestRoutes(t *testing.T) {
 	if w := get(s, "GET", "/ranks/"); w.Code != 301 || w.Header().Get("Location") != "/ranks" {
 		t.Errorf("barra no fim deveria redirecionar: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if w := get(s, "POST", "/"); w.Code != 405 {
-		t.Errorf("POST / = %d, queria 405", w.Code)
+	// Sem o envio de clipes ligado o site não aceita escrita nenhuma.
+	for _, p := range []string{"/", "/clips", "/nota", "/player/" + fake.ID(1)} {
+		if w := get(s, "POST", p); w.Code != 405 {
+			t.Errorf("POST %s = %d, queria 405", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/enviar", "/m/aaaaaaaaaa.mp4"} {
+		if w := get(s, "POST", p); w.Code != 404 {
+			t.Errorf("POST %s com o envio desligado = %d, queria 404", p, w.Code)
+		}
 	}
 	if w := get(s, "HEAD", "/"); w.Code != 200 || w.Body.Len() != 0 {
 		t.Errorf("HEAD / = %d com %d bytes", w.Code, w.Body.Len())
@@ -256,7 +264,7 @@ func TestNoScriptsAndSafeOutput(t *testing.T) {
 	if err := s.Update(stats.Build(w.Snapshot(now), now), now); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/player/" + fake.ID(1)} {
+	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/clips", "/mix", "/player/" + fake.ID(1)} {
 		body := get(s, "GET", p).Body.String()
 		if strings.Contains(body, "<script>alert") || strings.Contains(body, "alert(1)</script>") {
 			t.Errorf("%s não escapou o nome", p)

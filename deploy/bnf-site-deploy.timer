@@ -1,10 +1,10 @@
 [Unit]
-Description=Confere a main do BNF a cada 5 minutos
+Description=Confere a main do BNF a cada 1 minuto
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=5min
-AccuracySec=30s
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

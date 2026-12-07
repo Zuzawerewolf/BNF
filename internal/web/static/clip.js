@@ -231,7 +231,39 @@
     if (oops) oops.hidden = false;
   }, true);
 
-  // Filtros e ordem da página de clips. O estado vai para a URL (?quem=&jogada=&ordem=).
+  // Formulário de envio (/enviar): confere antes de subir e trava o botão durante o envio.
+  var form = document.querySelector("form[data-upload]");
+  if (form) {
+    var file = form.querySelector("input[type=file]");
+    var link = form.querySelector("input[name=link]");
+    var err = document.getElementById("upload-err");
+    var fail = function (msg) {
+      err.textContent = msg;
+      err.hidden = false;
+    };
+    form.addEventListener("submit", function (ev) {
+      err.hidden = true;
+      var f = file && file.files && file.files[0];
+      var max = parseInt(file.getAttribute("data-max") || "0", 10);
+      if (!f && !(link && link.value.trim())) {
+        ev.preventDefault();
+        fail("Escolhe um vídeo ou cola um link.");
+        return;
+      }
+      if (f && max && f.size > max) {
+        ev.preventDefault();
+        fail("Esse vídeo passa de 90 MB. Corta um pedaço ou sobe no YouTube e manda o link.");
+        return;
+      }
+      var btn = form.querySelector("button[type=submit]");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = f ? "Enviando o vídeo… não fecha a página" : "Enviando…";
+      }
+    });
+  }
+
+  // Filtros, busca e ordem da página de clips. O estado vai para a URL (?quem=&jogada=&busca=&ordem=).
   var ui = document.querySelector("[data-clips-ui]");
   var grid = ui && ui.querySelector("[data-clips]");
   if (!grid) return;
@@ -241,23 +273,38 @@
   var countEl = document.getElementById("clips-count");
   var none = document.getElementById("clips-none");
   var barClear = ui.querySelector(".fbar [data-clear]");
+  var search = document.getElementById("clip-q");
+  function words(el, sel) {
+    var n = el.querySelector(sel);
+    return n ? n.textContent || "" : "";
+  }
   var cards = all(".clip", grid).map(function (el, i) {
+    var tags = (el.getAttribute("data-tags") || "").split(/\s+/).filter(Boolean);
     return {
       el: el,
       pos: i,
       player: el.getAttribute("data-player") || "",
-      tags: (el.getAttribute("data-tags") || "").split(/\s+/).filter(Boolean),
+      tags: tags,
+      // a busca olha o nick, o título e as jogadas do card
+      text: (words(el, ".by-t") + " " + words(el, ".ttl") + " " + tags.join(" ")).toLowerCase().replace(/\s+/g, " "),
       ts: +el.getAttribute("data-ts") || 0,
       dur: +el.getAttribute("data-dur") || 0,
       views: +el.getAttribute("data-views") || 0
     };
   });
   var total = cards.length;
-  var state = { player: "", tag: "", sort: "" };
+  var state = { player: "", tag: "", sort: "", q: "" };
   var sorts = { recentes: "ts", longos: "dur", vistos: "views" };
 
+  function found(c) {
+    var ws = state.q.split(/\s+/).filter(Boolean);
+    for (var i = 0; i < ws.length; i++) {
+      if (c.text.indexOf(ws[i]) === -1) return false;
+    }
+    return true;
+  }
   function matches(c, player, tag) {
-    return (!player || c.player === player) && (!tag || c.tags.indexOf(tag) !== -1);
+    return (!player || c.player === player) && (!tag || c.tags.indexOf(tag) !== -1) && found(c);
   }
   function paint(key, group) {
     if (!group) return;
@@ -286,6 +333,7 @@
     var q = [];
     if (state.player) q.push("quem=" + encodeURIComponent(state.player));
     if (state.tag) q.push("jogada=" + encodeURIComponent(state.tag));
+    if (state.q) q.push("busca=" + encodeURIComponent(state.q));
     if (state.sort) q.push("ordem=" + encodeURIComponent(state.sort));
     try {
       history.replaceState(null, "", location.pathname + (q.length ? "?" + q.join("&") : "") + location.hash);
@@ -312,7 +360,7 @@
     paint("player", groups.player);
     paint("tag", groups.tag);
     if (sortEl) sortEl.value = state.sort;
-    var filtered = !!(state.player || state.tag);
+    var filtered = !!(state.player || state.tag || state.q);
     if (barClear) barClear.hidden = !filtered;
     if (none) none.hidden = shown !== 0;
     grid.hidden = shown === 0;
@@ -325,6 +373,8 @@
     state.player = "";
     state.tag = "";
     state.sort = "";
+    state.q = "";
+    if (search) search.value = "";
   }
   function known(key, val) {
     var g = groups[key];
@@ -365,6 +415,12 @@
     state[key] = state[key] === val ? "" : val;
     apply();
   });
+  if (search) {
+    search.addEventListener("input", function () {
+      state.q = search.value.trim().toLowerCase();
+      apply();
+    });
+  }
   if (sortEl) {
     sortEl.addEventListener("change", function () {
       state.sort = sorts[sortEl.value] ? sortEl.value : "";
@@ -376,6 +432,8 @@
   state.player = known("player", q.get("quem"));
   state.tag = known("tag", q.get("jogada"));
   state.sort = sorts[q.get("ordem")] ? q.get("ordem") : "";
+  state.q = (q.get("busca") || "").trim().toLowerCase().slice(0, 80);
+  if (search) search.value = state.q;
   apply();
   reveal();
   window.addEventListener("hashchange", reveal);
