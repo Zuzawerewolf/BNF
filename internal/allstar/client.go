@@ -33,6 +33,8 @@ type Clip struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Play é a nota da jogada: kills, clutch e headshot. Sem view e sem bônus de gravação.
 	Play float64 `json:"play,omitempty"`
+	// Tags marca o tipo da jogada (ace, teamkill, knife). O título também entra na hora de mostrar.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Week é o clip vencedor de um intervalo de sete dias e os clips mais novos da lista.
@@ -182,7 +184,7 @@ func (c *Client) pageQuery(ctx context.Context, query string, vars map[string]an
 		out.nodes = append(out.nodes, Clip{
 			ID: n.ID, Title: title, SteamID: n.SteamID, URL: n.URL, Thumb: n.Thumb,
 			Views: n.Views, Duration: int(n.Duration + 0.5), CreatedAt: parseTime(n.CreatedAt),
-			Play: playScore(n.Breakdown),
+			Play: playScore(n.Breakdown), Tags: TagsFrom(title),
 		})
 	}
 	return out, nil

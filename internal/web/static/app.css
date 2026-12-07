@@ -1627,19 +1627,42 @@ td .mapcell img {
   font-weight: 600;
   color: var(--ink-2);
 }
+.filters {
+  display: grid;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.chips .act.is-on {
+  background: var(--bean);
+  border-color: transparent;
+}
 .clips {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--s4);
+  align-items: start;
 }
 .clip {
   margin: 0;
   display: grid;
   gap: var(--s2);
+  align-content: start;
+}
+.clip[hidden] {
+  display: none;
 }
 .clip video {
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 72%;
+  align-self: start;
   background: #000;
   border-radius: var(--r);
 }
@@ -1660,7 +1683,7 @@ td .mapcell img {
   gap: var(--s2);
   margin-top: var(--s1);
 }
-.clip .act {
+.act {
   appearance: none;
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -1671,6 +1694,6 @@ td .mapcell img {
   text-decoration: none;
   cursor: pointer;
 }
-.clip .act:hover {
+.act:hover {
   background: var(--bean);
 }

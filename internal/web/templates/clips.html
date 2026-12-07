@@ -23,9 +23,24 @@
 </section>
 {{end}}{{end}}
 {{if .V.Clips}}
+<div class="filters">
+  {{if gt (len (.ClipPeople)) 1}}
+  <div class="chips" data-filter="player">
+    <button type="button" class="act is-on" data-value="">Todos</button>
+    {{range .ClipPeople}}<button type="button" class="act" data-value="{{.ID}}">{{.Name}}</button>{{end}}
+  </div>
+  {{end}}
+  {{with .ClipKinds}}
+  <div class="chips" data-filter="tag">
+    <button type="button" class="act is-on" data-value="">Todas</button>
+    {{range .}}<button type="button" class="act" data-value="{{.ID}}">{{.Label}}</button>{{end}}
+  </div>
+  {{end}}
+</div>
 <div class="clips">
   {{range .V.Clips}}{{template "clip-card" (clipctx . $d)}}{{end}}
 </div>
+<p class="note" id="clips-none" hidden>Nenhum clipe com esse filtro.</p>
 {{else}}
 <div class="card empty">
   <svg aria-hidden="true"><use href="#paw"/></svg>
@@ -37,7 +52,7 @@
 
 {{define "clip-card"}}
 {{$c := .C}}{{$d := .D}}{{$p := $d.Player $c.SteamID}}
-<figure class="clip" id="c-{{$c.ID}}">
+<figure class="clip" id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}">
   <video controls preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360">
     <source src="{{$c.URL}}" type="video/mp4">
   </video>
@@ -46,8 +61,10 @@
     <b>{{$c.Title}}</b>
     <span class="meta">{{if gt $c.Duration 0}}{{$c.Duration}}s · {{end}}{{if not $c.CreatedAt.IsZero}}{{dt $c.CreatedAt}} · {{end}}<a href="https://allstar.gg/clip?clip={{$c.ID}}" rel="noopener">no Allstar</a></span>
     {{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
+    {{$name := $c.SteamID}}{{if $p}}{{$name = $p.Name}}{{end}}
+    {{$blurb := printf "Clip da matilha: %s — %s" $name $c.Title}}
     <span class="acts">
-      {{if and $d.Bot (clipkey $c.ID)}}<a class="act" href="https://t.me/{{$d.Bot}}?start=c_{{clipkey $c.ID}}" rel="noopener">Receber no Telegram</a>{{end}}
+      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">Encaminhar</a>
       <button type="button" class="act" data-copy="{{$page}}">Copiar link</button>
       <button type="button" class="act" data-copy="{{$c.URL}}">Copiar vídeo</button>
     </span>

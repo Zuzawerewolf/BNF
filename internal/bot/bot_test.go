@@ -486,6 +486,21 @@ func TestWeekSendsEveryClipAsVideo(t *testing.T) {
 	}
 }
 
+func TestClipMentionUsesTheTelegramHandle(t *testing.T) {
+	v := &stats.View{ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Acey", Telegram: "aceyfox"}}}
+	if got := clipWho(v, "1"); !strings.Contains(got, "https://t.me/aceyfox") || !strings.Contains(got, "Acey") {
+		t.Fatalf("menção: %s", got)
+	}
+	v.ByID["1"].Telegram = ""
+	if got := clipWho(v, "1"); got != "<b>Acey</b>" {
+		t.Fatalf("sem telegram fica o nome: %s", got)
+	}
+	v.ByID["1"].Telegram = "123456789"
+	if got := clipWho(v, "1"); !strings.Contains(got, "tg://user?id=123456789") {
+		t.Fatalf("id numérico: %s", got)
+	}
+}
+
 func TestTeamInviteSendsOnce(t *testing.T) {
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)

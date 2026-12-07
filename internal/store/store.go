@@ -273,9 +273,13 @@ func (r *Refresher) pullClips(ctx context.Context, ids []string, now time.Time, 
 		return
 	}
 	clips, err := r.Allstar.Best(ctx, ids)
+	memes, merr := r.Allstar.Meme(ctx, ids)
 	week, werr := r.Allstar.Week(ctx, ids, now)
 	if err != nil {
 		r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
+	}
+	if merr != nil {
+		r.Log.Warn("allstar não trouxe os clips de meme", "err", merr)
 	}
 	if werr != nil {
 		r.Log.Warn("allstar não trouxe o clip da semana", "err", werr)
@@ -283,7 +287,7 @@ func (r *Refresher) pullClips(ctx context.Context, ids []string, now time.Time, 
 	mu.Lock()
 	defer mu.Unlock()
 	if err == nil {
-		dest.Clips, dest.ClipsAt = clips, now
+		dest.Clips, dest.ClipsAt = allstar.WithMemes(clips, memes), now
 	}
 	if werr == nil {
 		dest.Week = week

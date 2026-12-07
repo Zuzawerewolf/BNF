@@ -179,6 +179,7 @@ var funcs = template.FuncMap{
 	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
 	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
 	"clipkey":  allstar.ClipKey,
+	"cliptags": func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
 	"q":        url.QueryEscape,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
@@ -510,4 +511,43 @@ func playerData(d pageData, p *stats.Player) pageData {
 	}
 	slices.SortFunc(d.SkillMap, func(a, b skillMap) int { return cmp.Or(cmp.Compare(b.Rank, a.Rank), strings.Compare(a.Map, b.Map)) })
 	return d
+}
+
+func (d pageData) ClipPeople() []*stats.Player {
+	if d.V == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []*stats.Player
+	for _, c := range d.V.Clips {
+		if seen[c.SteamID] {
+			continue
+		}
+		p := d.V.ByID[c.SteamID]
+		if p == nil {
+			continue
+		}
+		seen[c.SteamID] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+func (d pageData) ClipKinds() []struct{ ID, Label string } {
+	if d.V == nil {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, c := range d.V.Clips {
+		for _, tag := range strings.Fields(allstar.JoinTags(c.Title, c.Tags)) {
+			have[tag] = true
+		}
+	}
+	var out []struct{ ID, Label string }
+	for _, spec := range allstar.TagOrder {
+		if have[spec.ID] {
+			out = append(out, spec)
+		}
+	}
+	return out
 }

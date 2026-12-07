@@ -43,7 +43,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `HEALTH_LISTEN` | | `/healthz` só desta instância |
 | `FRIENDS_FILE` | `data/friends.json` embutido | lista de amigos alternativa |
 
-Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público.
+Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público. O campo opcional `telegram` é o @ (ou o id numérico) de quem está no grupo: a Perfeitinha só marca a pessoa no clipe da semana quando isso está preenchido, porque o Telegram não liga a conta da Steam a um membro do grupo.
 
 ## Testes
 

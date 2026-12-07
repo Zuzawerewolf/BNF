@@ -95,4 +95,36 @@
       legacy();
     }
   });
+
+  var filters = document.querySelector(".filters");
+  if (!filters) return;
+  var player = "";
+  var tag = "";
+  var none = document.getElementById("clips-none");
+  function apply() {
+    var shown = 0;
+    Array.prototype.forEach.call(document.querySelectorAll(".clips .clip"), function (el) {
+      var tags = (el.getAttribute("data-tags") || "").split(/\s+/);
+      var ok = (!player || el.getAttribute("data-player") === player) && (!tag || tags.indexOf(tag) !== -1);
+      el.hidden = !ok;
+      if (!ok) {
+        var video = el.querySelector("video");
+        if (video) video.pause();
+      } else {
+        shown++;
+      }
+    });
+    if (none) none.hidden = shown !== 0;
+  }
+  filters.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-value]");
+    if (!btn || !filters.contains(btn)) return;
+    Array.prototype.forEach.call(btn.parentNode.querySelectorAll("button"), function (b) {
+      b.classList.remove("is-on");
+    });
+    btn.classList.add("is-on");
+    if (btn.parentNode.getAttribute("data-filter") === "player") player = btn.getAttribute("data-value") || "";
+    else tag = btn.getAttribute("data-value") || "";
+    apply();
+  });
 })();

@@ -178,13 +178,30 @@ func weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week, site str
 	if day(w.From) == day(w.To) {
 		when = "Em " + day(w.To)
 	}
-	return fmt.Sprintf("Clip da semana 🐾 <b>%s</b> — %s.\n%s essa foi a jogada mais forte da matilha.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		esc(clipName(v, featured.SteamID)), esc(featured.Title), when, site, featured.ID)
+	return fmt.Sprintf("Clip da semana 🐾 %s — %s.\n%s essa foi a jogada mais forte da matilha.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+		clipWho(v, featured.SteamID), esc(featured.Title), when, site, featured.ID)
 }
 
 func clipLine(v *stats.View, c allstar.Clip, site string) string {
-	return fmt.Sprintf("<b>%s</b> — %s · %s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		esc(clipName(v, c.SteamID)), esc(c.Title), day(c.CreatedAt), site, c.ID)
+	return fmt.Sprintf("%s — %s · %s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+		clipWho(v, c.SteamID), esc(c.Title), day(c.CreatedAt), site, c.ID)
+}
+
+// clipWho marca a pessoa no grupo quando a lista tem o @ ou o id do Telegram.
+// Sem isso o Telegram não liga a Steam a quem está no grupo, e o nome sai sem menção.
+func clipWho(v *stats.View, id string) string {
+	name := clipName(v, id)
+	p := (*stats.Player)(nil)
+	if v != nil {
+		p = v.ByID[id]
+	}
+	if p == nil || p.Telegram == "" {
+		return "<b>" + esc(name) + "</b>"
+	}
+	if p.Telegram[0] >= '0' && p.Telegram[0] <= '9' {
+		return fmt.Sprintf(`<a href="tg://user?id=%s">%s</a>`, p.Telegram, esc(name))
+	}
+	return fmt.Sprintf(`<a href="https://t.me/%s">%s</a>`, p.Telegram, esc(name))
 }
 
 func clipName(v *stats.View, id string) string {

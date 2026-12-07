@@ -13,6 +13,8 @@ type Friend struct {
 	Steam64ID  string `json:"steam64_id"`
 	LeetifyURL string `json:"leetify_url,omitempty"`
 	SteamURL   string `json:"steam_url,omitempty"`
+	// Telegram é o @ ou o id numérico de quem está no grupo, para a Perfeitinha marcar a pessoa.
+	Telegram string `json:"telegram,omitempty"`
 	// Partidas é quantas vezes essa pessoa jogou com o Zuza recentemente.
 	// Só entra em quem o refresh descobre; a lista do repositório deixa em zero.
 	Partidas int `json:"partidas,omitempty"`
@@ -21,6 +23,8 @@ type Friend struct {
 var (
 	steam64 = regexp.MustCompile(`^7656119\d{10}$`)
 	fromURL = regexp.MustCompile(`(?:leetify\.com/app/profile|steamcommunity\.com/profiles)/(7656119\d{10})`)
+	tgUser  = regexp.MustCompile(`^[A-Za-z0-9_]{5,32}$`)
+	tgID    = regexp.MustCompile(`^[0-9]{5,15}$`)
 )
 
 // Parse valida a lista e falha com o nome dos dois amigos quando um ID se repete.
@@ -50,6 +54,10 @@ func Parse(raw []byte) ([]Friend, error) {
 		}
 		if other, dup := seen[f.Steam64ID]; dup {
 			return nil, fmt.Errorf("friends.json: steam64_id %s duplicado (%q e %q)", f.Steam64ID, other, f.Nome)
+		}
+		f.Telegram = strings.TrimPrefix(strings.TrimSpace(f.Telegram), "@")
+		if f.Telegram != "" && !tgUser.MatchString(f.Telegram) && !tgID.MatchString(f.Telegram) {
+			return nil, fmt.Errorf("friends.json: %q com telegram inválido", f.Nome)
 		}
 		seen[f.Steam64ID] = f.Nome
 		out = append(out, f)

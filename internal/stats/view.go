@@ -23,6 +23,7 @@ type Player struct {
 	AvatarFull string
 	LeetifyURL string
 	SteamURL   string
+	Telegram   string
 	Status     leetify.Status
 	Position   int
 	Profile    *leetify.Profile
@@ -180,6 +181,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 			Name:       f.Nome,
 			LeetifyURL: "https://leetify.com/app/profile/" + f.Steam64ID,
 			SteamURL:   "https://steamcommunity.com/profiles/" + f.Steam64ID,
+			Telegram:   f.Telegram,
 			Status:     leetify.StatusError,
 			Guest:      guest,
 			Together:   f.Partidas,
