@@ -175,6 +175,34 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	}
 }
 
+const teamInviteURL = "https://allstar.gg/team/bad-news-furs/YaD-di2f?ref=609c909e92b92331538815c4"
+
+// SendTeamInvite manda o convite do time no Allstar uma vez para os chats assinados.
+func (b *Bot) SendTeamInvite(ctx context.Context) {
+	b.mu.Lock()
+	if b.state.TeamInvite || len(b.state.Chats) == 0 {
+		b.mu.Unlock()
+		return
+	}
+	b.state.TeamInvite = true
+	chats := make([]int64, 0, len(b.state.Chats))
+	for id := range b.state.Chats {
+		chats = append(chats, id)
+	}
+	b.saveState()
+	b.mu.Unlock()
+	o := Out{
+		Text: "Time da matilha no Allstar 🐾\nEntra no time. A conta é paga, e a logo e o resto dos benefícios ficam lá.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
+		KB: Keyboard{{
+			{Text: "🎮 Entrar no time", URL: teamInviteURL},
+			{Text: "🌐 Ver os clips", URL: b.Site + "/clips"},
+		}},
+	}
+	for _, id := range chats {
+		b.sendOut(ctx, id, o, 0)
+	}
+}
+
 func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
 	o := Out{Text: compose(events), KB: Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}, {Text: "🐾 Menu", Data: "c:menu"}}}}
 	for _, e := range events {

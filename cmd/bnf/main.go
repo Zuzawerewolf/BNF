@@ -232,6 +232,7 @@ func run(log *slog.Logger, listen string) error {
 func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration) {
 	if b != nil {
 		go b.Run(ctx)
+		b.SendTeamInvite(ctx)
 	}
 	if ref.ClipsDue(interval) {
 		cctx, cancel := context.WithTimeout(ctx, 90*time.Second)

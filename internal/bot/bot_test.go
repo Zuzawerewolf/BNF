@@ -485,3 +485,23 @@ func TestWeekSendsEveryClipAsVideo(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamInviteSendsOnce(t *testing.T) {
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+	b.state.Chats[-100] = "grupo"
+	b.SendTeamInvite(context.Background())
+	b.SendTeamInvite(context.Background())
+	got := ft.sentTo(-100)
+	if len(got) != 1 || !strings.Contains(got[0], "Entrar no time") || !strings.Contains(got[0], "allstar.gg/team/bad-news-furs/") {
+		t.Fatalf("convite: %q", got)
+	}
+	if !b.state.TeamInvite {
+		t.Fatal("o convite tinha que ficar marcado")
+	}
+}

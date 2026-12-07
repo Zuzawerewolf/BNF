@@ -22,6 +22,7 @@ type State struct {
 	WeekClip   string            `json:"week_clip,omitempty"`
 	WeekSeen   []string          `json:"week_seen,omitempty"`
 	ClipVideos bool              `json:"clip_videos,omitempty"`
+	TeamInvite bool              `json:"team_invite,omitempty"`
 }
 
 func NewState() *State {
