@@ -321,10 +321,31 @@ func (r *Refresher) attachCompanions(ctx context.Context, next, prev *Snapshot) 
 		if sp, ok := next.Steam[p.id]; ok && strings.TrimSpace(sp.PersonaName) != "" {
 			name = sp.PersonaName
 		}
+		if botName(name) {
+			delete(next.Entries, p.id)
+			delete(next.Steam, p.id)
+			continue
+		}
 		next.Companions = append(next.Companions, friends.Friend{
 			Nome: name, Steam64ID: p.id, Partidas: int(p.n),
 		})
 	}
+}
+
+var botWord = regexp.MustCompile(`(?i)(^|[^a-z])bot([^a-z]|$)`)
+
+// botName pega "cs bot" e também apelido camelCase tipo MiiBot.
+// "Abbot" e "Both" ficam, porque o b não está separado nem em maiúscula.
+func botName(name string) bool {
+	if botWord.MatchString(name) {
+		return true
+	}
+	n := strings.TrimSpace(name)
+	if len(n) < 4 || !strings.EqualFold(n[len(n)-3:], "bot") {
+		return false
+	}
+	b := n[len(n)-3]
+	return b >= 'A' && b <= 'Z'
 }
 
 // Trim reduz cada partida à linha do jogador, mais nova primeiro.
