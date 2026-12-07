@@ -220,6 +220,11 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Highlights = highlights(v, now)
 	home.Feed = v.Feed[:min(10, len(v.Feed))]
 	for _, p := range v.Players {
+		if p.Playing {
+			home.Playing = append(home.Playing, p)
+		}
+	}
+	for _, p := range v.Players {
 		if !p.Available() {
 			home.Unavailable = append(home.Unavailable, p)
 		}

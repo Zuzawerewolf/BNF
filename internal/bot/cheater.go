@@ -28,7 +28,9 @@ const (
 	privateOnly = "Isso eu só faço no privado, para não encher o grupo. Me chama aqui no direto."
 )
 
-// SetView troca a view que a bot usa sem disparar os avisos automáticos de OnView.
+// SetView troca a view que a bot usa sem disparar os avisos automáticos de OnView. Serve para a
+// bot responder logo depois de subir, com o cache do disco, e para ver na hora uma partida
+// recém-marcada. O publish do main é serializado, então a view que chega aqui é sempre a mais nova.
 func (b *Bot) SetView(v *stats.View) {
 	b.mu.Lock()
 	b.view = v

@@ -145,13 +145,15 @@ func New(now time.Time) *World {
 func (w *World) Snapshot(now time.Time) *store.Snapshot {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s := &store.Snapshot{UpdatedAt: now, Entries: map[string]*store.Entry{}, Steam: map[string]steam.Player{}, SteamAt: now}
+	s := &store.Snapshot{UpdatedAt: now, Entries: map[string]*store.Entry{}, Steam: map[string]steam.Player{}, SteamAt: now,
+		SteamStats: map[string]steam.CS2{}, SteamStatsAt: now}
 	for _, id := range w.Order {
 		pl := w.Players[id]
 		s.Friends = append(s.Friends, pl.Friend)
 		s.Steam[id] = steam.Player{SteamID: id, PersonaName: "persona-" + id[len(id)-2:],
 			AvatarMedium: "https://avatars.steamstatic.com/" + id + "_medium.jpg",
 			AvatarFull:   "https://avatars.steamstatic.com/" + id + "_full.jpg"}
+		s.SteamStats[id] = SteamStats(id)
 		switch {
 		case pl.Status == 404:
 			s.Entries[id] = &store.Entry{Status: leetify.StatusNotFound, FetchedAt: now}
@@ -261,12 +263,39 @@ func (w *World) Leetify() *httptest.Server {
 
 func Steam() *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("key") != SteamKey {
+		q := r.URL.Query()
+		if q.Get("key") != SteamKey {
 			http.Error(rw, "forbidden", http.StatusForbidden)
 			return
 		}
+		reply := func(v any) { json.NewEncoder(rw).Encode(v) }
+		id := q.Get("steamid")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/GetOwnedGames/v1/"):
+			c := SteamStats(id)
+			reply(map[string]any{"response": map[string]any{"games": []map[string]int{{"appid": 730, "playtime_forever": c.Minutes, "playtime_2weeks": c.Minutes2W}}}})
+			return
+		case strings.HasSuffix(r.URL.Path, "/GetUserStatsForGame/v2/"):
+			c := SteamStats(id)
+			reply(map[string]any{"playerstats": map[string]any{"stats": []map[string]any{
+				{"name": "total_kills", "value": c.Kills}, {"name": "total_deaths", "value": c.Deaths},
+				{"name": "total_kills_headshot", "value": c.HSKills}, {"name": "total_mvps", "value": c.MVPs},
+				{"name": "total_matches_played", "value": c.Matches}, {"name": "total_matches_won", "value": c.MatchesWon},
+			}}})
+			return
+		case strings.HasSuffix(r.URL.Path, "/GetSteamLevel/v1/"):
+			reply(map[string]any{"response": map[string]int{"player_level": SteamStats(id).Level}})
+			return
+		case strings.HasSuffix(r.URL.Path, "/GetPlayerBans/v1/"):
+			var ps []map[string]any
+			for _, id := range strings.Split(q.Get("steamids"), ",") {
+				ps = append(ps, map[string]any{"SteamId": id, "NumberOfVACBans": 0, "NumberOfGameBans": 0})
+			}
+			reply(map[string]any{"players": ps})
+			return
+		}
 		var players []map[string]string
-		for _, id := range strings.Split(r.URL.Query().Get("steamids"), ",") {
+		for _, id := range strings.Split(q.Get("steamids"), ",") {
 			players = append(players, map[string]string{
 				"steamid": id, "personaname": "persona-" + id[len(id)-2:],
 				"avatarmedium": "https://avatars.steamstatic.com/" + id + "_medium.jpg",
@@ -274,6 +303,23 @@ func Steam() *httptest.Server {
 				"profileurl":   "https://steamcommunity.com/profiles/" + id,
 			})
 		}
-		json.NewEncoder(rw).Encode(map[string]any{"response": map[string]any{"players": players}})
+		reply(map[string]any{"response": map[string]any{"players": players}})
 	}))
+}
+
+// SteamStats inventa números da Steam para um steam64, sempre os mesmos.
+func SteamStats(id string) steam.CS2 {
+	n := 0
+	for _, r := range id {
+		n = n*31 + int(r)
+	}
+	if n < 0 {
+		n = -n
+	}
+	kills := 20000 + n%40000
+	return steam.CS2{
+		Minutes: (800 + n%3000) * 60, Minutes2W: (n % 25) * 60, HasTime: true,
+		Kills: kills, Deaths: kills - 3000 + n%6000, HSKills: kills * (35 + n%25) / 100, MVPs: 2000 + n%3000,
+		Matches: 1500 + n%2000, MatchesWon: 700 + n%1000, HasStats: true, Level: 10 + n%80,
+	}
 }

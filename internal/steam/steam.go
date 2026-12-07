@@ -18,7 +18,15 @@ type Player struct {
 	AvatarMedium string `json:"avatarmedium"`
 	AvatarFull   string `json:"avatarfull"`
 	ProfileURL   string `json:"profileurl"`
+	// GameID é o jogo aberto agora ("730" é o CS2). Só aparece com o perfil público.
+	GameID string `json:"gameid,omitempty"`
+	// PersonaState: 0 offline, 1 online, 2 ocupado, 3 ausente...
+	PersonaState int   `json:"personastate"`
+	TimeCreated  int64 `json:"timecreated,omitempty"`
 }
+
+// PlayingCS diz se a pessoa está com o CS2 aberto agora.
+func (p Player) PlayingCS() bool { return p.GameID == "730" }
 
 type Client struct {
 	Key     string

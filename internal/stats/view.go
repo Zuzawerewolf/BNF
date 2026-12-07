@@ -12,6 +12,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
@@ -53,7 +54,14 @@ type Player struct {
 	// Guest veio das partidas do Zuza e não entra na Nota do Grupo.
 	Guest    bool
 	Together int
+	// SteamCS são horas e carreira vindas da Steam; nil se o perfil não mostra.
+	SteamCS *steam.CS2
+	// Playing diz que a pessoa está com o CS2 aberto agora, pela Steam.
+	Playing bool
 }
+
+// SteamHas diz se tem número de carreira da Steam.
+func (p *Player) SteamHas() bool { return p.SteamCS != nil && p.SteamCS.HasStats }
 
 // Column é uma partida recente desenhada como barra. H já vem em porcentagem.
 type Column struct {
@@ -210,7 +218,11 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		if f.SteamURL != "" {
 			p.SteamURL = f.SteamURL
 		}
+		if c, okc := s.SteamStats[f.Steam64ID]; okc && (c.HasTime || c.HasStats) {
+			p.SteamCS = &c
+		}
 		if sp, okp := s.Steam[f.Steam64ID]; okp {
+			p.Playing = sp.PlayingCS()
 			p.Persona, p.AvatarFull = sp.PersonaName, sp.AvatarFull
 			p.Avatar = sp.AvatarFull
 			if p.Avatar == "" {
@@ -248,7 +260,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	for id, sc := range ComputeScores(scored) {
 		v.ByID[id].Score = sc
 	}
-	v.Rankings = BuildRankings(v.Available())
+	v.Rankings = append(BuildRankings(v.Available()), BuildSteamRankings(v.Players)...)
 	if r := v.Ranking("nota"); r != nil {
 		for i, e := range r.Entries {
 			v.ByID[e.ID].Position = i + 1

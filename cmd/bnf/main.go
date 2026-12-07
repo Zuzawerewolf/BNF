@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -167,6 +168,8 @@ func run(log *slog.Logger, listen string) error {
 	// snapshot das marcas é tirado dentro dele, então uma view mais velha nunca cobre a mais nova.
 	// A bot também recebe a view aqui, para responder certo desde o primeiro minuto.
 	var pubMu sync.Mutex
+	// latest é a última visão publicada, para a bot já subir com dados.
+	var latest atomic.Pointer[stats.View]
 	publish := func(s *store.Snapshot) *stats.View {
 		pubMu.Lock()
 		defer pubMu.Unlock()
@@ -181,6 +184,7 @@ func run(log *slog.Logger, listen string) error {
 		if b != nil {
 			b.SetView(v)
 		}
+		latest.Store(v)
 		return v
 	}
 	if b != nil {
@@ -255,6 +259,9 @@ func run(log *slog.Logger, listen string) error {
 					if s := ref.Current(); s != nil {
 						publish(s)
 					}
+				}
+				if v := latest.Load(); v != nil && b != nil {
+					b.SetView(v)
 				}
 				lead(ctx, log, ref, publish, b, interval)
 				unlock()
