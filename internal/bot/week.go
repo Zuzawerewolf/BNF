@@ -18,24 +18,22 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 		return nil
 	}
 	b.preferClipVideos()
-	unseen := b.unseenWeek(v.Week)
 	key := isoWeek(now)
-	catchup := b.state.WeekKey == key
-	if catchup && len(unseen) == 0 {
+	// Uma vez por semana ISO e pronto: clipe novo no Allstar no meio da semana
+	// não vira post no grupo, só aparece no site e no /clips.
+	if b.state.WeekKey == key {
 		return nil
 	}
+	unseen := b.unseenWeek(v.Week)
 	c := v.Week.Clip
 	fresh := !c.CreatedAt.IsZero() && now.Sub(c.CreatedAt) <= 8*24*time.Hour
-	if !catchup && len(unseen) == 0 {
+	if len(unseen) == 0 {
 		if b.state.WeekClip != "" && !fresh {
 			return nil
 		}
 		if c.ID == b.state.WeekClip {
 			b.state.WeekKey = key
-			return nil
 		}
-	}
-	if len(unseen) == 0 {
 		return nil
 	}
 	if v.ByID[c.SteamID] == nil && len(namedClips(v, unseen)) == 0 {
@@ -44,12 +42,10 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 	var outs []Out
 	var sent []allstar.Clip
 	featured := ""
-	if !catchup {
-		if best := bestUnseen(unseen); best != nil && v.ByID[best.SteamID] != nil && best.URL != "" {
-			outs = append(outs, clipVideo(*best, b.weekCaption(v, *best, v.Week), b.Site))
-			sent = append(sent, *best)
-			featured = best.ID
-		}
+	if best := bestUnseen(unseen); best != nil && v.ByID[best.SteamID] != nil && best.URL != "" {
+		outs = append(outs, clipVideo(*best, b.weekCaption(v, *best, v.Week), b.Site))
+		sent = append(sent, *best)
+		featured = best.ID
 	}
 	for _, clip := range unseen {
 		if clip.ID == featured || clip.URL == "" || v.ByID[clip.SteamID] == nil {
@@ -61,11 +57,11 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 	if len(outs) == 0 {
 		return nil
 	}
-	if !catchup {
-		b.state.WeekKey = key
-		b.state.WeekClip = c.ID
-		sent = append(sent, c)
-	}
+	b.state.WeekKey = key
+	b.state.WeekClip = c.ID
+	sent = append(sent, c)
+	// Tudo que estava na lista conta como visto, para não sair na semana seguinte.
+	sent = append(sent, unseen...)
 	b.markWeek(sent)
 	return outs
 }

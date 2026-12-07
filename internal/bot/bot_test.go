@@ -448,7 +448,7 @@ func TestWeekClipSendsOnceUntilANewWeekHasANewPlay(t *testing.T) {
 	}
 }
 
-func TestWeekCatchupListsUnseenLatestClips(t *testing.T) {
+func TestWeekDoesNotPostNewClipsMidWeek(t *testing.T) {
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)
 	defer srv.Close()
@@ -467,22 +467,12 @@ func TestWeekCatchupListsUnseenLatestClips(t *testing.T) {
 			Clip: allstar.Clip{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour), Play: 200},
 			Latest: []allstar.Clip{
 				{ID: "ja", Title: "já foi", SteamID: "1", URL: "https://media2.allstar.gg/ja.mp4", CreatedAt: now.Add(-48 * time.Hour)},
-				{ID: "novo", Title: "Mirage 1v4", SteamID: "2", URL: "https://media2.allstar.gg/novo.mp4", Thumb: "https://media2.allstar.gg/novo.jpg", CreatedAt: now.Add(-72 * time.Hour)},
+				{ID: "novo", Title: "Mirage 1v4", SteamID: "2", URL: "https://media2.allstar.gg/novo.mp4", CreatedAt: now.Add(-time.Hour)},
 			},
 		},
 	}, now)
-	got := ft.sentTo(-100)
-	if len(got) != 1 || !strings.Contains(got[0], "Shine") || !strings.Contains(got[0], "Mirage") || strings.Contains(got[0], "já foi") {
-		t.Fatalf("atualização: %q", got)
-	}
-	ft.mu.Lock()
-	if ft.sent[0]["_video"] != true || ft.sent[0]["_photo"] == true {
-		t.Fatal("clip novo tinha que ir como vídeo, sem capa")
-	}
-	ft.mu.Unlock()
-	b.OnView(context.Background(), b.view, now.Add(time.Minute))
-	if n := len(ft.sentTo(-100)); n != 1 {
-		t.Fatalf("não repete o vídeo: %d", n)
+	if got := ft.sentTo(-100); len(got) != 0 {
+		t.Fatalf("clipe novo no meio da semana foi pro grupo: %q", got)
 	}
 }
 
