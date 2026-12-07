@@ -10,13 +10,20 @@ type Profile struct {
 	TotalMatches    float64       `json:"total_matches"`
 	FirstMatchDate  *string       `json:"first_match_date"`
 	Name            string        `json:"name"`
-	Bans            []any         `json:"bans"`
+	Bans            []Ban         `json:"bans"`
 	Steam64ID       string        `json:"steam64_id"`
 	Ranks           Ranks         `json:"ranks"`
 	Rating          Rating        `json:"rating"`
 	Stats           Stats         `json:"stats"`
 	RecentMatches   []RecentMatch `json:"recent_matches"`
 	RecentTeammates []Teammate    `json:"recent_teammates"`
+}
+
+// Ban é um ban do próprio jogador em outra plataforma (FACEIT, ESEA...), como o Leetify informa.
+type Ban struct {
+	Platform         string `json:"platform"`
+	PlatformNickname string `json:"platform_nickname"`
+	BannedSince      string `json:"banned_since"`
 }
 
 type Ranks struct {
@@ -49,16 +56,21 @@ type Stats struct {
 	AccuracyEnemySpotted           *float64 `json:"accuracy_enemy_spotted"`
 	AccuracyHead                   *float64 `json:"accuracy_head"`
 	CounterStrafingGoodShotsRatio  *float64 `json:"counter_strafing_good_shots_ratio"`
+	CTOpeningAggressionSuccessRate *float64 `json:"ct_opening_aggression_success_rate"`
 	CTOpeningDuelSuccessPercentage *float64 `json:"ct_opening_duel_success_percentage"`
+	TOpeningAggressionSuccessRate  *float64 `json:"t_opening_aggression_success_rate"`
 	TOpeningDuelSuccessPercentage  *float64 `json:"t_opening_duel_success_percentage"`
+	FlashbangHitFoeAvgDuration     *float64 `json:"flashbang_hit_foe_avg_duration"`
 	FlashbangHitFoePerFlashbang    *float64 `json:"flashbang_hit_foe_per_flashbang"`
 	FlashbangHitFriendPerFlashbang *float64 `json:"flashbang_hit_friend_per_flashbang"`
 	FlashbangLeadingToKill         *float64 `json:"flashbang_leading_to_kill"`
 	FlashbangThrown                *float64 `json:"flashbang_thrown"`
 	HEFoesDamageAvg                *float64 `json:"he_foes_damage_avg"`
+	HEFriendsDamageAvg             *float64 `json:"he_friends_damage_avg"`
 	Preaim                         *float64 `json:"preaim"`
 	ReactionTimeMs                 *float64 `json:"reaction_time_ms"`
 	SprayAccuracy                  *float64 `json:"spray_accuracy"`
+	TradeKillOpportunitiesPerRound *float64 `json:"trade_kill_opportunities_per_round"`
 	TradeKillsSuccessPercentage    *float64 `json:"trade_kills_success_percentage"`
 	TradedDeathsSuccessPercentage  *float64 `json:"traded_deaths_success_percentage"`
 	UtilityOnDeathAvg              *float64 `json:"utility_on_death_avg"`
@@ -74,6 +86,12 @@ type RecentMatch struct {
 	MapName       string    `json:"map_name"`
 	LeetifyRating *float64  `json:"leetify_rating"`
 	Score         []float64 `json:"score"`
+	// Por partida, em /v3/profile: precisão em 0–100 e reação em ms.
+	Preaim               *float64 `json:"preaim"`
+	ReactionTimeMs       *float64 `json:"reaction_time_ms"`
+	AccuracyEnemySpotted *float64 `json:"accuracy_enemy_spotted"`
+	AccuracyHead         *float64 `json:"accuracy_head"`
+	SprayAccuracy        *float64 `json:"spray_accuracy"`
 }
 
 type Teammate struct {
@@ -111,12 +129,40 @@ type MatchPlayerStats struct {
 	DPR                *float64 `json:"dpr"`
 	TotalHSKills       float64  `json:"total_hs_kills"`
 	RoundsCount        float64  `json:"rounds_count"`
+	RoundsWon          float64  `json:"rounds_won"`
+	RoundsLost         float64  `json:"rounds_lost"`
+	Multi1k            float64  `json:"multi1k"`
+	Multi2k            float64  `json:"multi2k"`
 	Multi3k            float64  `json:"multi3k"`
 	Multi4k            float64  `json:"multi4k"`
 	Multi5k            float64  `json:"multi5k"`
 	LeetifyRating      *float64 `json:"leetify_rating"`
-	AccuracyHead       *float64 `json:"accuracy_head"`
+	CTLeetifyRating    *float64 `json:"ct_leetify_rating"`
+	TLeetifyRating     *float64 `json:"t_leetify_rating"`
 	FlashbangThrown    float64  `json:"flashbang_thrown"`
 	FlashbangHitFoe    float64  `json:"flashbang_hit_foe"`
 	FlashbangHitFriend float64  `json:"flashbang_hit_friend"`
+
+	// Em /v3/profile/matches a precisão vem em fração 0–1 e o tempo de reação em segundos.
+	Preaim                        *float64 `json:"preaim"`
+	ReactionTime                  *float64 `json:"reaction_time"`
+	Accuracy                      *float64 `json:"accuracy"`
+	AccuracyEnemySpotted          *float64 `json:"accuracy_enemy_spotted"`
+	AccuracyHead                  *float64 `json:"accuracy_head"`
+	SprayAccuracy                 *float64 `json:"spray_accuracy"`
+	CounterStrafingShotsGoodRatio *float64 `json:"counter_strafing_shots_good_ratio"`
+	UtilityOnDeathAvg             *float64 `json:"utility_on_death_avg"`
+	HEFoesDamageAvg               *float64 `json:"he_foes_damage_avg"`
+	HEFriendsDamageAvg            *float64 `json:"he_friends_damage_avg"`
+	HEThrown                      float64  `json:"he_thrown"`
+	MolotovThrown                 float64  `json:"molotov_thrown"`
+	SmokeThrown                   float64  `json:"smoke_thrown"`
+	FlashbangLeadingToKill        float64  `json:"flashbang_leading_to_kill"`
+	FlashbangHitFoeAvgDuration    *float64 `json:"flashbang_hit_foe_avg_duration"`
+	FlashAssist                   float64  `json:"flash_assist"`
+	RoundsSurvivedPercentage      *float64 `json:"rounds_survived_percentage"`
+	TradeKillOpportunities        float64  `json:"trade_kill_opportunities"`
+	TradeKillsSucceed             float64  `json:"trade_kills_succeed"`
+	TradedDeathOpportunities      float64  `json:"traded_death_opportunities"`
+	TradedDeathsSucceed           float64  `json:"traded_deaths_succeed"`
 }

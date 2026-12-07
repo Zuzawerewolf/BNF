@@ -1,7 +1,8 @@
 {{define "player"}}{{template "head" .}}
 {{$d := .}}{{$p := .P}}
-<div class="hero">
-  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
+<div class="hero{{if fifa $p}} has-fifa{{end}}">
+  {{template "fifa" .}}
+  <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}{{fx $p}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
   <div>
     <div class="hero-top">
       <div>
@@ -44,6 +45,7 @@
       <div class="bar">
         <div class="lbl">{{.Label}} <span>{{int .Value}}</span></div>
         <div class="track"><div class="fill" style="--w:{{width .Value 100}}"></div>{{if has .Avg}}<i class="avg" style="--a:{{width .Avg 100}}" title="Média da matilha: {{int .Avg}}"></i>{{end}}</div>
+        {{if has .Avg}}<small class="bar-note">média da matilha {{int .Avg}}{{if .Diff}} · <b>{{.Diff}}</b>{{end}}{{if .Rank}} · {{.Rank}}{{end}}</small>{{end}}
       </div>
       {{end}}
     </div>
@@ -54,7 +56,7 @@
   <div class="card">
     <div class="card-head"><h2 id="h-stats">Números do Leetify</h2></div>
     <div class="grid-stats">
-      {{range .Leetify}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">acima da média</small>{{else if eq .Cmp "down"}}<small class="cmp down">abaixo da média</small>{{end}}</div>{{end}}
+      {{range .Leetify}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">melhor que a média</small>{{else if eq .Cmp "down"}}<small class="cmp down">pior que a média</small>{{end}}</div>{{end}}
     </div>
   </div>
 </section>
@@ -64,7 +66,7 @@
   <div class="card">
     <div class="card-head"><h2 id="h-ours">Nas partidas recentes</h2><span class="tag ours">nossa conta</span></div>
     <div class="grid-stats">
-      {{range .Ours}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">acima da média</small>{{else if eq .Cmp "down"}}<small class="cmp down">abaixo da média</small>{{end}}</div>{{end}}
+      {{range .Ours}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">melhor que a média</small>{{else if eq .Cmp "down"}}<small class="cmp down">pior que a média</small>{{end}}</div>{{end}}
       <div><span class="k">Sequência</span><span class="v">{{streak $p.Streak}}</span></div>
     </div>
     {{if not $p.HistFrom.IsZero}}<p class="note">{{len $p.Matches}} partidas, de {{dt $p.HistFrom}} a {{dt $p.HistTo}}.</p>{{end}}
@@ -91,7 +93,7 @@
     <div class="card-head"><h2 id="h-mates">Com quem joga</h2></div>
     <ul class="rows compact">
       {{range $i, $m := $p.Mates}}{{if lt $i 6}}{{$q := $d.Player $m.ID}}
-      <li><a class="row" href="/player/{{$q.ID}}">
+      <li><a class="row{{fx $q}}" href="/player/{{$q.ID}}">
         <span class="av sm" style="--h:{{hue $q.ID}}">{{template "avatar" $q}}</span>
         <span class="who"><b>{{$q.Name}}</b><small>{{$m.Matches}} {{plural $m.Matches "partida" "partidas"}} juntos</small></span>
         {{if $m.WinsKnown}}<span class="val">{{pct $m.Wins $m.Matches}}<small>vitórias</small></span>{{end}}
@@ -138,18 +140,29 @@
 <section aria-labelledby="h-partidas">
   <div class="card">
     <div class="card-head"><h2 id="h-partidas">Partidas</h2></div>
-    <ul class="mlist">{{range .Recent}}{{template "match-row" .}}{{end}}</ul>
+    <ul class="mlist">{{range .Recent}}{{template "match-row" (mctx . $d false)}}{{end}}</ul>
     {{if .Older}}
     <details class="more">
       <summary>Mais {{len .Older}} partidas</summary>
-      <ul class="mlist">{{range .Older}}{{template "match-row" .}}{{end}}</ul>
+      <ul class="mlist">{{range .Older}}{{template "match-row" (mctx . $d false)}}{{end}}</ul>
     </details>
     {{end}}
   </div>
 </section>
 {{end}}
+
+{{if $p.Excluded}}
+<section aria-labelledby="h-fora">
+  <div class="card">
+    <div class="card-head"><h2 id="h-fora">Fora da conta</h2><span class="tag">tinha cheater</span></div>
+    <ul class="mlist">{{range $p.Excluded}}{{template "match-row" (mctx . $d true)}}{{end}}</ul>
+    <p class="note">Partidas que a matilha marcou como "tinha cheater". Não entram em K/D, forma, sequência, mapas, duplas nem na Nota do Grupo.</p>
+  </div>
+</section>
+{{end}}
 </div>
 </div>
+{{template "insights" .}}
 {{end}}
 {{if .Mine}}
 <section aria-labelledby="h-clips-p">
@@ -161,10 +174,11 @@
 {{end}}
 {{template "foot" .}}{{end}}
 
-{{define "match-row"}}
-<li>
-  <span>{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
-  <span class="what"><b>{{mapName .Map}}</b>{{if gt .Multi5k 0}}<span class="badge">ACE</span>{{else if gt .Multi4k 0}}<span class="badge">4K</span>{{end}}<small>{{source .DataSource}} · {{dt .FinishedAt}}</small><span class="line2">{{.Kills}}/{{.Deaths}}/{{.Assists}} · K/D {{kdOf .Kills .Deaths}} · DPR {{num .DPR 1}} · Rating {{signed .Rating 3}}</span></span>
-  <span class="r out-{{.Outcome}}">{{.MyScore}}–{{.TheirScore}}</span>
+{{define "match-row"}}{{$m := .M}}
+<li{{if .Marked}} class="marked"{{end}}>
+  <span>{{with mapIcon $m.Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
+  <span class="what"><b>{{mapName $m.Map}}</b>{{if .Marked}}<span class="badge cheat">cheater</span>{{end}}{{if gt $m.Multi5k 0}}<span class="badge">ACE</span>{{else if gt $m.Multi4k 0}}<span class="badge">4K</span>{{end}}<small>{{source $m.DataSource}} · {{dt $m.FinishedAt}}</small><span class="line2">{{$m.Kills}}/{{$m.Deaths}}/{{$m.Assists}} · K/D {{kdOf $m.Kills $m.Deaths}} · DPR {{num $m.DPR 1}} · Rating {{signed $m.Rating 3}}</span></span>
+  <span class="r out-{{$m.Outcome}}">{{$m.MyScore}}–{{$m.TheirScore}}</span>
+  {{if .Link}}<span class="mact">{{if .Marked}}<small>Marcada por {{.By}}.</small> <a href="{{.Link}}" rel="noopener">Desmarcar</a>{{else}}<a href="{{.Link}}" rel="noopener" title="Abre a Perfeitinha no Telegram para confirmar">Tinha cheater?</a>{{end}}</span>{{end}}
 </li>
 {{end}}

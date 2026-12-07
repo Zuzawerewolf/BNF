@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -137,14 +138,40 @@ func run(log *slog.Logger, listen string) error {
 	cachePath := filepath.Join(dataDir, "cache.json")
 	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
 
+	// As marcas de "tinha cheater" ficam num arquivo próprio e entram na view na hora de montar.
+	marks, err := store.OpenMarks(filepath.Join(dataDir, "cheaters.json"))
+	if err != nil {
+		log.Warn("cheaters.json ilegível, ignorando as marcas", "err", err)
+	}
+	site.Marking = b != nil
+
+	// publish roda no tick, no seguidor e na bot (depois de marcar). O mutex serializa os três e o
+	// snapshot das marcas é tirado dentro dele, então uma view mais velha nunca cobre a mais nova.
+	// A bot também recebe a view aqui, para responder certo desde o primeiro minuto.
+	var pubMu sync.Mutex
 	publish := func(s *store.Snapshot) *stats.View {
+		pubMu.Lock()
+		defer pubMu.Unlock()
 		now := time.Now().UTC()
-		s.Friends = list
-		v := stats.Build(s, now)
+		cp := *s
+		cp.Friends = list
+		cp.Cheaters = marks.Snapshot()
+		v := stats.Build(&cp, now)
 		if err := site.Update(v, now); err != nil {
 			log.Error("falha ao renderizar", "err", err)
 		}
+		if b != nil {
+			b.SetView(v)
+		}
 		return v
+	}
+	if b != nil {
+		b.Marks = marks
+		b.OnMarks = func() {
+			if s := ref.Current(); s != nil {
+				publish(s)
+			}
+		}
 	}
 
 	var cacheMtime time.Time
@@ -198,15 +225,37 @@ func run(log *slog.Logger, listen string) error {
 	// servem o site; a nova assume quando a antiga solta a trava.
 	go func() {
 		lock := filepath.Join(dataDir, "leader.lock")
+		lastMarksErr := ""
 		for {
 			unlock, err := tryLock(lock)
 			if err == nil {
 				log.Info("virei a instância que busca os dados")
+				// A outra instância pode ter gravado marcas nos últimos segundos.
+				if changed, err := marks.Reload(); err != nil {
+					log.Warn("cheaters.json ilegível", "err", err)
+				} else if changed {
+					if s := ref.Current(); s != nil {
+						publish(s)
+					}
+				}
 				lead(ctx, log, ref, publish, b, interval)
 				unlock()
 				return
 			}
-			// Enquanto não sou líder, acompanho o cache que a outra instância grava.
+			// Enquanto não sou líder, acompanho o cache e as marcas que a outra instância grava.
+			if changed, err := marks.Reload(); err != nil {
+				if err.Error() != lastMarksErr {
+					log.Warn("cheaters.json ilegível", "err", err)
+				}
+				lastMarksErr = err.Error()
+			} else {
+				lastMarksErr = ""
+				if changed {
+					if s := ref.Current(); s != nil {
+						publish(s)
+					}
+				}
+			}
 			if st, err := os.Stat(cachePath); err == nil && st.ModTime().After(cacheMtime) {
 				if s, err := store.Load(cachePath, time.Now().UTC()); err == nil {
 					ref.Seed(s)

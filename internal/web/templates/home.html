@@ -4,7 +4,7 @@
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
   <div class="pack-faces" aria-label="A matilha">
-    {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
+    {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
     {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}
   </div>
 </div>
@@ -15,11 +15,12 @@
   <h2 id="h-podio" class="skip">Pódio da Nota do Grupo</h2>
   <div class="podium">
     {{range $i, $e := first 3 $nota.Entries}}{{$p := $d.Player $e.ID}}
-    <a class="card pod{{if eq $i 0}} first{{end}}" href="/player/{{$p.ID}}">
+    <a class="card pod{{if eq $i 0}} first{{end}}{{fx $p}}" href="/player/{{$p.ID}}">
       {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
       <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
       <span class="ring tier-{{tier $p.Profile.Ranks.Premier}}"><span class="av {{if eq $i 0}}xl{{else}}lg{{end}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></span>
       <span class="name">{{$p.Name}}</span>
+      {{if eq $i 0}}<span class="title-tag alfa">Alfa Supremo</span>{{else if eq $i 2}}<span class="title-tag bottom">Bottom Favorito</span>{{end}}
       <span class="score">{{fmtv $e.Value 0 1}}<small>Nota do Grupo</small></span>
       {{template "prem" $p.Profile.Ranks.Premier}}
       {{template "form" $p.Form}}
@@ -35,7 +36,7 @@
   <p class="note">Gente que aparece nas partidas recentes do Zuza e não está na lista da matilha. Nome e foto vêm da Steam. Não entra na Nota do Grupo.</p>
   <div class="pack">
     {{range .V.Companions}}
-    <a class="card" href="/player/{{.ID}}">
+    <a class="card{{fx .}}" href="/player/{{.ID}}">
       <span class="av lg" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
       <span class="name">{{.Name}}</span>
       <span class="meta">{{.Together}} {{plural .Together "partida" "partidas"}} juntos</span>
@@ -61,7 +62,7 @@
       <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
     </div>
     {{else}}
-    <a class="card" href="/player/{{.P.ID}}">
+    <a class="card{{fx .P}}" href="/player/{{.P.ID}}">
       <span class="k">{{.Label}}</span>
       <span class="who"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.P.Name}}</span></span>
       <span class="v">{{.Value}}{{if .Sub}} <small>{{.Sub}}</small>{{end}}</span>
@@ -93,7 +94,7 @@
   <div class="sec-head"><h2 id="h-todos">A matilha toda</h2><a href="/nota">Como a nota funciona</a></div>
   <ol class="rows card">
     {{range .V.Players}}{{if .Available}}
-    <li><a class="row" href="/player/{{.ID}}">
+    <li><a class="row{{fx .}}" href="/player/{{.ID}}">
       <span class="pos">{{.Position}}</span>
       <span class="av" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
       <span class="who"><b>{{.Name}}</b><small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small><span class="mini"><i style="--w:{{width .ScoreValue 100}}"></i></span></span>
@@ -131,8 +132,9 @@
       <span class="res {{.Outcome}}">{{.MyScore}}–{{.TheirScore}}<small>{{outcome .Outcome}}</small></span>
       <span class="who">
         {{range .Players}}{{$p := $d.Player .ID}}
-        <a class="chip" href="/player/{{.ID}}"><span class="av" style="--h:{{hue .ID}}">{{template "avatar" $p}}</span>{{$p.Name}} <em>{{.Kills}}/{{.Deaths}}</em>{{if gt .Multi5k 0}} <span class="big">ACE</span>{{else if gt .Multi4k 0}} <span class="big">4K</span>{{end}}</a>
+        <a class="chip{{fx $p}}" href="/player/{{.ID}}"><span class="av" style="--h:{{hue .ID}}">{{template "avatar" $p}}</span>{{$p.Name}} <em>{{.Kills}}/{{.Deaths}}</em>{{if gt .Multi5k 0}} <span class="big">ACE</span>{{else if gt .Multi4k 0}} <span class="big">4K</span>{{end}}</a>
         {{end}}
+        {{$l := cheatlink $d .MatchID}}{{if $l}}<a class="cheat-link" href="{{$l}}" rel="noopener" title="Abre a Perfeitinha no Telegram para confirmar">Tinha cheater?</a>{{end}}
       </span>
     </li>
     {{end}}
@@ -143,4 +145,5 @@
 </section>
 </div>
 </div>
+<p class="molodoy">É Molodoy ou não é?</p>
 {{template "foot" .}}{{end}}

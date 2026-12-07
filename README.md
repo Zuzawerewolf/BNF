@@ -11,7 +11,7 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 - Com os dados, ele renderiza todas as páginas, comprime em gzip e troca o conjunto inteiro de uma vez. Uma visita lê HTML pronto da memória, com ETag e 304.
 - A página Clips pede ao Allstar os highlights de CS2 só de quem está em `data/friends.json`, na ordem que o Allstar considera melhor, com no máximo quatro por pessoa. Não usa chave. Se a busca falha, ficam os clips anteriores. O convite do time da matilha no Allstar fica nessa página.
 - O cache em disco (`DATA_DIR/cache.json`) faz o site voltar na hora quando o processo reinicia.
-- Sem CDN externa e com CSP fechado. O único script copia o link do clip e, na home, toca os vídeos de dois em dois (um por vez no celular). As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
+- Sem CDN externa e com CSP fechado. Os scripts são próprios (nada de biblioteca): `clip.js` cuida da aba Clips (filtros, play, copiar link) e da home (vídeos de dois em dois, um por vez no celular), e `charts.js` dá tooltip, troca de métrica e de período aos gráficos SVG do perfil, que o Go já entrega prontos. As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
 - Na troca de versão, as duas instâncias dividem a porta (`SO_REUSEPORT`) e uma trava em `DATA_DIR/leader.lock` garante que só uma delas busque dados e rode a bot. Cada instância tem o próprio `/healthz` em `HEALTH_LISTEN`.
 
 ## Diretrizes do Leetify
@@ -20,6 +20,18 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 - Toda página de jogador tem o link **View on Leetify**.
 - As métricas do Leetify aparecem com o nome em inglês e o valor como a API entrega, sem reescalar nem recalcular. O que é conta nossa (Nota do Grupo, K/D recente, aces, mapas, duplas) leva a marca `nossa`.
 - O cache dura no máximo 8 horas. Perfil que fica privado ou some da API é apagado na busca seguinte, e não guardamos histórico.
+
+## Nota do Grupo
+
+A conta fica em `internal/stats/score.go`, e a página `/nota` mostra a tabela inteira.
+
+1. Cada componente vira 0–100 numa régua fixa (não depende da matilha), travando nas pontas. Quando menor é melhor, a régua é invertida.
+2. A base é a média com peso: Premier Peak 1,5; Premier da temporada 1,4; HLTV Rating 1,35; Leetify Rating 1,3; Multikills 1,25; Flashbangs Leading to Kill 1,2; Aim 1,15; Utility 1,1; Positioning 1,1; Win Streak 1,05; e 1 para Head Accuracy, Reaction Time, Preaim, Spray Accuracy, Counter-Strafing, Trade Kill Success, Teammates Flashed per Flashbang e Winrate. Componente sem dado sai da conta junto com o peso.
+3. Bônus de volume: `6 × partidas ÷ (partidas + 250)`, com o total de partidas do Leetify.
+4. Quem está sem Premier perde 30 pontos.
+5. A nota fica entre 10 e 100.
+
+Premier Peak, HLTV Rating 1.0, Multikills e Win Streak são contas nossas. Multikills são os rounds com 3 kills ou mais a cada 100 rounds do `/matches` (régua 0 a 8). O Peak é o maior Premier entre o atual e as partidas recentes, porque a API não manda o pico e o cache não guarda histórico. O HLTV usa a fórmula pública do 1.0 sobre as partidas do `/matches`. A sequência sai das partidas recentes. Partida marcada como "tinha cheater" sai antes de chegar na conta.
 
 ## Rodar localmente
 
@@ -43,7 +55,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `HEALTH_LISTEN` | | `/healthz` só desta instância |
 | `FRIENDS_FILE` | `data/friends.json` embutido | lista de amigos alternativa |
 
-Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público. O campo opcional `telegram` é o @ (ou o id numérico) de quem está no grupo: a Perfeitinha só marca a pessoa no clipe da semana quando isso está preenchido, porque o Telegram não liga a conta da Steam a um membro do grupo.
+Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público. O campo opcional `telegram` é o @ (ou o id numérico) de quem está no grupo: a Perfeitinha só marca a pessoa no clipe da semana quando isso está preenchido, porque o Telegram não liga a conta da Steam a um membro do grupo. É também esse campo que libera quem pode marcar partida com cheater (veja abaixo).
 
 ## Testes
 
@@ -67,7 +79,17 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+Comandos: `/cheater` (só da matilha), `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+
+## Partidas com cheater
+
+O site só aceita GET e HEAD, então não há endpoint de escrita. Cada partida do histórico (perfil e feed da home) tem o botão **Tinha cheater?**, que abre a Perfeitinha com `?start=cheat_<id da partida>`. O botão só aparece com `TELEGRAM_BOT_TOKEN` e `TELEGRAM_BOT_USERNAME` preenchidos. Passo a passo:
+
+1. A bot só responde no privado e só a quem está em `data/friends.json` com o campo `telegram` (o @, sem diferenciar maiúsculas, ou o id numérico). O Telegram é quem diz quem clicou; o link não carrega permissão nenhuma. Prefira o **id numérico** do Telegram no `friends.json`: o @ pode ser trocado ou passar para outra pessoa, e o id não. O botão não aparece em partidas só de convidados (gente que joga com o Zuza e não está na lista).
+2. Ela mostra a partida (mapa, data, placar) e pergunta com botões **Marcar** ou **Cancelar**. Uma partida já marcada pergunta **Desmarcar** ou **Cancelar**. O id precisa ter o formato de id de partida e existir no histórico; há limite de 10 marcações a cada 10 minutos por pessoa.
+3. Ao confirmar, a marca (id, quem marcou, quando) vai para `DATA_DIR/cheaters.json`, fora do cache de 8 horas do Leetify, e o site é montado de novo na hora. A segunda instância do deploy percebe o arquivo em poucos segundos.
+4. A partida marcada sai de `Player.Matches` e de `recent_matches` de todo mundo que jogou nela, então K/D, forma, sequência, mapas, duplas, aces, feed e a Nota do Grupo são recalculados sem ela. Ela aparece no perfil em "Fora da conta", com o botão **Desmarcar**.
+5. `/cheater` (no privado) lista as marcadas com botão para desmarcar. As métricas agregadas do Leetify (Leetify Rating, Premier, Aim, Utility...) vêm prontas da API e não dá para tirar uma partida delas; a página avisa isso.
 
 ## Licença
 

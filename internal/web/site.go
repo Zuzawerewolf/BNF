@@ -69,11 +69,14 @@ type Site struct {
 	BaseURL string
 	Bot     string
 	Log     *slog.Logger
+	// Marking liga o botão "Tinha cheater?" nas partidas: só faz sentido com a bot no ar.
+	Marking bool
 
 	tmpl    *template.Template
 	static  map[string]*asset
 	cssPath string
 	jsPath  string
+	chartJS string
 	pages   atomic.Pointer[map[string]*asset]
 	ready   atomic.Bool
 	updated atomic.Int64
@@ -114,13 +117,17 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
 			return nil
 		}
-		if rel == "app.css" || rel == "clip.js" {
+		if rel == "app.css" || rel == "clip.js" || rel == "charts.js" {
 			sum := sha256.Sum256(body)
 			hashed := "/s/" + strings.TrimSuffix(rel, path.Ext(rel)) + "." + hex.EncodeToString(sum[:6]) + path.Ext(rel)
 			ctype := "text/css; charset=utf-8"
-			if rel == "clip.js" {
+			if rel == "clip.js" || rel == "charts.js" {
 				ctype = "text/javascript; charset=utf-8"
-				s.jsPath = hashed
+				if rel == "charts.js" {
+					s.chartJS = hashed
+				} else {
+					s.jsPath = hashed
+				}
 			} else {
 				s.cssPath = hashed
 			}
@@ -174,7 +181,7 @@ func (s *Site) render(name string, d pageData) ([]byte, error) {
 
 // Update renderiza todas as páginas de uma vez e troca o conjunto inteiro atomicamente.
 func (s *Site) Update(v *stats.View, now time.Time) error {
-	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot}
+	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, ChartJS: s.chartJS, BaseURL: s.BaseURL, Bot: s.Bot, Marking: s.Marking}
 	pages := map[string]*asset{}
 	add := func(p, name string, d pageData, status int) error {
 		body, err := s.render(name, d)

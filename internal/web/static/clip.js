@@ -67,14 +67,41 @@
     }
   }
 
+  function all(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+
+  // Aviso para leitor de tela (copiou, não deu certo...).
+  var live = null;
+  function say(msg) {
+    if (!live) {
+      live = document.createElement("div");
+      live.className = "sr-live";
+      live.setAttribute("role", "status");
+      live.setAttribute("aria-live", "polite");
+      document.body.appendChild(live);
+    }
+    live.textContent = "";
+    window.setTimeout(function () { live.textContent = msg; }, 40);
+  }
+
+  // Copiar link e copiar vídeo.
   document.addEventListener("click", function (ev) {
     var btn = ev.target.closest("button[data-copy]");
     if (!btn) return;
     var value = btn.getAttribute("data-copy") || "";
-    var label = btn.textContent;
+    var lbl = btn.querySelector(".lbl") || btn;
+    if (!btn.hasAttribute("data-label")) btn.setAttribute("data-label", lbl.textContent);
+    var label = btn.getAttribute("data-label");
     var mark = function () {
-      btn.textContent = "Copiado";
-      window.setTimeout(function () { btn.textContent = label; }, 1600);
+      lbl.textContent = "Copiado!";
+      btn.classList.add("is-done");
+      say("Copiado.");
+      window.clearTimeout(btn.copyTimer);
+      btn.copyTimer = window.setTimeout(function () {
+        lbl.textContent = label;
+        btn.classList.remove("is-done");
+      }, 1800);
     };
     var legacy = function () {
       var input = document.createElement("textarea");
@@ -88,6 +115,7 @@
       try { done = document.execCommand("copy"); } catch (e) { done = false; }
       document.body.removeChild(input);
       if (done) mark();
+      else say("Não deu para copiar. Tenta de novo.");
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(value).then(mark, legacy);
@@ -96,35 +124,259 @@
     }
   });
 
-  var filters = document.querySelector(".filters");
-  if (!filters) return;
-  var player = "";
-  var tag = "";
+  // Compartilhar e tela cheia só aparecem onde o navegador sabe fazer.
+  var canShare = !!navigator.share;
+  var fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled || (window.HTMLVideoElement && HTMLVideoElement.prototype.webkitEnterFullscreen));
+  all("[data-share]").forEach(function (b) { if (canShare) b.hidden = false; });
+  all("[data-full]").forEach(function (b) { if (fsOK) b.hidden = false; });
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-share]");
+    if (!btn || !navigator.share) return;
+    var p = navigator.share({
+      title: "Bad News Furs",
+      text: btn.getAttribute("data-share-text") || "",
+      url: btn.getAttribute("data-share-url") || ""
+    });
+    if (p && p.catch) p.catch(function () {});
+  });
+
+  // Menu "mais ações": fecha ao clicar fora, com Esc (devolvendo o foco) e depois de escolher uma ação.
+  function closeMenus(except) {
+    all("details.more-acts[open]").forEach(function (d) { if (d !== except) d.open = false; });
+  }
+  document.addEventListener("click", function (ev) {
+    var inside = ev.target.closest && ev.target.closest("details.more-acts");
+    closeMenus(inside);
+    var item = inside && ev.target.closest(".more-pop .act");
+    if (item && inside.open) {
+      // "Copiado!" ainda aparece por um instante antes de o menu fechar.
+      window.setTimeout(function () { inside.open = false; }, item.hasAttribute("data-copy") ? 900 : 0);
+    }
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    var open = document.querySelector("details.more-acts[open]");
+    if (!open) return;
+    open.open = false;
+    var sm = open.querySelector("summary");
+    if (sm) sm.focus();
+  });
+
+  // Vídeo: só carrega no clique, e um de cada vez.
+  function start(card) {
+    var v = card && card.querySelector("video");
+    if (!v) return null;
+    if (card.classList.contains("is-err")) v.load();
+    card.classList.remove("is-err");
+    var oops = card.querySelector(".oops");
+    if (oops) oops.hidden = true;
+    card.classList.add("is-playing");
+    v.controls = true;
+    var pr = v.play();
+    if (pr && pr.catch) pr.catch(function () {});
+    try { v.focus({ preventScroll: true }); } catch (e) { v.focus(); }
+    return v;
+  }
+  all(".clip .play").forEach(function (a) { a.setAttribute("role", "button"); });
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest(".clip .play");
+    if (!a) return;
+    ev.preventDefault();
+    start(a.closest(".clip"));
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== " " && ev.key !== "Spacebar") return;
+    var a = ev.target.closest && ev.target.closest(".clip .play");
+    if (!a) return;
+    ev.preventDefault();
+    start(a.closest(".clip"));
+  });
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-full]");
+    if (!btn) return;
+    var v = start(btn.closest(".clip"));
+    if (!v) return;
+    var go = v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen;
+    if (!go) return;
+    try {
+      var r = go.call(v);
+      if (r && r.catch) r.catch(function () {});
+    } catch (e) { /* o navegador não deixou */ }
+  });
+  document.addEventListener("play", function (ev) {
+    var t = ev.target;
+    if (!t || t.tagName !== "VIDEO") return;
+    all(".clip video").forEach(function (v) {
+      if (v !== t && !v.paused) v.pause();
+    });
+  }, true);
+  document.addEventListener("ended", function (ev) {
+    var t = ev.target;
+    if (!t || t.tagName !== "VIDEO") return;
+    var card = t.closest(".clip");
+    if (!card) return;
+    card.classList.remove("is-playing");
+    t.controls = false;
+  }, true);
+  document.addEventListener("error", function (ev) {
+    var t = ev.target;
+    if (!t || (t.tagName !== "VIDEO" && t.tagName !== "SOURCE")) return;
+    var card = t.closest(".clip");
+    if (!card) return;
+    card.classList.remove("is-playing");
+    card.classList.add("is-err");
+    var v = card.querySelector("video");
+    if (v) v.controls = false;
+    var oops = card.querySelector(".oops");
+    if (oops) oops.hidden = false;
+  }, true);
+
+  // Filtros e ordem da página de clips. O estado vai para a URL (?quem=&jogada=&ordem=).
+  var ui = document.querySelector("[data-clips-ui]");
+  var grid = ui && ui.querySelector("[data-clips]");
+  if (!grid) return;
+  var groups = {};
+  all(".chips[data-filter]", ui).forEach(function (g) { groups[g.getAttribute("data-filter")] = g; });
+  var sortEl = document.getElementById("clips-sort");
+  var countEl = document.getElementById("clips-count");
   var none = document.getElementById("clips-none");
-  function apply() {
-    var shown = 0;
-    Array.prototype.forEach.call(document.querySelectorAll(".clips .clip"), function (el) {
-      var tags = (el.getAttribute("data-tags") || "").split(/\s+/);
-      var ok = (!player || el.getAttribute("data-player") === player) && (!tag || tags.indexOf(tag) !== -1);
-      el.hidden = !ok;
-      if (!ok) {
-        var video = el.querySelector("video");
-        if (video) video.pause();
-      } else {
-        shown++;
+  var barClear = ui.querySelector(".fbar [data-clear]");
+  var cards = all(".clip", grid).map(function (el, i) {
+    return {
+      el: el,
+      pos: i,
+      player: el.getAttribute("data-player") || "",
+      tags: (el.getAttribute("data-tags") || "").split(/\s+/).filter(Boolean),
+      ts: +el.getAttribute("data-ts") || 0,
+      dur: +el.getAttribute("data-dur") || 0,
+      views: +el.getAttribute("data-views") || 0
+    };
+  });
+  var total = cards.length;
+  var state = { player: "", tag: "", sort: "" };
+  var sorts = { recentes: "ts", longos: "dur", vistos: "views" };
+
+  function matches(c, player, tag) {
+    return (!player || c.player === player) && (!tag || c.tags.indexOf(tag) !== -1);
+  }
+  function paint(key, group) {
+    if (!group) return;
+    var other = key === "player" ? state.tag : state.player;
+    all("button[data-value]", group).forEach(function (b) {
+      var val = b.getAttribute("data-value") || "";
+      var n = cards.filter(function (c) {
+        return key === "player" ? matches(c, val, other) : matches(c, other, val);
+      }).length;
+      var on = state[key] === val;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = n === 0 && !on;
+      var num = b.querySelector(".n");
+      if (num) num.textContent = n;
+      if (on && val && group.scrollWidth > group.clientWidth) {
+        // no celular a fila rola de lado: deixa o chip ativo à vista
+        var left = b.offsetLeft - 16;
+        var right = b.offsetLeft + b.offsetWidth + 16 - group.clientWidth;
+        if (left < group.scrollLeft) group.scrollLeft = left;
+        else if (right > group.scrollLeft) group.scrollLeft = right;
       }
     });
-    if (none) none.hidden = shown !== 0;
   }
-  filters.addEventListener("click", function (ev) {
-    var btn = ev.target.closest("button[data-value]");
-    if (!btn || !filters.contains(btn)) return;
-    Array.prototype.forEach.call(btn.parentNode.querySelectorAll("button"), function (b) {
-      b.classList.remove("is-on");
+  function write() {
+    var q = [];
+    if (state.player) q.push("quem=" + encodeURIComponent(state.player));
+    if (state.tag) q.push("jogada=" + encodeURIComponent(state.tag));
+    if (state.sort) q.push("ordem=" + encodeURIComponent(state.sort));
+    try {
+      history.replaceState(null, "", location.pathname + (q.length ? "?" + q.join("&") : "") + location.hash);
+    } catch (e) { /* sem history, segue sem URL */ }
+  }
+  function apply(announce) {
+    var shown = 0;
+    cards.forEach(function (c) {
+      var ok = matches(c, state.player, state.tag);
+      c.el.hidden = !ok;
+      if (ok) {
+        shown++;
+      } else {
+        var v = c.el.querySelector("video");
+        if (v && !v.paused) v.pause();
+      }
     });
-    btn.classList.add("is-on");
-    if (btn.parentNode.getAttribute("data-filter") === "player") player = btn.getAttribute("data-value") || "";
-    else tag = btn.getAttribute("data-value") || "";
+    var key = sorts[state.sort];
+    var list = cards.slice().sort(function (a, b) {
+      if (key && b[key] !== a[key]) return b[key] - a[key];
+      return a.pos - b.pos;
+    });
+    list.forEach(function (c) { grid.appendChild(c.el); });
+    paint("player", groups.player);
+    paint("tag", groups.tag);
+    if (sortEl) sortEl.value = state.sort;
+    var filtered = !!(state.player || state.tag);
+    if (barClear) barClear.hidden = !filtered;
+    if (none) none.hidden = shown !== 0;
+    grid.hidden = shown === 0;
+    if (countEl) {
+      countEl.innerHTML = "Mostrando <b>" + shown + "</b> de " + total + (total === 1 ? " clipe" : " clipes");
+    }
+    write();
+  }
+  function reset() {
+    state.player = "";
+    state.tag = "";
+    state.sort = "";
+  }
+  function known(key, val) {
+    var g = groups[key];
+    if (!val || !g) return "";
+    return all("button[data-value]", g).some(function (b) { return b.getAttribute("data-value") === val; }) ? val : "";
+  }
+  function targetCard() {
+    var id = location.hash.slice(1);
+    if (!id) return null;
+    try { id = decodeURIComponent(id); } catch (e) { /* usa como veio */ }
+    var el = document.getElementById(id);
+    return el && grid.contains(el) ? el : null;
+  }
+  function reveal() {
+    var el = targetCard();
+    if (!el) return;
+    if (el.hidden) {
+      reset();
+      apply();
+    }
+    el.scrollIntoView();
+  }
+
+  ui.addEventListener("click", function (ev) {
+    var clear = ev.target.closest("[data-clear]");
+    if (clear) {
+      reset();
+      apply();
+      say("Filtros limpos.");
+      var first = ui.querySelector(".chips button") || sortEl;
+      if (first) first.focus();
+      return;
+    }
+    var btn = ev.target.closest(".chips button[data-value]");
+    if (!btn || btn.disabled) return;
+    var key = btn.parentNode.getAttribute("data-filter") === "player" ? "player" : "tag";
+    var val = btn.getAttribute("data-value") || "";
+    state[key] = state[key] === val ? "" : val;
     apply();
   });
+  if (sortEl) {
+    sortEl.addEventListener("change", function () {
+      state.sort = sorts[sortEl.value] ? sortEl.value : "";
+      apply();
+    });
+  }
+
+  var q = new URLSearchParams(location.search);
+  state.player = known("player", q.get("quem"));
+  state.tag = known("tag", q.get("jogada"));
+  state.sort = sorts[q.get("ordem")] ? q.get("ordem") : "";
+  apply();
+  reveal();
+  window.addEventListener("hashchange", reveal);
 })();

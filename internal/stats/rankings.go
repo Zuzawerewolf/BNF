@@ -56,7 +56,7 @@ func prof(get func(*Player) *float64) func(*Player) *float64 {
 
 var Rankings = []RankingDef{
 	{ID: "nota", Title: "Nota do Grupo", Ours: true, Field: "nota", Desc: true, Unit: UnitPlain, Digits: 1,
-		Note: "A nossa nota de 0 a 100, comparando a matilha entre si.", Get: func(p *Player) *float64 { return p.ScoreValue() }},
+		Note: "A nossa nota de 10 a 100, juntando Premier, HLTV, Leetify e outros números, cada um com seu peso.", Get: func(p *Player) *float64 { return p.ScoreValue() }},
 	{ID: "premier", Title: "Premier", Field: "ranks.premier", Desc: true, Unit: UnitPremier,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Premier })},
 	{ID: "leetify", Title: "Leetify Rating", Field: "ranks.leetify", Desc: true, Unit: UnitSigned, Digits: 2,

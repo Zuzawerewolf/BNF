@@ -1,14 +1,14 @@
 {{define "nota"}}{{template "head" .}}
 <div class="intro">
   <h1>Como a Nota do Grupo funciona</h1>
-  <p>A Nota do Grupo é uma conta do BNF, não do Leetify. Ela compara a matilha entre si: 100 é o melhor do grupo naquele quesito, 0 é quem está mais atrás. Se a matilha muda, a nota de todo mundo muda junto.</p>
+  <p>A Nota do Grupo é uma conta do BNF, não do Leetify. Ela vai de 10 a 100 e junta Premier, HLTV Rating, Leetify Rating e outros números, cada um com o seu peso. Cada número tem uma régua fixa, então a sua nota não muda porque outra pessoa jogou.</p>
 </div>
 <section class="card">
   <div class="table-wrap">
-    <table>
-      <thead><tr><th scope="col">Componente</th><th scope="col">Campo do Leetify</th><th scope="col">Peso</th></tr></thead>
+    <table class="formula">
+      <thead><tr><th scope="col">Componente e de onde vem</th><th scope="col">Peso</th><th scope="col">Vale 0</th><th scope="col">Vale 100</th></tr></thead>
       <tbody>
-        {{range .Components}}<tr><td><b>{{.Label}}</b></td><td><code>{{.Field}}</code></td><td>{{printf "%.0f" .Weight}}</td></tr>{{end}}
+        {{range .Components}}<tr><td><b>{{.Label}}</b>{{if .Ours}} <span class="tag ours">nossa</span>{{end}}<small class="src"><code>{{.Field}}</code></small></td><td>{{printf "%g" .Weight}}×</td><td>{{printf "%g" .Lo}}</td><td>{{printf "%g" .Hi}}</td></tr>{{end}}
       </tbody>
     </table>
   </div>
@@ -16,11 +16,19 @@
 <section class="card">
   <div class="prose">
     <h2>A conta</h2>
-    <p>Para cada componente, o valor do jogador vira um número de 0 a 100 entre o menor e o maior valor da matilha: <code>(valor − menor) ÷ (maior − menor) × 100</code>. Se todo mundo tem o mesmo valor, conta 50.</p>
-    <p>A nota é a média desses números já na escala de 0 a 100, cada um com o peso da tabela. Leetify Rating e Premier pesam o mesmo. Quando um jogador não tem um dos valores, aquele peso sai da conta e o outro fica com a nota inteira. Ninguém perde ponto por dado que não existe.</p>
-    <p>O HLTV Rating entraria com peso 1. Ele foi feito para jogador profissional e, na nossa faixa, separa pouco quem joga junto. A API pública não manda esse número, e a fórmula oficial não é aberta. Não dá para calcular daqui sem inventar, então ele fica de fora até o campo existir.</p>
+    <p><b>1. Régua de cada número.</b> O valor do jogador vira um número de 0 a 100 pela régua da tabela: o valor da coluna "Vale 0" dá 0, o da coluna "Vale 100" dá 100, e o que passa das pontas fica na ponta. Em Reaction Time, Preaim e Teammates Flashed per Flashbang menor é melhor, então a régua é invertida. As réguas foram escolhidas para cobrir a faixa em que a matilha joga, e o Premier usa 30.000, onde começa a faixa dourada.</p>
+    <p><b>2. Média com peso.</b> A base é a média desses números, cada um com o peso da tabela. Quando um número não existe para o jogador, ele sai da conta junto com o peso. Dado que falta não vira 0.</p>
+    <p><b>3. Partidas.</b> Quem tem mais partidas no Leetify ganha um bônus pequeno: <code>6 × partidas ÷ (partidas + 250)</code>. Com 250 partidas são 3 pontos, com 1.000 são 4,8, e o bônus nunca passa de 6. Com o resto igual, quem joga mais fica na frente, sem abrir muita distância.</p>
+    <p><b>4. Sem Premier.</b> Quem aparece como "sem Premier" perde 30 pontos.</p>
+    <p><b>5. Limites.</b> A nota fica entre 10 e 100. Ninguém fica com zero.</p>
     <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
-    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, fica esse. Partida, mapa ou companheiro que só uma chave viu também entra. O nome da métrica continua o da API. Aim, Positioning e as outras métricas seguem nos ranks, fora da nota.</p>
+    <h2>O que é conta nossa</h2>
+    <p><b>Premier Peak</b> é o maior Premier que a API mostra: o atual e o de cada partida Premier entre as recentes. O pico de todos os tempos não vem da API, e o site não guarda histórico, então o pico fica limitado a essas partidas. <b>Premier (temporada atual)</b> é o Premier de agora, como o Leetify entrega.</p>
+    <p><b>HLTV Rating 1.0</b> não vem do Leetify. Ele é calculado com a fórmula pública do HLTV 1.0, somando as partidas recentes: kills por round, rounds em que o jogador sobreviveu e rounds com várias kills. Uma média de 1.00 é o jogador médio.</p>
+    <p><b>Multikills</b> conta, nas partidas recentes, quantos rounds o jogador fechou com 3 kills ou mais, a cada 100 rounds jogados. 8 ou mais a cada 100 vale 100.</p>
+    <p><b>Win Streak</b> é a sequência atual nas partidas recentes. Vitórias contam para cima e derrotas para baixo, então cinco derrotas seguidas valem 0 e cinco vitórias valem 100.</p>
+    <p>Partida marcada como "tinha cheater" sai de tudo isso: do HLTV, dos multikills, da sequência e do Premier das partidas. Os números que o Leetify manda prontos, como Leetify Rating e Aim, continuam como vieram.</p>
+    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, fica esse. Partida, mapa ou companheiro que só uma chave viu também entra. O nome da métrica continua o da API.</p>
   </div>
 </section>
 {{template "foot" .}}{{end}}

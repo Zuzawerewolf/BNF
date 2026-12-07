@@ -57,6 +57,7 @@
   </div>
 </footer>
 {{if .JS}}<script src="{{.JS}}" defer></script>{{end}}
+{{if and .P .ChartJS}}<script src="{{.ChartJS}}" defer></script>{{end}}
 </body>
 </html>
 {{end}}

@@ -1,0 +1,216 @@
+{{define "ix-tabs"}}{{if .}}<div class="ix-tabs" data-tabs="{{.ID}}">
+  {{if gt (len .Tabs) 1}}<div class="ix-seg" role="group" aria-label="{{.Label}}">{{range .Tabs}}<button type="button" class="ix-btn" data-tab="{{.ID}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}</div>{{end}}
+  {{range .Tabs}}<div class="ix-tabpanel" data-panel="{{.ID}}"{{if not .On}} hidden{{end}}>{{.HTML}}</div>{{end}}
+</div>{{end}}{{end}}
+
+{{define "ix-tile"}}<li class="ix-tile">
+  <div class="ix-th"><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span></div>
+  {{.Bullet}}
+  <small>{{if .Avg}}média da matilha {{.Avg}}{{if .Diff}} · <b class="cmp {{.Cls}}">{{.Diff}}</b>{{end}}{{if .Rank}} · {{.Rank}}{{end}}{{else}}sem média da matilha{{end}}{{if .Hint}} · {{.Hint}}{{end}}</small>
+</li>{{end}}
+
+{{define "insights"}}{{with .Ix}}{{$d := $}}
+<div class="ix" id="analises" data-ix>
+  <div class="sec-head"><h2 id="h-ix">Análises do perfil</h2></div>
+  <p class="ix-note card">Rating, Premier, Aim e as demais métricas do perfil vêm prontas do Leetify e não dá para tirar uma partida marcada como cheater delas; só as contas nossas (K/D, forma, sequência, mapas, duplas, Nota do Grupo) descontam.</p>
+
+  <div class="ix-layout">
+    {{with .Trend}}
+    <section class="ix-wide" aria-labelledby="h-ix-trend">
+      <div class="card ix-trend" data-trend>
+        <div class="card-head"><h2 id="h-ix-trend">Partida a partida</h2><span class="meta">{{$.Ix.Matches}} {{plural $.Ix.Matches "partida" "partidas"}}</span></div>
+        <div class="ix-ctl" hidden data-ctl>
+          <div class="ix-seg ix-seg-scroll" role="group" aria-label="Métrica">
+            {{range .Metrics}}<button type="button" class="ix-btn" data-metric="{{.ID}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}
+          </div>
+          {{if .Periods}}<div class="ix-seg" role="group" aria-label="Período">
+            <span class="ix-cap">Últimas</span>{{range .Periods}}<button type="button" class="ix-btn" data-period="{{.N}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">{{.Label}}</button>{{end}}
+          </div>{{end}}
+          <div class="ix-seg ix-legend" role="group" aria-label="Linhas do gráfico">
+            <button type="button" class="ix-btn" data-toggle="line" aria-pressed="true"><i class="sw line"></i>Linha</button>
+            <button type="button" class="ix-btn" data-toggle="ma" aria-pressed="true"><i class="sw ma"></i>Média móvel (5)</button>
+            <button type="button" class="ix-btn" data-toggle="avg" aria-pressed="true"><i class="sw avg"></i>Média do período</button>
+          </div>
+        </div>
+        {{range .Metrics}}
+        <div class="ix-panel" data-panel="{{.ID}}"{{if not .On}} hidden{{end}}>
+          <h3 class="ix-ph">{{.Label}}{{if .Ours}} <span class="tag ours">nossa</span>{{end}}</h3>
+          <div class="ix-scroll">{{.Svg}}</div>
+          {{range .Sums}}{{if .Items}}<dl class="ix-sums" data-sum="{{.N}}"{{if not .On}} hidden{{end}}>{{range .Items}}<div><dt>{{.K}}</dt><dd class="{{.Cls}}">{{.V}}</dd><small>{{.Sub}}</small></div>{{end}}</dl>{{end}}{{end}}
+        </div>
+        {{end}}
+        <p class="note"><i class="sw w"></i>vitória <i class="sw l"></i>derrota{{if .Banned}} <i class="sw b"></i>partida com jogador banido{{end}}. Precisão em % e reação em ms, como no perfil. O tracejado é a média do período e o pontilhado, a média móvel.</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Rating}}
+    <section aria-labelledby="h-ix-rating">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-rating">Rating por área</h2><span class="meta">traço = média da matilha</span></div>
+        <ul class="ix-tiles">{{range .Rating}}{{template "ix-tile" .}}{{end}}</ul>
+        <p class="note">Os valores são os do Leetify, como vieram. A média da matilha é a de todo mundo do ranking, a mesma em qualquer perfil.</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if or .CT .CTOurs}}
+    <section aria-labelledby="h-ix-ct">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-ct">CT vs T</h2></div>
+        {{if .CT}}<div class="ix-block"><h3>Leetify Rating no perfil</h3>{{.CT}}<p class="ix-cap2">traço = média da matilha</p></div>{{end}}
+        {{if .CTOurs}}<div class="ix-block"><h3>Nas partidas <span class="tag ours">nossa</span></h3>{{.CTOurs}}<p class="ix-cap2">média do rating de cada lado nas partidas do /matches</p></div>{{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Aim}}
+    <section aria-labelledby="h-ix-aim">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-aim">Aim</h2><span class="meta">tudo do perfil do Leetify</span></div>
+        <ul class="ix-tiles">{{range .Aim}}{{template "ix-tile" .}}{{end}}</ul>
+        <p class="note">Na tendência lá em cima dá para ver cada uma dessas por partida.</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if or .Util .Nades}}
+    <section aria-labelledby="h-ix-util">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-util">Utility</h2><span class="meta">tudo do perfil do Leetify</span></div>
+        {{if .Util}}<ul class="ix-tiles">{{range .Util}}{{template "ix-tile" .}}{{end}}</ul>{{end}}
+        {{if .Nades}}<div class="ix-block"><h3>Granadas por partida <span class="tag ours">nossa</span></h3>{{.Nades}}</div>{{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if or .Open .Trades}}
+    <section aria-labelledby="h-ix-open">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-open">Opening e trades</h2></div>
+        {{if .Open}}<div class="ix-block"><h3>Opening</h3>{{.Open}}<p class="ix-cap2">traço = média da matilha</p></div>{{end}}
+        {{if .Trades}}<ul class="ix-tiles">{{range .Trades}}{{template "ix-tile" .}}{{end}}</ul>{{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Ranks}}
+    <section aria-labelledby="h-ix-ranks">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-ranks">Ranks</h2></div>
+        <ul class="ix-ranks">
+          {{range .Ranks}}<li><span class="k">{{.Label}}</span><span class="v">{{if .Icon}}<img src="{{.Icon}}" alt="" width="59" height="24" loading="lazy">{{end}}{{.Value}}</span>{{if or .Sub .Rank}}<small>{{.Sub}}{{if and .Sub .Rank}} · {{end}}{{.Rank}}{{if .Rank}} na matilha{{end}}</small>{{end}}</li>{{end}}
+        </ul>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Multi}}
+    <section aria-labelledby="h-ix-multi">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-multi">Multi-kills</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{template "ix-tabs" .Multi}}</div>
+        <p class="note">Quantos rounds terminaram com 1, 2, 3, 4 ou 5 kills do jogador, somando as partidas.</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Maps}}
+    <section aria-labelledby="h-ix-maps">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-maps">Mapas</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{template "ix-tabs" .Maps}}</div>
+        <p class="note">Até os 8 mapas com mais partidas. No aproveitamento, a linha no meio marca 50%.</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Modes}}
+    <section aria-labelledby="h-ix-modes">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-modes">Por modo de jogo</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{template "ix-tabs" .Modes}}</div>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Heat}}
+    <section aria-labelledby="h-ix-heat">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-heat">Quando joga</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{template "ix-tabs" .Heat}}</div>
+        <p class="note">Dia da semana e faixa de horário, no horário de Brasília. Quanto mais forte a cor, mais partidas (ou mais longe de 50% e de zero).</p>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Mates}}
+    <section aria-labelledby="h-ix-mates">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-mates">Duplas</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{template "ix-tabs" .Mates}}</div>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Seq}}
+    <section aria-labelledby="h-ix-seq">
+      <div class="card">
+        <div class="card-head"><h2 id="h-ix-seq">Sequência de resultados</h2><span class="tag ours">nossa conta</span></div>
+        <div class="ix-body">{{.Seq}}
+          <p class="ix-cap2"><i class="sw w"></i>vitória <i class="sw l"></i>derrota <i class="sw t"></i>empate · da mais antiga (canto de cima) para a mais nova</p>
+        </div>
+        <dl class="ix-sums ix-sums-3">
+          <div><dt>Agora</dt><dd>{{streak $d.P.Streak}}</dd></div>
+          <div><dt>Maior sequência de vitórias</dt><dd>{{.BestWin}}</dd></div>
+          <div><dt>Maior sequência de derrotas</dt><dd>{{.WorstRun}}</dd></div>
+        </dl>
+      </div>
+    </section>
+    {{end}}
+
+    {{with .Banned}}
+    <section class="ix-wide" aria-labelledby="h-ix-ban">
+      <div class="card ix-ban">
+        <div class="card-head"><h2 id="h-ix-ban">Partidas com banido</h2><span class="tag">marca do Leetify</span></div>
+        <p class="ix-bannote">A API do Leetify só informa que a partida teve algum jogador banido, não quem foi nem de que time. Essa marca é do próprio Leetify; a matilha também pode marcar outras partidas à parte, e isso não entra nestas contas.</p>
+        {{if .Total}}
+          {{if .Count}}
+          <div class="ix-kpis">
+            <div><span class="k">Partidas com banido</span><span class="v">{{.Count}}</span><small>de {{.Total}} {{plural .Total "partida" "partidas"}}</small></div>
+            <div><span class="k">Do histórico</span><span class="v">{{.Pct}}</span><small>das partidas do /matches</small></div>
+          </div>
+          {{if .Few}}<p class="note">Foram só {{.Count}} {{plural .Count "partida" "partidas"}}, então não dá para concluir muita coisa dessas comparações.</p>{{end}}
+          <div class="table-wrap ix-cmp">
+            <table>
+              <caption class="ix-cap2">Com banido contra sem banido, nas partidas do jogador <span class="tag ours">nossa conta</span></caption>
+              <thead><tr><th scope="col"></th><th scope="col">Com banido</th><th scope="col">Sem banido</th></tr></thead>
+              <tbody>{{range .Cmp}}<tr><th scope="row">{{.Label}}</th><td{{if eq .Better "with"}} class="ix-good"{{end}}>{{.With}}</td><td{{if eq .Better "without"}} class="ix-good"{{end}}>{{.Without}}</td></tr>{{end}}</tbody>
+            </table>
+          </div>
+          <div class="ix-block"><h3>Linha do tempo</h3><div class="ix-scroll">{{.Timeline}}</div><p class="ix-cap2"><i class="sw b"></i>partida com banido (verde = vitória, vermelho = derrota); os traços cinza são as outras partidas</p></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Quando</th><th scope="col">Mapa</th><th scope="col">Modo</th><th scope="col">Placar</th><th scope="col">K/D</th><th scope="col">Rating</th></tr></thead>
+              <tbody>{{range .List}}<tr><td>{{.Date}}</td><td>{{.Map}}</td><td>{{.Source}}</td><td class="out-{{.Outcome}}">{{.Score}}</td><td>{{.KD}}</td><td>{{.Rating}}</td></tr>{{end}}</tbody>
+            </table>
+          </div>
+          {{if .More}}<details class="more">
+            <summary>Mais {{len .More}} {{plural (len .More) "partida" "partidas"}}</summary>
+            <div class="table-wrap"><table><tbody>{{range .More}}<tr><td>{{.Date}}</td><td>{{.Map}}</td><td>{{.Source}}</td><td class="out-{{.Outcome}}">{{.Score}}</td><td>{{.KD}}</td><td>{{.Rating}}</td></tr>{{end}}</tbody></table></div>
+          </details>{{end}}
+          {{else}}
+          <div class="ix-clean"><svg aria-hidden="true"><use href="#paw"/></svg><p>{{if eq .Total 1}}A única partida do histórico não teve jogador banido.{{else}}Nenhuma das {{.Total}} partidas do histórico teve jogador banido.{{end}} Tudo limpinho por aqui.</p></div>
+          {{end}}
+        {{end}}
+        <div class="ix-block">
+          <h3>Bans no perfil do jogador</h3>
+          {{if .Bans}}<ul class="ix-bans">{{range .Bans}}<li><b>{{.Platform}}</b> · {{.Nick}}{{if .Since}} · desde {{.Since}}{{end}}</li>{{end}}</ul>
+          {{else}}<p class="ix-cap2">O Leetify não registra nenhum ban em outras plataformas para este perfil.</p>{{end}}
+        </div>
+      </div>
+    </section>
+    {{end}}
+  </div>
+</div>
+{{end}}{{end}}

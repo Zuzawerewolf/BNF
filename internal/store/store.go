@@ -39,6 +39,8 @@ type PlayerMatch struct {
 	Rounds      int       `json:"rounds"`
 	Damage      int       `json:"damage"`
 	MVPs        int       `json:"mvps"`
+	Multi1k     int       `json:"multi1k"`
+	Multi2k     int       `json:"multi2k"`
 	Multi3k     int       `json:"multi3k"`
 	Multi4k     int       `json:"multi4k"`
 	Multi5k     int       `json:"multi5k"`
@@ -47,6 +49,35 @@ type PlayerMatch struct {
 	FlashThrown int       `json:"flash_thrown"`
 	FlashFoe    int       `json:"flash_foe"`
 	FlashFriend int       `json:"flash_friend"`
+
+	// Detalhes do /matches para os gráficos do perfil. Ficam como a API entrega: precisão em fração 0–1
+	// e reação em segundos. Cache antigo não tem; Full diz se esta linha já veio com eles.
+	Full           bool     `json:"full,omitempty"`
+	Preaim         *float64 `json:"preaim,omitempty"`
+	ReactionTime   *float64 `json:"reaction_time,omitempty"`
+	Accuracy       *float64 `json:"accuracy,omitempty"`
+	AccuracySpot   *float64 `json:"accuracy_spotted,omitempty"`
+	AccuracyHead   *float64 `json:"accuracy_head,omitempty"`
+	SprayAccuracy  *float64 `json:"spray_accuracy,omitempty"`
+	CounterStrafe  *float64 `json:"counter_strafing,omitempty"`
+	UtilityOnDeath *float64 `json:"utility_on_death,omitempty"`
+	HEFoes         *float64 `json:"he_foes,omitempty"`
+	HEFriends      *float64 `json:"he_friends,omitempty"`
+	FlashDuration  *float64 `json:"flash_duration,omitempty"`
+	Survived       *float64 `json:"survived,omitempty"`
+	CTRating       *float64 `json:"ct_rating,omitempty"`
+	TRating        *float64 `json:"t_rating,omitempty"`
+	HEThrown       int      `json:"he_thrown,omitempty"`
+	MolotovThrown  int      `json:"molotov_thrown,omitempty"`
+	SmokeThrown    int      `json:"smoke_thrown,omitempty"`
+	FlashKills     int      `json:"flash_kills,omitempty"`
+	FlashAssists   int      `json:"flash_assists,omitempty"`
+	RoundsWon      int      `json:"rounds_won,omitempty"`
+	RoundsLost     int      `json:"rounds_lost,omitempty"`
+	TradeKillOpp   int      `json:"trade_kill_opp,omitempty"`
+	TradeKills     int      `json:"trade_kills,omitempty"`
+	TradedDeathOpp int      `json:"traded_death_opp,omitempty"`
+	TradedDeaths   int      `json:"traded_deaths,omitempty"`
 }
 
 type Entry struct {
@@ -68,6 +99,9 @@ type Snapshot struct {
 	Clips      []allstar.Clip          `json:"clips,omitempty"`
 	ClipsAt    time.Time               `json:"clips_at,omitempty"`
 	Week       *allstar.Week           `json:"week,omitempty"`
+	// Cheaters são as partidas que a matilha marcou como "tinha cheater". Vem de marks.go
+	// na hora de montar a view, e não vai para o cache em disco.
+	Cheaters map[string]Mark `json:"-"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -78,7 +112,10 @@ func (s *Snapshot) Expire(now time.Time) {
 			continue
 		}
 		if e.Matches != nil && now.Sub(e.MatchesAt) > MaxAge {
-			e.Matches = nil
+			// O Entry pode ser o mesmo de um snapshot que já está sendo lido: troca por uma cópia.
+			cp := *e
+			cp.Matches = nil
+			s.Entries[id] = &cp
 		}
 	}
 }
@@ -131,6 +168,13 @@ func (r *Refresher) LastUpdated() time.Time {
 		return time.Time{}
 	}
 	return r.last.UpdatedAt
+}
+
+// Current devolve o último snapshot, ou nil se ainda não houve nenhum.
+func (r *Refresher) Current() *Snapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last
 }
 
 func (r *Refresher) Seed(s *Snapshot) {
@@ -548,9 +592,20 @@ func Trim(ms []leetify.Match, id string, outcomes map[string]string) []PlayerMat
 			ID: m.ID, FinishedAt: t, Map: m.MapName, DataSource: m.DataSource, Banned: m.HasBannedPlayer,
 			Kills: int(me.TotalKills), Deaths: int(me.TotalDeaths), Assists: int(me.TotalAssists),
 			HSKills: int(me.TotalHSKills), Rounds: int(me.RoundsCount), Damage: int(me.TotalDamage),
-			MVPs: int(me.MVPs), Multi3k: int(me.Multi3k), Multi4k: int(me.Multi4k), Multi5k: int(me.Multi5k),
+			MVPs: int(me.MVPs), Multi1k: int(me.Multi1k), Multi2k: int(me.Multi2k), Multi3k: int(me.Multi3k), Multi4k: int(me.Multi4k), Multi5k: int(me.Multi5k),
 			Rating: me.LeetifyRating, DPR: me.DPR,
 			FlashThrown: int(me.FlashbangThrown), FlashFoe: int(me.FlashbangHitFoe), FlashFriend: int(me.FlashbangHitFriend),
+
+			Full: true, Preaim: me.Preaim, ReactionTime: me.ReactionTime, Accuracy: me.Accuracy,
+			AccuracySpot: me.AccuracyEnemySpotted, AccuracyHead: me.AccuracyHead, SprayAccuracy: me.SprayAccuracy,
+			CounterStrafe: me.CounterStrafingShotsGoodRatio, UtilityOnDeath: me.UtilityOnDeathAvg,
+			HEFoes: me.HEFoesDamageAvg, HEFriends: me.HEFriendsDamageAvg, FlashDuration: me.FlashbangHitFoeAvgDuration,
+			Survived: me.RoundsSurvivedPercentage, CTRating: me.CTLeetifyRating, TRating: me.TLeetifyRating,
+			HEThrown: int(me.HEThrown), MolotovThrown: int(me.MolotovThrown), SmokeThrown: int(me.SmokeThrown),
+			FlashKills: int(me.FlashbangLeadingToKill), FlashAssists: int(me.FlashAssist),
+			RoundsWon: int(me.RoundsWon), RoundsLost: int(me.RoundsLost),
+			TradeKillOpp: int(me.TradeKillOpportunities), TradeKills: int(me.TradeKillsSucceed),
+			TradedDeathOpp: int(me.TradedDeathOpportunities), TradedDeaths: int(me.TradedDeathsSucceed),
 		}
 		for _, ts := range m.TeamScores {
 			if ts.TeamNumber == me.InitialTeamNumber {
