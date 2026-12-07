@@ -67,7 +67,7 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. A mesma mensagem lista os clips mais novos. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
 
 ## Licença
 

@@ -154,7 +154,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
 	events := Diff(v, b.state, now, b.Site)
-	week := b.claimWeek(v, now)
+	weeks := b.claimWeek(v, now)
 	chats := make([]int64, 0, len(b.state.Chats))
 	for id := range b.state.Chats {
 		chats = append(chats, id)
@@ -168,9 +168,9 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	if len(events) > 0 {
 		b.sendEvents(ctx, chats, events)
 	}
-	if week != nil {
+	for _, week := range weeks {
 		for _, id := range chats {
-			b.sendOut(ctx, id, *week, 0)
+			b.sendOut(ctx, id, week, 0)
 		}
 	}
 }
@@ -329,7 +329,6 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 	case "clip":
 		if v.Week != nil {
 			o.Video = v.Week.Clip.URL
-			o.Photo = v.Week.Clip.Thumb
 			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, back}
 		}
 	case "partidas", "mapas", "dupla", "duplas", "meme":

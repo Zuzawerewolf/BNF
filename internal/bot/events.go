@@ -11,16 +11,17 @@ import (
 )
 
 type State struct {
-	Offset    int64             `json:"offset"`
-	Chats     map[int64]string  `json:"chats"`
-	Leaders   map[string]string `json:"leaders"`
-	Premier   map[string]int    `json:"premier"`
-	Podium    []string          `json:"podium"`
-	Announced map[string]int64  `json:"announced"`
-	Ready     bool              `json:"ready"`
-	WeekKey   string            `json:"week_key,omitempty"`
-	WeekClip  string            `json:"week_clip,omitempty"`
-	WeekSeen  []string          `json:"week_seen,omitempty"`
+	Offset     int64             `json:"offset"`
+	Chats      map[int64]string  `json:"chats"`
+	Leaders    map[string]string `json:"leaders"`
+	Premier    map[string]int    `json:"premier"`
+	Podium     []string          `json:"podium"`
+	Announced  map[string]int64  `json:"announced"`
+	Ready      bool              `json:"ready"`
+	WeekKey    string            `json:"week_key,omitempty"`
+	WeekClip   string            `json:"week_clip,omitempty"`
+	WeekSeen   []string          `json:"week_seen,omitempty"`
+	ClipVideos bool              `json:"clip_videos,omitempty"`
 }
 
 func NewState() *State {

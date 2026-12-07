@@ -2,7 +2,6 @@ package bot
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
@@ -11,13 +10,14 @@ import (
 
 var brt = time.FixedZone("BRT", -3*60*60)
 
-// claimWeek devolve o aviso da semana. O melhor vai em vídeo. Os outros clips novos
-// vão na mesma mensagem. Na semana em que o melhor já foi, manda só os que faltaram.
-// Clip velho, já anunciado, não se repete.
-func (b *Bot) claimWeek(v *stats.View, now time.Time) *Out {
+// claimWeek devolve um vídeo por clip. O melhor da semana vem primeiro, com a
+// explicação da conta. Os outros vão em seguida, cada um no próprio vídeo.
+// Capa parada não entra: imagem não mostra a jogada. Clip já anunciado não se repete.
+func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 	if len(b.state.Chats) == 0 || v == nil || v.Week == nil || v.Week.Clip.ID == "" {
 		return nil
 	}
+	b.preferClipVideos()
 	unseen := b.unseenWeek(v.Week)
 	key := isoWeek(now)
 	catchup := b.state.WeekKey == key
@@ -41,37 +41,58 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) *Out {
 	if v.ByID[c.SteamID] == nil && len(namedClips(v, unseen)) == 0 {
 		return nil
 	}
-	b.markWeek(unseen)
+	var outs []Out
+	var sent []allstar.Clip
+	featured := ""
+	if !catchup {
+		if best := bestUnseen(unseen); best != nil && v.ByID[best.SteamID] != nil && best.URL != "" {
+			outs = append(outs, clipVideo(*best, weekCaption(v, *best, v.Week, b.Site), b.Site))
+			sent = append(sent, *best)
+			featured = best.ID
+		}
+	}
+	for _, clip := range unseen {
+		if clip.ID == featured || clip.URL == "" || v.ByID[clip.SteamID] == nil {
+			continue
+		}
+		outs = append(outs, clipVideo(clip, clipLine(v, clip, b.Site), b.Site))
+		sent = append(sent, clip)
+	}
+	if len(outs) == 0 {
+		return nil
+	}
 	if !catchup {
 		b.state.WeekKey = key
 		b.state.WeekClip = c.ID
-		b.markWeek([]allstar.Clip{c})
+		sent = append(sent, c)
 	}
-	video := ""
-	if !catchup {
-		if best := bestUnseen(unseen); best != nil && v.ByID[best.SteamID] != nil {
-			video = best.URL
-			c = *best
-		}
+	b.markWeek(sent)
+	return outs
+}
+
+// preferClipVideos esquece o aviso que saiu só com capa, para esses clips
+// irem em vídeo uma vez. O clip da semana, que já foi vídeo, continua visto.
+func (b *Bot) preferClipVideos() {
+	if b.state.ClipVideos {
+		return
 	}
-	text := weekCaption(v, c, v.Week, unseen, b.Site, catchup)
-	if text == "" {
-		return nil
+	b.state.ClipVideos = true
+	if b.state.WeekClip == "" {
+		b.state.WeekSeen = nil
+		return
 	}
-	o := &Out{
-		Text: text,
+	b.state.WeekSeen = []string{b.state.WeekClip}
+}
+
+func clipVideo(c allstar.Clip, text, site string) Out {
+	return Out{
+		Text:  text,
+		Video: c.URL,
 		KB: Keyboard{{
-			{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + c.ID},
+			{Text: "🌐 Ver no site", URL: site + "/clips#c-" + c.ID},
 			{Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + c.ID},
 		}},
 	}
-	if video != "" {
-		o.Video = video
-		o.Photo = c.Thumb
-	} else if len(unseen) > 0 {
-		o.Photo = unseen[0].Thumb
-	}
-	return o
 }
 
 func (b *Bot) unseenWeek(w *allstar.Week) []allstar.Clip {
@@ -149,44 +170,21 @@ func weekReply(v *stats.View, site string) string {
 	if v == nil || v.Week == nil || v.Week.Clip.ID == "" {
 		return "Ainda não tenho um clip da semana da matilha."
 	}
-	return weekCaption(v, v.Week.Clip, v.Week, v.Week.Latest, site, false)
+	return weekCaption(v, v.Week.Clip, v.Week, site)
 }
 
-func weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week, clips []allstar.Clip, site string, catchup bool) string {
-	var b strings.Builder
-	if catchup {
-		b.WriteString("Últimos clips da matilha 🐾\n")
-	} else {
-		name := clipName(v, featured.SteamID)
-		when := "De " + day(w.From) + " a " + day(w.To)
-		if day(w.From) == day(w.To) {
-			when = "Em " + day(w.To)
-		}
-		fmt.Fprintf(&b, "Clip da semana 🐾 <b>%s</b> — %s.\n%s essa foi a jogada mais forte da matilha. A conta leva kills, clutch e headshot, e deixa view e bônus de gravação de fora.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-			esc(name), esc(featured.Title), when, site, featured.ID)
+func weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week, site string) string {
+	when := "De " + day(w.From) + " a " + day(w.To)
+	if day(w.From) == day(w.To) {
+		when = "Em " + day(w.To)
 	}
-	var lines []string
-	for _, c := range clips {
-		if !catchup && c.ID == featured.ID {
-			continue
-		}
-		if v.ByID[c.SteamID] == nil {
-			continue
-		}
-		lines = append(lines, fmt.Sprintf("• <b>%s</b> — %s · %s · <a href=\"%s/clips#c-%s\">ver</a>",
-			esc(clipName(v, c.SteamID)), esc(c.Title), day(c.CreatedAt), site, c.ID))
-	}
-	if len(lines) > 0 {
-		if !catchup {
-			b.WriteString("\n\nÚltimos:")
-		}
-		b.WriteString("\n")
-		b.WriteString(strings.Join(lines, "\n"))
-	}
-	if catchup && len(lines) == 0 {
-		return ""
-	}
-	return b.String()
+	return fmt.Sprintf("Clip da semana 🐾 <b>%s</b> — %s.\n%s essa foi a jogada mais forte da matilha. A conta leva kills, clutch e headshot, e deixa view e bônus de gravação de fora.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+		esc(clipName(v, featured.SteamID)), esc(featured.Title), when, site, featured.ID)
+}
+
+func clipLine(v *stats.View, c allstar.Clip, site string) string {
+	return fmt.Sprintf("<b>%s</b> — %s · %s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+		esc(clipName(v, c.SteamID)), esc(c.Title), day(c.CreatedAt), site, c.ID)
 }
 
 func clipName(v *stats.View, id string) string {
