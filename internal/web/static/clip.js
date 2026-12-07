@@ -1,4 +1,72 @@
 (function () {
+  var row = document.querySelector(".clip-row");
+  var videos = row ? Array.prototype.slice.call(row.querySelectorAll("video[data-reel]")) : [];
+  var cursor = 0;
+  var timer = 0;
+  var seen = true;
+  var wide = window.matchMedia("(min-width: 760px)");
+  var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function size() {
+    return wide.matches ? 2 : 1;
+  }
+  function park(v) {
+    v.parentNode.classList.remove("is-on");
+    if (!v.getAttribute("src")) return;
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+  }
+  function roll(v) {
+    var url = v.getAttribute("data-reel") || "";
+    v.parentNode.classList.add("is-on");
+    if (v.getAttribute("src") !== url) v.src = url;
+    var play = v.play();
+    if (play && play.catch) play.catch(function () {});
+  }
+  function rest() {
+    window.clearTimeout(timer);
+    videos.forEach(function (v) { v.pause(); });
+  }
+  function show() {
+    if (!videos.length || motion.matches || !seen) return;
+    var n = size();
+    if (n > videos.length) n = videos.length;
+    var on = {};
+    var i;
+    for (i = 0; i < n; i++) on[(cursor + i) % videos.length] = true;
+    videos.forEach(function (v, index) {
+      if (on[index]) roll(v);
+      else park(v);
+    });
+    row.classList.add("is-reel");
+    window.clearTimeout(timer);
+    if (videos.length > n) {
+      timer = window.setTimeout(function () {
+        cursor = (cursor + n) % videos.length;
+        show();
+      }, 16000);
+    }
+  }
+  if (row && videos.length && !motion.matches) {
+    if ("IntersectionObserver" in window) {
+      seen = false;
+      new IntersectionObserver(function (entries) {
+        seen = entries.some(function (e) { return e.isIntersecting; });
+        if (seen) show();
+        else rest();
+      }, { threshold: 0.35 }).observe(row);
+    } else {
+      show();
+    }
+    if (wide.addEventListener) {
+      wide.addEventListener("change", function () {
+        cursor = 0;
+        if (seen) show();
+      });
+    }
+  }
+
   document.addEventListener("click", function (ev) {
     var btn = ev.target.closest("button[data-copy]");
     if (!btn) return;

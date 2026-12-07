@@ -78,8 +78,8 @@
   <div class="clip-row">
     {{range $i, $c := .V.Clips}}{{if lt $i 4}}{{$p := $d.Player $c.SteamID}}
     <a class="clip-tease" href="/clips#c-{{$c.ID}}">
-      <img src="{{$c.Thumb}}" alt="" width="640" height="360" loading="lazy">
-      <span>{{$p.Name}}</span>
+      <video muted loop playsinline preload="none" poster="{{$c.Thumb}}" width="640" height="360" data-reel="{{$c.URL}}"></video>
+      <span>{{if $p}}{{$p.Name}}{{end}}</span>
       <b>{{$c.Title}}</b>
     </a>
     {{end}}{{end}}

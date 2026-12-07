@@ -131,8 +131,9 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	if !strings.Contains(body, "https://t.me/share/url?url=") || !strings.Contains(body, `data-copy="https://allstar.gg/clip?clip=ok"`) || !strings.Contains(body, `data-copy="https://media2.allstar.gg/ok.mp4"`) {
 		t.Fatal("o clip não tem os botões de enviar e copiar")
 	}
-	if !strings.Contains(get(s, "GET", "/").Body.String(), "/clips#c-ok") {
-		t.Fatal("a home não aponta para o clip")
+	home := get(s, "GET", "/").Body.String()
+	if !strings.Contains(home, "/clips#c-ok") || !strings.Contains(home, `data-reel="https://media2.allstar.gg/ok.mp4"`) || !strings.Contains(home, "poster=") {
+		t.Fatal("a home não aponta para o clip nem reserva o vídeo")
 	}
 	if !strings.Contains(get(s, "GET", "/player/"+fake.ID(1)).Body.String(), "Ace na Mirage") {
 		t.Fatal("a página do jogador não mostra o clip")
