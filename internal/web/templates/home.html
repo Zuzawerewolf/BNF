@@ -52,7 +52,7 @@
   <div class="hl">
     {{range .Highlights}}
     {{if .P2}}
-    <div class="card">
+    <div class="card item">
       <span class="k">{{.Label}}</span>
       <span class="who duo">
         <a href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span>{{.P.Name}}</a>
