@@ -51,6 +51,8 @@ type pageData struct {
 	Recent   []store.PlayerMatch
 	Older    []store.PlayerMatch
 	SkillMap []skillMap
+	Radar    template.HTML
+	Ring     template.HTML
 }
 
 type barLine struct {
@@ -149,6 +151,90 @@ func width(v *float64, maxv float64) string {
 		return "0%"
 	}
 	return fixed(math.Max(0, math.Min(100, *v/maxv*100)), 1) + "%"
+}
+
+// radar desenha Aim, Positioning e Utility (e Clutch/Opening quando também vêm de 0 a 100).
+// O polígono tracejado é a média da matilha. Sem script: o SVG já sai pronto.
+func radar(bars []barLine) template.HTML {
+	type ax struct {
+		label string
+		v, a  float64
+		hasA  bool
+	}
+	var axes []ax
+	for _, b := range bars {
+		if !valid(b.Value) || *b.Value < 0 || *b.Value > 100 {
+			continue
+		}
+		x := ax{label: b.Label, v: *b.Value}
+		if valid(b.Avg) && *b.Avg >= 0 && *b.Avg <= 100 {
+			x.a, x.hasA = *b.Avg, true
+		}
+		axes = append(axes, x)
+	}
+	if len(axes) < 3 {
+		return ""
+	}
+	const cx, cy, r = 120.0, 118.0, 72.0
+	n := float64(len(axes))
+	pt := func(i int, value float64) (float64, float64) {
+		ang := -math.Pi/2 + 2*math.Pi*float64(i)/n
+		s := math.Max(0, math.Min(1, value/100))
+		return cx + r*s*math.Cos(ang), cy + r*s*math.Sin(ang)
+	}
+	var grid, mine, avg strings.Builder
+	labels := make([]string, 0, len(axes))
+	for i, x := range axes {
+		gx, gy := pt(i, 100)
+		fmt.Fprintf(&grid, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, cx, cy, gx, gy)
+		mx, my := pt(i, x.v)
+		fmt.Fprintf(&mine, "%.1f,%.1f ", mx, my)
+		if x.hasA {
+			ax0, ay0 := pt(i, x.a)
+			fmt.Fprintf(&avg, "%.1f,%.1f ", ax0, ay0)
+		}
+		lx, ly := cx+(r+18)*math.Cos(-math.Pi/2+2*math.Pi*float64(i)/n), cy+(r+18)*math.Sin(-math.Pi/2+2*math.Pi*float64(i)/n)
+		anchor := "middle"
+		switch {
+		case lx < cx-8:
+			anchor = "end"
+		case lx > cx+8:
+			anchor = "start"
+		}
+		labels = append(labels, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="%s">%s %s</text>`,
+			lx, ly+4, anchor, template.HTMLEscapeString(x.label), template.HTMLEscapeString(fixed(x.v, 0))))
+	}
+	avgPoly := ""
+	if avg.Len() > 0 {
+		avgPoly = fmt.Sprintf(`<polygon class="avg" points="%s"/>`, strings.TrimSpace(avg.String()))
+	}
+	return template.HTML(fmt.Sprintf(
+		`<svg viewBox="0 0 240 236" role="img" aria-label="Rating comparado com a média da matilha"><polygon class="web" points="%s"/>%s%s<polygon class="me" points="%s"/>%s</svg>`,
+		ringPoints(pt, len(axes), 100), grid.String(), avgPoly, strings.TrimSpace(mine.String()), strings.Join(labels, "")))
+}
+
+func ringPoints(pt func(int, float64) (float64, float64), n int, value float64) string {
+	var b strings.Builder
+	for i := range n {
+		x, y := pt(i, value)
+		fmt.Fprintf(&b, "%.1f,%.1f ", x, y)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// ring é a taxa de vitória. O Leetify entrega winrate como fração.
+func ring(winrate float64) template.HTML {
+	if math.IsNaN(winrate) || math.IsInf(winrate, 0) {
+		return ""
+	}
+	f := winrate
+	if f > 1 {
+		f = f / 100
+	}
+	f = math.Max(0, math.Min(1, f))
+	return template.HTML(fmt.Sprintf(
+		`<svg viewBox="0 0 36 36" role="img" aria-label="Winrate %s"><circle class="track" cx="18" cy="18" r="15.5"/><circle class="fill" cx="18" cy="18" r="15.5" stroke-dasharray="%.2f 100" transform="rotate(-90 18 18)"/><text x="18" y="20.5" text-anchor="middle">%s</text></svg>`,
+		template.HTMLEscapeString(fixed(f*100, 0)+"%"), f*97.4, template.HTMLEscapeString(fixed(f*100, 0)+"%")))
 }
 
 // spark desenha a linha do Leetify Rating das últimas partidas como SVG inline.
@@ -319,6 +405,21 @@ func playerData(d pageData, p *stats.Player) pageData {
 			statLine{Label: "4 kills num round", Value: fmt.Sprint(p.Quads)},
 			statLine{Label: "Partidas na semana", Value: fmt.Sprint(p.Week)},
 		)
+	}
+	axes := slices.Clone(d.Bars)
+	for _, b := range []struct {
+		label string
+		get   func(*stats.Player) *float64
+	}{
+		{"Clutch", func(x *stats.Player) *float64 { return x.Profile.Rating.Clutch }},
+		{"Opening", func(x *stats.Player) *float64 { return x.Profile.Rating.Opening }},
+	} {
+		v, a := pr(b.get)
+		axes = append(axes, barLine{b.label, v, a})
+	}
+	d.Radar = radar(axes)
+	if p.Profile.Winrate != nil {
+		d.Ring = ring(*p.Profile.Winrate)
 	}
 	d.Recent = p.Matches[:min(15, len(p.Matches))]
 	d.Older = p.Matches[min(15, len(p.Matches)):]

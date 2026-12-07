@@ -191,13 +191,22 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 		return err
 	}
 
-	for _, p := range v.Players {
-		d := base
-		d.Path, d.Title = "/player/"+p.ID, p.Name
-		d.Desc = fmt.Sprintf("%s na matilha Bad News Furs: ranks, rating, mapas e partidas recentes.", p.Name)
-		if err := add(d.Path, "player", playerData(d, p), 200); err != nil {
-			return err
+	pagesOf := func(players []*stats.Player) error {
+		for _, p := range players {
+			d := base
+			d.Path, d.Title = "/player/"+p.ID, p.Name
+			d.Desc = fmt.Sprintf("%s na matilha Bad News Furs: ranks, rating, mapas e partidas recentes.", p.Name)
+			if err := add(d.Path, "player", playerData(d, p), 200); err != nil {
+				return err
+			}
 		}
+		return nil
+	}
+	if err := pagesOf(v.Players); err != nil {
+		return err
+	}
+	if err := pagesOf(v.Companions); err != nil {
+		return err
 	}
 
 	nf := base

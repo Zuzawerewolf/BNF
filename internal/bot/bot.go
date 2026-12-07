@@ -203,7 +203,13 @@ func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
 
 func (b *Bot) handle(ctx context.Context, u Update) {
 	m := u.Message
-	if m == nil || !strings.HasPrefix(m.Text, "/") {
+	if m == nil {
+		return
+	}
+	if !strings.HasPrefix(strings.TrimSpace(m.Text), "/") {
+		if m.Chat.Type == "private" && strings.TrimSpace(m.Text) != "" {
+			b.send(ctx, m.Chat.ID, "Oi. Manda /ajuda para ver o que eu sei fazer.", m.MessageID)
+		}
 		return
 	}
 	cmd, arg, _ := strings.Cut(strings.TrimSpace(m.Text), " ")

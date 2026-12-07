@@ -3,8 +3,13 @@
 <div class="hero">
   <span class="ring{{if $p.Available}} tier-{{tier $p.Profile.Ranks.Premier}}{{end}}"><span class="av xl" style="--h:{{hue $p.ID}}">{{if $p.AvatarFull}}<img src="{{$p.AvatarFull}}" alt="" width="184" height="184" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span></span>
   <div>
-    <h1>{{$p.Name}}</h1>
-    <p class="sub">{{if $p.Position}}{{$p.Position}}º na Nota do Grupo{{else}}Fora da Nota do Grupo{{end}}{{if and $p.Persona (ne $p.Persona $p.Name)}} · {{$p.Persona}} na Steam{{end}}</p>
+    <div class="hero-top">
+      <div>
+        <h1>{{$p.Name}}</h1>
+        <p class="sub">{{if $p.Guest}}Joga com o Zuza{{if $p.Together}}, {{$p.Together}} {{plural $p.Together "partida recente" "partidas recentes"}}{{end}}{{else}}{{if $p.Position}}{{$p.Position}}º na Nota do Grupo{{else}}Fora da Nota do Grupo{{end}}{{end}}{{if and $p.Persona (ne $p.Persona $p.Name)}} · {{$p.Persona}} na Steam{{end}}</p>
+      </div>
+      {{if .Ring}}<div class="winring">{{.Ring}}</div>{{end}}
+    </div>
     <p class="links"><a class="vol" href="{{$p.LeetifyURL}}" rel="noopener">View on Leetify</a><a class="steam" href="{{$p.SteamURL}}" rel="noopener">Perfil na Steam</a></p>
   </div>
 </div>
@@ -32,7 +37,8 @@
 <div>
 <section aria-labelledby="h-rating">
   <div class="card">
-    <div class="card-head"><h2 id="h-rating">Rating</h2><span class="meta">traço = média da matilha</span></div>
+    <div class="card-head"><h2 id="h-rating">Rating</h2><span class="meta">tracejado = média da matilha</span></div>
+    {{if .Radar}}<div class="radar">{{.Radar}}</div>{{end}}
     <div class="bars">
       {{range .Bars}}
       <div class="bar">
@@ -70,6 +76,7 @@
 <section aria-labelledby="h-forma">
   <div class="card">
     <div class="card-head"><h2 id="h-forma">Forma</h2>{{template "form" $p.Form}}</div>
+    {{if $p.Columns}}<div class="cols" aria-hidden="true">{{range $p.Columns}}<i class="{{.Outcome}}" style="--h:{{.H}}"></i>{{end}}</div>{{end}}
     <div class="spark">{{spark $p.Spark}}</div>
     <p class="note">Leetify Rating das últimas {{len $p.Spark}} partidas, da mais antiga para a mais nova. A linha tracejada é o zero.</p>
   </div>
@@ -87,7 +94,7 @@
       <li><a class="row" href="/player/{{$q.ID}}">
         <span class="av sm" style="--h:{{hue $q.ID}}">{{template "avatar" $q}}</span>
         <span class="who"><b>{{$q.Name}}</b><small>{{$m.Matches}} {{plural $m.Matches "partida" "partidas"}} juntos</small></span>
-        <span class="val">{{pct $m.Wins $m.Matches}}<small>vitórias</small></span>
+        {{if $m.WinsKnown}}<span class="val">{{pct $m.Wins $m.Matches}}<small>vitórias</small></span>{{end}}
       </a></li>
       {{end}}{{end}}
     </ul>

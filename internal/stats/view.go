@@ -2,12 +2,14 @@ package stats
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
@@ -38,8 +40,19 @@ type Player struct {
 	Maps      []PlayerMap
 	Mates     []MateStat
 	Spark     []float64
+	Columns   []Column
 	HistFrom  time.Time
 	HistTo    time.Time
+
+	// Guest veio das partidas do Zuza e não entra na Nota do Grupo.
+	Guest    bool
+	Together int
+}
+
+// Column é uma partida recente desenhada como barra. H já vem em porcentagem.
+type Column struct {
+	Outcome string
+	H       string
 }
 
 func (p *Player) Available() bool { return p.Status == leetify.StatusOK && p.Profile != nil }
@@ -59,9 +72,10 @@ type PlayerMap struct {
 }
 
 type MateStat struct {
-	ID      string
-	Matches int
-	Wins    int
+	ID        string
+	Matches   int
+	Wins      int
+	WinsKnown bool
 }
 
 type FeedPlayer struct {
@@ -107,6 +121,7 @@ type View struct {
 	Feed       []FeedItem
 	Duos       []Duo
 	Maps       []GroupMap
+	Companions []*Player
 }
 
 func (v *View) Available() []*Player {
@@ -138,13 +153,15 @@ func (v *View) FindPlayer(q string) *Player {
 		return p
 	}
 	var prefix *Player
-	for _, p := range v.Players {
-		n, s := strings.ToLower(p.Name), strings.ToLower(p.Persona)
-		if n == q || s == q {
-			return p
-		}
-		if prefix == nil && (strings.HasPrefix(n, q) || strings.Contains(s, q)) {
-			prefix = p
+	for _, list := range [][]*Player{v.Players, v.Companions} {
+		for _, p := range list {
+			n, s := strings.ToLower(p.Name), strings.ToLower(p.Persona)
+			if n == q || s == q {
+				return p
+			}
+			if prefix == nil && (strings.HasPrefix(n, q) || strings.Contains(s, q)) {
+				prefix = p
+			}
 		}
 	}
 	return prefix
@@ -153,7 +170,7 @@ func (v *View) FindPlayer(q string) *Player {
 func Build(s *store.Snapshot, now time.Time) *View {
 	v := &View{UpdatedAt: s.UpdatedAt, ByID: map[string]*Player{}}
 	profiles := map[string]*leetify.Profile{}
-	for _, f := range s.Friends {
+	add := func(f friends.Friend, guest bool) *Player {
 		e := s.Entries[f.Steam64ID]
 		p := &Player{
 			ID:         f.Steam64ID,
@@ -161,6 +178,8 @@ func Build(s *store.Snapshot, now time.Time) *View {
 			LeetifyURL: "https://leetify.com/app/profile/" + f.Steam64ID,
 			SteamURL:   "https://steamcommunity.com/profiles/" + f.Steam64ID,
 			Status:     leetify.StatusError,
+			Guest:      guest,
+			Together:   f.Partidas,
 		}
 		if f.SteamURL != "" {
 			p.SteamURL = f.SteamURL
@@ -172,15 +191,26 @@ func Build(s *store.Snapshot, now time.Time) *View {
 			p.Status, p.FetchedAt = e.Status, e.FetchedAt
 			if e.Status == leetify.StatusOK && e.Profile != nil {
 				p.Profile, p.Matches = e.Profile, e.Matches
-				profiles[p.ID] = e.Profile
+				if !guest {
+					profiles[p.ID] = e.Profile
+				}
 				if v.OldestData.IsZero() || e.FetchedAt.Before(v.OldestData) {
 					v.OldestData = e.FetchedAt
 				}
 			}
 		}
 		derive(p, now)
-		v.Players = append(v.Players, p)
 		v.ByID[p.ID] = p
+		return p
+	}
+	for _, f := range s.Friends {
+		v.Players = append(v.Players, add(f, false))
+	}
+	for _, f := range s.Companions {
+		if v.ByID[f.Steam64ID] != nil {
+			continue
+		}
+		v.Companions = append(v.Companions, add(f, true))
 	}
 	for id, sc := range ComputeScores(profiles) {
 		v.ByID[id].Score = sc
@@ -240,11 +270,45 @@ func derive(p *Player, now time.Time) {
 		}
 		break
 	}
+	var cols []struct {
+		outcome string
+		rating  *float64
+	}
 	for i := min(10, len(recent)) - 1; i >= 0; i-- {
-		p.Form = append(p.Form, recent[i].Outcome)
+		outcome := recent[i].Outcome
+		if outcome != "win" && outcome != "loss" && outcome != "tie" {
+			outcome = "tie"
+		}
+		p.Form = append(p.Form, outcome)
+		cols = append(cols, struct {
+			outcome string
+			rating  *float64
+		}{outcome, recent[i].LeetifyRating})
 		if r := recent[i].LeetifyRating; ok(r) {
 			p.Spark = append(p.Spark, *r)
 		}
+	}
+	lo, hi, any := 0.0, 0.0, false
+	for _, c := range cols {
+		if ok(c.rating) {
+			if !any || *c.rating < lo {
+				lo = *c.rating
+			}
+			if !any || *c.rating > hi {
+				hi = *c.rating
+			}
+			any = true
+		}
+	}
+	if hi-lo < 1e-9 {
+		hi = lo + 1
+	}
+	for _, c := range cols {
+		h := 12.0
+		if ok(c.rating) {
+			h = 18 + (*c.rating-lo)/(hi-lo)*82
+		}
+		p.Columns = append(p.Columns, Column{Outcome: c.outcome, H: fmt.Sprintf("%.0f%%", h)})
 	}
 
 	kills, deaths := 0, 0
@@ -375,8 +439,22 @@ func buildDuos(v *View) []Duo {
 
 func buildMates(v *View) {
 	for _, d := range v.Duos {
-		v.ByID[d.A].Mates = append(v.ByID[d.A].Mates, MateStat{ID: d.B, Matches: d.Matches, Wins: d.Wins})
-		v.ByID[d.B].Mates = append(v.ByID[d.B].Mates, MateStat{ID: d.A, Matches: d.Matches, Wins: d.Wins})
+		v.ByID[d.A].Mates = append(v.ByID[d.A].Mates, MateStat{ID: d.B, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
+		v.ByID[d.B].Mates = append(v.ByID[d.B].Mates, MateStat{ID: d.A, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
+	}
+	var owner *Player
+	for _, p := range v.Players {
+		if strings.EqualFold(p.Name, "Zuza") {
+			owner = p
+			break
+		}
+	}
+	if owner != nil {
+		for _, c := range v.Companions {
+			if c.Together > 0 {
+				owner.Mates = append(owner.Mates, MateStat{ID: c.ID, Matches: c.Together})
+			}
+		}
 	}
 	for _, p := range v.Players {
 		slices.SortFunc(p.Mates, func(a, b MateStat) int {

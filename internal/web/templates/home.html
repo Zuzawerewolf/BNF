@@ -25,6 +25,23 @@
 </section>
 {{end}}
 
+{{if .V.Companions}}
+<section aria-labelledby="h-junto">
+  <div class="sec-head"><h2 id="h-junto">Joga com o Zuza</h2></div>
+  <p class="note">Gente que aparece nas partidas recentes do Zuza e não está na lista da matilha. Nome e foto vêm da Steam. Não entra na Nota do Grupo.</p>
+  <div class="pack">
+    {{range .V.Companions}}
+    <a class="card" href="/player/{{.ID}}">
+      <span class="av lg" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
+      <span class="name">{{.Name}}</span>
+      <span class="meta">{{.Together}} {{plural .Together "partida" "partidas"}} juntos</span>
+      {{if .Available}}{{template "prem" .Profile.Ranks.Premier}}{{else}}<span class="prem none">{{reason .}}</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
 {{if .Highlights}}
 <section aria-labelledby="h-dest">
   <div class="sec-head"><h2 id="h-dest">Destaques</h2><a href="/ranks">Todos os ranks</a></div>
@@ -49,7 +66,7 @@
     <li><a class="row" href="/player/{{.ID}}">
       <span class="pos">{{.Position}}</span>
       <span class="av" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
-      <span class="who"><b>{{.Name}}</b><small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small></span>
+      <span class="who"><b>{{.Name}}</b><small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small><span class="mini"><i style="--w:{{width .ScoreValue 100}}"></i></span></span>
       <span class="side">{{template "prem" .Profile.Ranks.Premier}}</span>
       <span class="val">{{fmt .ScoreValue 0 1}}<small>nota</small></span>
     </a></li>

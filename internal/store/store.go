@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,11 +57,13 @@ type Entry struct {
 }
 
 type Snapshot struct {
-	UpdatedAt time.Time               `json:"updated_at"`
-	Friends   []friends.Friend        `json:"friends"`
-	Entries   map[string]*Entry       `json:"entries"`
-	Steam     map[string]steam.Player `json:"steam"`
-	SteamAt   time.Time               `json:"steam_at"`
+	UpdatedAt time.Time        `json:"updated_at"`
+	Friends   []friends.Friend `json:"friends"`
+	// Companions são quem joga com o Zuza e não está na lista. Não entram na Nota do Grupo.
+	Companions []friends.Friend        `json:"companions,omitempty"`
+	Entries    map[string]*Entry       `json:"entries"`
+	Steam      map[string]steam.Player `json:"steam"`
+	SteamAt    time.Time               `json:"steam_at"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -185,6 +189,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		}
 	}()
 	wg.Wait()
+	r.attachCompanions(ctx, next, prev)
 	next.Expire(now)
 
 	r.mu.Lock()
@@ -233,6 +238,93 @@ func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now ti
 		r.Log.Warn("leetify partidas falhou", "id", id, "err", err)
 	}
 	return e
+}
+
+const (
+	ownerName    = "Zuza"
+	companionMin = 3
+	companionMax = 8
+)
+
+var steam64ID = regexp.MustCompile(`^7656119\d{10}$`)
+
+type companion struct {
+	id string
+	n  float64
+}
+
+// pickCompanions lê recent_teammates do perfil do Zuza. A Steam não publica
+// "com quem você joga"; o Leetify já conta as partidas recentes juntos, e a
+// Steam entra depois para nome e foto. Quem já está na lista, quem jogou
+// menos de companionMin vezes e o que passa de companionMax fica de fora.
+func pickCompanions(list []friends.Friend, entries map[string]*Entry) []companion {
+	known := map[string]bool{}
+	owner := ""
+	for _, f := range list {
+		known[f.Steam64ID] = true
+		if strings.EqualFold(strings.TrimSpace(f.Nome), ownerName) {
+			owner = f.Steam64ID
+		}
+	}
+	if owner == "" {
+		return nil
+	}
+	e := entries[owner]
+	if e == nil || e.Profile == nil {
+		return nil
+	}
+	var out []companion
+	for _, t := range e.Profile.RecentTeammates {
+		if known[t.Steam64ID] || !steam64ID.MatchString(t.Steam64ID) || t.RecentMatchesCount < companionMin {
+			continue
+		}
+		out = append(out, companion{t.Steam64ID, t.RecentMatchesCount})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].n != out[j].n {
+			return out[i].n > out[j].n
+		}
+		return out[i].id < out[j].id
+	})
+	if len(out) > companionMax {
+		out = out[:companionMax]
+	}
+	return out
+}
+
+func (r *Refresher) attachCompanions(ctx context.Context, next, prev *Snapshot) {
+	picks := pickCompanions(next.Friends, next.Entries)
+	if len(picks) == 0 {
+		return
+	}
+	ids := make([]string, len(picks))
+	for i, p := range picks {
+		ids[i] = p.id
+		var old *Entry
+		if prev != nil {
+			old = prev.Entries[p.id]
+		}
+		next.Entries[p.id] = r.fetchOne(ctx, p.id, old, next.UpdatedAt)
+	}
+	players, err := r.Steam.Summaries(ctx, ids)
+	if err != nil {
+		r.Log.Warn("steam dos companheiros falhou", "err", err)
+	}
+	if next.Steam == nil {
+		next.Steam = map[string]steam.Player{}
+	}
+	for id, p := range players {
+		next.Steam[id] = p
+	}
+	for _, p := range picks {
+		name := "Sem nome na Steam"
+		if sp, ok := next.Steam[p.id]; ok && strings.TrimSpace(sp.PersonaName) != "" {
+			name = sp.PersonaName
+		}
+		next.Companions = append(next.Companions, friends.Friend{
+			Nome: name, Steam64ID: p.id, Partidas: int(p.n),
+		})
+	}
 }
 
 // Trim reduz cada partida à linha do jogador, mais nova primeiro.

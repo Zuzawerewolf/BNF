@@ -1306,3 +1306,124 @@ td .mapcell img {
   gap: var(--s2);
   min-height: 32px;
 }
+
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.winring svg {
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+.winring .track,
+.winring .fill {
+  fill: none;
+  stroke-width: 3.5;
+}
+.winring .track {
+  stroke: var(--surface-2);
+}
+.winring .fill {
+  stroke: var(--win);
+  stroke-linecap: round;
+}
+.winring text {
+  font: 700 8px var(--display);
+  fill: var(--ink);
+}
+
+.radar {
+  padding: 0 var(--s4);
+}
+.radar svg {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+.radar .web {
+  fill: var(--surface-2);
+  stroke: var(--line);
+}
+.radar line {
+  stroke: var(--line);
+}
+.radar .avg {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-dasharray: 3 3;
+}
+.radar .me {
+  fill: color-mix(in srgb, var(--accent) 32%, transparent);
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.radar text {
+  font: 700 11px var(--body);
+  fill: var(--ink-2);
+}
+
+.cols {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 72px;
+  padding: 0 var(--s4) var(--s3);
+}
+.cols i {
+  flex: 1;
+  height: var(--h);
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--tie);
+}
+.cols i.win {
+  background: var(--win);
+}
+.cols i.loss {
+  background: var(--loss);
+}
+
+.who .mini {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  max-width: 9rem;
+}
+.who .mini i {
+  display: block;
+  height: 100%;
+  width: var(--w);
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.pack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.pack a.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: var(--s4);
+  text-decoration: none;
+}
+.pack .name {
+  font-weight: 800;
+}
+.pack .meta {
+  color: var(--ink-2);
+  font-size: 0.82rem;
+}

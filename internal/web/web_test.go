@@ -180,6 +180,9 @@ func TestLeetifyGuidelines(t *testing.T) {
 	if !strings.Contains(player, "View on Leetify") || !strings.Contains(player, "https://leetify.com/app/profile/"+fake.ID(1)) {
 		t.Error("página do jogador sem link View on Leetify")
 	}
+	if !strings.Contains(player, `aria-label="Rating comparado com a média da matilha"`) || !strings.Contains(player, "Winrate") {
+		t.Error("página do jogador sem o gráfico de rating ou a taxa de vitória")
+	}
 	if regexp.MustCompile(`Aim[^<]*</[^>]+>\s*<[^>]+>\s*88%`).MatchString(player) || strings.Contains(player, ">88%<") {
 		t.Error("Aim não leva %")
 	}

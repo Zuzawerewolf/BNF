@@ -138,3 +138,26 @@ func TestTrimOutcomeAndOrder(t *testing.T) {
 		t.Errorf("placar pelo time inicial errado: %+v", got[1])
 	}
 }
+
+func TestCompanionsStayOutOfTheGroup(t *testing.T) {
+	w := fake.New(time.Now())
+	w.Mutate(func(w *fake.World) {
+		w.Players[fake.ID(1)].Friend.Nome = "Zuza"
+		w.Players[fake.ID(1)].Profile.RecentTeammates = []leetify.Teammate{
+			{Steam64ID: fake.ID(2), RecentMatchesCount: 20},
+			{Steam64ID: fake.ID(9), RecentMatchesCount: 6},
+			{Steam64ID: fake.ID(10), RecentMatchesCount: 1},
+			{Steam64ID: "nope", RecentMatchesCount: 9},
+		}
+	})
+	s := refresher(t, w).Refresh(context.Background())
+	if len(s.Companions) != 1 || s.Companions[0].Steam64ID != fake.ID(9) || s.Companions[0].Partidas != 6 {
+		t.Fatalf("companheiros: %+v", s.Companions)
+	}
+	if s.Companions[0].Nome != "persona-09" {
+		t.Errorf("nome tinha que vir da Steam, veio %q", s.Companions[0].Nome)
+	}
+	if s.Entries[fake.ID(9)].Status != leetify.StatusNotFound {
+		t.Errorf("sem conta no Leetify: %s", s.Entries[fake.ID(9)].Status)
+	}
+}

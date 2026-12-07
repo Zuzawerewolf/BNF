@@ -13,6 +13,9 @@ type Friend struct {
 	Steam64ID  string `json:"steam64_id"`
 	LeetifyURL string `json:"leetify_url,omitempty"`
 	SteamURL   string `json:"steam_url,omitempty"`
+	// Partidas é quantas vezes essa pessoa jogou com o Zuza recentemente.
+	// Só entra em quem o refresh descobre; a lista do repositório deixa em zero.
+	Partidas int `json:"partidas,omitempty"`
 }
 
 var (
