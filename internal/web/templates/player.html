@@ -6,7 +6,7 @@
     <div class="hero-top">
       <div>
         <h1>{{$p.Name}}</h1>
-        <p class="sub">{{if $p.Guest}}Joga com o Zuza{{if $p.Together}}, {{$p.Together}} {{plural $p.Together "partida recente" "partidas recentes"}}{{end}}{{else}}{{if $p.Position}}{{$p.Position}}º na Nota do Grupo{{else}}Fora da Nota do Grupo{{end}}{{end}}{{if and $p.Persona (ne $p.Persona $p.Name)}} · {{$p.Persona}} na Steam{{end}}</p>
+        <p class="sub">{{if $p.Playing}}<span class="live">jogando CS2 agora</span> {{end}}{{if $p.Guest}}Joga com o Zuza{{if $p.Together}}, {{$p.Together}} {{plural $p.Together "partida recente" "partidas recentes"}}{{end}}{{else}}{{if $p.Position}}{{$p.Position}}º na Nota do Grupo{{else}}Fora da Nota do Grupo{{end}}{{end}}{{if and $p.Persona (ne $p.Persona $p.Name)}} · {{$p.Persona}} na Steam{{end}}</p>
       </div>
       {{if .Ring}}<div class="winring">{{.Ring}}</div>{{end}}
     </div>
@@ -21,7 +21,9 @@
   {{if eq $p.Status "not_found"}}<p>Para entrar no ranking, é só fazer login uma vez em leetify.com com a conta da Steam.</p>
   {{else if eq $p.Status "private"}}<p>Nas configurações de privacidade do Leetify, deixe o perfil público. Enquanto estiver privado, o BNF não mostra nada.</p>
   {{else}}<p>O Leetify não respondeu para esse perfil nas últimas horas. Assim que voltar, os números aparecem aqui.</p>{{end}}
+  {{if $p.SteamCS}}<p>Enquanto isso, os números abaixo vêm da Steam.</p>{{end}}
 </div>
+{{if $p.SteamCS}}{{template "steam-box" $p}}{{end}}
 {{else}}
 {{$pr := $p.Profile}}
 <section aria-label="Ranks">
@@ -71,6 +73,7 @@
   </div>
 </section>
 {{end}}
+{{if $p.SteamCS}}{{template "steam-box" $p}}{{end}}
 
 {{if $p.Spark}}
 <section aria-labelledby="h-forma">
@@ -168,4 +171,23 @@
   <span class="what"><b>{{mapName .Map}}</b>{{if gt .Multi5k 0}}<span class="badge">ACE</span>{{else if gt .Multi4k 0}}<span class="badge">4K</span>{{end}}<small>{{source .DataSource}} · {{dt .FinishedAt}}</small><span class="line2">{{.Kills}}/{{.Deaths}}/{{.Assists}} · K/D {{kdOf .Kills .Deaths}} · DPR {{num .DPR 1}} · Rating {{signed .Rating 3}}</span></span>
   <span class="r out-{{.Outcome}}">{{.MyScore}}–{{.TheirScore}}</span>
 </li>
+{{end}}
+
+{{define "steam-box"}}{{$p := .}}{{$c := $p.SteamCS}}
+<section aria-labelledby="h-steam">
+  <div class="card">
+    <div class="card-head"><h2 id="h-steam">Na Steam</h2><span class="tag steam">Steam</span></div>
+    <div class="grid-stats">
+      {{if $c.HasTime}}<div><span class="k">Horas de CS2</span><span class="v">{{milhar $c.Hours}}</span></div>
+      <div><span class="k">Últimas 2 semanas</span><span class="v">{{printf "%.1f" $c.Hours2W}} h</span></div>{{end}}
+      {{if $c.HasStats}}<div><span class="k">K/D de carreira</span><span class="v">{{printf "%.2f" $c.KD}}</span></div>
+      <div><span class="k">HS% de carreira</span><span class="v">{{printf "%.1f" $c.HS}}%</span></div>
+      <div><span class="k">Partidas</span><span class="v">{{milhar $c.Matches}}</span><small>{{printf "%.0f" $c.WinRate}}% ganhas</small></div>
+      <div><span class="k">Kills</span><span class="v">{{milhar $c.Kills}}</span><small>{{milhar $c.MVPs}} MVPs</small></div>{{end}}
+      {{if $c.Level}}<div><span class="k">Nível Steam</span><span class="v">{{$c.Level}}</span></div>{{end}}
+      {{if $c.VACBans}}<div><span class="k">VAC</span><span class="v">{{$c.VACBans}}</span><small>no histórico da conta</small></div>{{end}}
+    </div>
+    {{if $c.HasStats}}<p class="note">A carreira soma tudo desde o CS:GO, do jeito que a Steam guarda.</p>{{end}}
+  </div>
+</section>
 {{end}}

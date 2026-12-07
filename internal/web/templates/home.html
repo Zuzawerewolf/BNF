@@ -3,6 +3,7 @@
 <div class="intro welcome">
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
+  {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{end}}</span></p>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
     {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}
@@ -109,11 +110,12 @@
       {{range .Unavailable}}
       <li><a class="row" href="/player/{{.ID}}">
         <span class="av sm" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
-        <span class="who"><b>{{.Name}}</b><small>{{reason .}}</small></span>
+        <span class="who"><b>{{.Name}}</b><small>{{reason .}}{{with .SteamCS}}{{if .HasTime}} · {{printf "%.0f" .Hours2W}} h em 2 semanas{{end}}{{end}}</small></span>
+        {{with .SteamCS}}{{if .HasStats}}<span class="val">{{printf "%.2f" .KD}}<small>K/D carreira</small></span>{{end}}{{end}}
       </a></li>
       {{end}}
     </ul>
-    <p class="note">Para aparecer aqui, a pessoa entra uma vez em leetify.com com a Steam e deixa o perfil público.</p>
+    <p class="note">Para entrar na Nota do Grupo, a pessoa entra uma vez em leetify.com com a Steam e deixa o perfil público. Até lá, o perfil mostra os números da Steam.</p>
   </details>
   {{end}}
 </section>

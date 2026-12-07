@@ -2092,3 +2092,46 @@ a.mp:hover span:last-child {
   margin: var(--s3) 0 0;
   color: var(--ink-2);
 }
+
+/* Steam */
+.tag.steam {
+  background: color-mix(in oklab, #66c0f4 22%, transparent);
+  color: var(--ink);
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--win) 16%, transparent);
+  color: var(--win);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--win);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live::before {
+    animation: none;
+  }
+}
+.playing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0 0;
+  font-weight: 700;
+}

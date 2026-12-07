@@ -319,3 +319,14 @@ func BenchmarkUpdate(b *testing.B) {
 		s.Update(v, now)
 	}
 }
+
+func TestPlayerShowsSteamNumbers(t *testing.T) {
+	s := site(t)
+	body := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
+	if !strings.Contains(body, "Na Steam") || !strings.Contains(body, "K/D de carreira") {
+		t.Fatal("perfil sem o bloco da Steam")
+	}
+	if !strings.Contains(get(s, "GET", "/ranks").Body.String(), "Horas nas últimas 2 semanas") {
+		t.Fatal("ranks sem o rank da Steam")
+	}
+}

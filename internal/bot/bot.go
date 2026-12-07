@@ -207,6 +207,16 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 // OnView recebe cada atualização dos dados e manda os avisos para os chats assinados.
+// SetView entrega os dados à bot sem gerar aviso. Serve para a bot responder
+// logo depois de subir, com o cache do disco, antes da primeira busca.
+func (b *Bot) SetView(v *stats.View) {
+	b.mu.Lock()
+	if b.view == nil {
+		b.view = v
+	}
+	b.mu.Unlock()
+}
+
 func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
@@ -600,7 +610,7 @@ func (b *Bot) menuKB() Keyboard {
 func rankKB() Keyboard {
 	var kb Keyboard
 	var row []Button
-	for _, d := range stats.Rankings {
+	for _, d := range allRankings() {
 		row = append(row, Button{Text: d.Title, Data: "r:" + d.ID})
 		if len(row) == 2 {
 			kb = append(kb, row)
@@ -687,9 +697,43 @@ func helpText(site string) string {
 	return sb.String()
 }
 
+// steamMemes usam horas e carreira da Steam, então valem para quem não tem Leetify.
+func steamMemes(v *stats.View) []string {
+	var out []string
+	if r := v.Ranking("horas2w"); r != nil && len(r.Entries) > 1 {
+		top, last := r.Entries[0], r.Entries[len(r.Entries)-1]
+		if top.Value >= 10 {
+			out = append(out, fmt.Sprintf("<b>%s</b> jogou %.0f horas de CS2 nas últimas duas semanas. Alguém liga pra família.", esc(v.ByID[top.ID].Name), top.Value))
+		}
+		if last.Value == 0 {
+			out = append(out, fmt.Sprintf("<b>%s</b> não abriu o CS2 nas últimas duas semanas. Já pode chamar de ex-matilha?", esc(v.ByID[last.ID].Name)))
+		}
+	}
+	if r := v.Ranking("kd_steam"); r != nil && len(r.Entries) > 1 {
+		if last := r.Entries[len(r.Entries)-1]; last.Value < 1 {
+			out = append(out, fmt.Sprintf("K/D de carreira do <b>%s</b> na Steam: %.2f. Anos de CS e o saldo segue negativo.", esc(v.ByID[last.ID].Name), last.Value))
+		}
+	}
+	var playing []string
+	for _, p := range v.Players {
+		if p.Playing {
+			playing = append(playing, "<b>"+esc(p.Name)+"</b>")
+		}
+	}
+	if len(playing) == 1 {
+		out = append(out, playing[0]+" tá no CS2 agora e não chamou ninguém. Anotado.")
+	}
+	return out
+}
+
+// allRankings são os ranks do Leetify e os da Steam, na ordem do site.
+func allRankings() []stats.RankingDef {
+	return append(slices.Clone(stats.Rankings), stats.SteamRankings...)
+}
+
 func rankList() string {
 	var ids []string
-	for _, d := range stats.Rankings {
+	for _, d := range allRankings() {
 		ids = append(ids, fmt.Sprintf("<code>%s</code> %s", d.ID, esc(d.Title)))
 	}
 	return "Ranks que eu conheço:\n" + strings.Join(ids, "\n")
@@ -697,12 +741,12 @@ func rankList() string {
 
 func findRanking(q string) string {
 	q = strings.ToLower(strings.TrimSpace(q))
-	for _, d := range stats.Rankings {
+	for _, d := range allRankings() {
 		if d.ID == q || strings.ToLower(d.Title) == q {
 			return d.ID
 		}
 	}
-	for _, d := range stats.Rankings {
+	for _, d := range allRankings() {
 		if strings.Contains(strings.ToLower(d.Title), q) {
 			return d.ID
 		}
@@ -724,6 +768,9 @@ func rankText(v *stats.View, id string, n int, site string) string {
 	if r.Def.Ours {
 		sb.WriteString(" (conta nossa)")
 	}
+	if r.Def.Steam {
+		sb.WriteString(" (Steam)")
+	}
 	if !r.Def.Desc {
 		sb.WriteString(" · menor é melhor")
 	}
@@ -742,19 +789,49 @@ func rankText(v *stats.View, id string, n int, site string) string {
 	return sb.String()
 }
 
+// steamLines são as linhas com os números da Steam, para quem tem.
+func steamLines(p *stats.Player) string {
+	c := p.SteamCS
+	if c == nil {
+		return ""
+	}
+	var sb strings.Builder
+	if c.HasTime {
+		fmt.Fprintf(&sb, "CS2: %d h no total, %.1f h nas últimas 2 semanas\n", c.Hours(), c.Hours2W())
+	}
+	if c.HasStats {
+		fmt.Fprintf(&sb, "Carreira: K/D %.2f · HS %.1f%% · %d partidas, %.0f%% ganhas\n", c.KD(), c.HS(), c.Matches, c.WinRate())
+	}
+	return sb.String()
+}
+
 func playerText(v *stats.View, p *stats.Player, site string) string {
 	if !p.Available() {
 		reason := map[string]string{"not_found": "não tem conta no Leetify", "private": "está com o perfil privado no Leetify"}[string(p.Status)]
 		if reason == "" {
 			reason = "está sem dados do Leetify agora"
 		}
-		return fmt.Sprintf("<b>%s</b> %s.", esc(p.Name), reason)
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "<b>%s</b>", esc(p.Name))
+		if p.Playing {
+			sb.WriteString(" · 🟢 no CS2 agora")
+		}
+		if lines := steamLines(p); lines != "" {
+			fmt.Fprintf(&sb, "\n%s<i>Pela Steam, porque %s %s.</i>\n", lines, esc(p.Name), reason)
+		} else {
+			fmt.Fprintf(&sb, " %s, e a Steam também não mostra os números.\n", reason)
+		}
+		fmt.Fprintf(&sb, "\n%s/player/%s", site, p.ID)
+		return sb.String()
 	}
 	pr := p.Profile
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "<b>%s</b>", esc(p.Name))
 	if p.Position > 0 {
 		fmt.Fprintf(&sb, " · %dº na Nota do Grupo", p.Position)
+	}
+	if p.Playing {
+		sb.WriteString(" · 🟢 no CS2 agora")
 	}
 	fmt.Fprintf(&sb, "\nNota do Grupo: %s\n", web.FormatPtr(p.ScoreValue(), stats.UnitPlain, 1))
 	fmt.Fprintf(&sb, "Premier: %s · Leetify Rating: %s\n", web.FormatPtr(pr.Ranks.Premier, stats.UnitPremier, 0), web.FormatPtr(pr.Ranks.Leetify, stats.UnitSigned, 2))
@@ -773,6 +850,7 @@ func playerText(v *stats.View, p *stats.Player, site string) string {
 		}
 		fmt.Fprintf(&sb, "Últimas: %s\n", f.String())
 	}
+	sb.WriteString(steamLines(p))
 	fmt.Fprintf(&sb, "\n%s/player/%s\n<a href=\"%s\">View on Leetify</a>", site, p.ID, p.LeetifyURL)
 	return sb.String()
 }
@@ -865,8 +943,15 @@ func memeText(v *stats.View, now time.Time) string {
 		options = append(options, fmt.Sprintf("Head Accuracy do <b>%s</b>: %s. Mira no peito também conta, né?",
 			esc(p.Name), web.FormatValue(last.Value, r.Def.Unit, r.Def.Digits)))
 	}
-	if avail := v.Available(); len(avail) > 0 {
-		p := avail[rand.IntN(len(avail))]
+	options = append(options, steamMemes(v)...)
+	var members []*stats.Player
+	for _, p := range v.Players {
+		if !p.Guest {
+			members = append(members, p)
+		}
+	}
+	if len(members) > 0 {
+		p := members[rand.IntN(len(members))]
 		options = append(options, fill(memeRandom[rand.IntN(len(memeRandom))], p.Name, "", ""))
 	}
 	if len(options) == 0 {

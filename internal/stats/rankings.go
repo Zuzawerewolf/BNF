@@ -23,7 +23,9 @@ type RankingDef struct {
 	ID    string
 	Title string
 	// Ours marca métrica calculada pelo BNF; as outras vêm do Leetify sem alteração.
-	Ours   bool
+	Ours bool
+	// Steam marca métrica que vem da Steam e vale para a matilha inteira, com ou sem Leetify.
+	Steam  bool
 	Field  string
 	Desc   bool
 	Unit   Unit
@@ -108,10 +110,42 @@ var Rankings = []RankingDef{
 		}},
 }
 
+// SteamRankings vêm da Steam e entram com todo mundo da lista, inclusive quem não tem Leetify.
+var SteamRankings = []RankingDef{
+	{ID: "horas2w", Title: "Horas nas últimas 2 semanas", Steam: true, Field: "playtime_2weeks (Steam)", Desc: true, Unit: UnitPlain, Digits: 1,
+		Note: "Quem mais abriu o CS2 nos últimos 14 dias.",
+		Get: func(p *Player) *float64 {
+			if p.SteamCS == nil || !p.SteamCS.HasTime {
+				return nil
+			}
+			return f(p.SteamCS.Hours2W())
+		}},
+	{ID: "kd_steam", Title: "K/D de carreira", Steam: true, Field: "total_kills ÷ total_deaths (Steam)", Desc: true, Unit: UnitPlain, Digits: 2,
+		Note: "Desde o CS:GO, somando tudo que a Steam guarda.",
+		Get: func(p *Player) *float64 {
+			if !p.SteamHas() || p.SteamCS.Deaths == 0 {
+				return nil
+			}
+			return f(p.SteamCS.KD())
+		}},
+	{ID: "hs_steam", Title: "HS% de carreira", Steam: true, Field: "total_kills_headshot ÷ total_kills (Steam)", Desc: true, Unit: UnitPercent, Digits: 1,
+		Get: func(p *Player) *float64 {
+			if !p.SteamHas() || p.SteamCS.Kills == 0 {
+				return nil
+			}
+			return f(p.SteamCS.HS())
+		}},
+}
+
 func RankingByID(id string) *RankingDef {
 	for i := range Rankings {
 		if Rankings[i].ID == id {
 			return &Rankings[i]
+		}
+	}
+	for i := range SteamRankings {
+		if SteamRankings[i].ID == id {
+			return &SteamRankings[i]
 		}
 	}
 	return nil
@@ -119,6 +153,9 @@ func RankingByID(id string) *RankingDef {
 
 // tieBreak: Leetify Rating maior primeiro (nulos no fim), depois nome.
 func tieBreak(a, b *Player) int {
+	if a.Profile == nil || b.Profile == nil {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	}
 	la, lb := a.Profile.Ranks.Leetify, b.Profile.Ranks.Leetify
 	switch {
 	case ok(la) && ok(lb) && *la != *lb:
@@ -132,9 +169,22 @@ func tieBreak(a, b *Player) int {
 }
 
 // BuildRankings ordena do melhor ao pior; quem não tem o valor fica de fora.
-func BuildRankings(players []*Player) []Ranking {
-	out := make([]Ranking, 0, len(Rankings))
-	for _, def := range Rankings {
+func BuildRankings(players []*Player) []Ranking { return build(Rankings, players) }
+
+// BuildSteamRankings monta os ranks da Steam com a lista toda, sem os convidados.
+func BuildSteamRankings(players []*Player) []Ranking {
+	var members []*Player
+	for _, p := range players {
+		if !p.Guest {
+			members = append(members, p)
+		}
+	}
+	return build(SteamRankings, members)
+}
+
+func build(defs []RankingDef, players []*Player) []Ranking {
+	out := make([]Ranking, 0, len(defs))
+	for _, def := range defs {
 		type row struct {
 			p *Player
 			v float64

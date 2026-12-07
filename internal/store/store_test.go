@@ -55,6 +55,15 @@ func TestRefreshStatuses(t *testing.T) {
 	if w.BadKey.Load() != 0 {
 		t.Error("cliente mandou a chave errada")
 	}
+	// Quem não tem Leetify também ganha os números da Steam.
+	if c := s.SteamStats[fake.ID(7)]; !c.HasStats || !c.HasTime || c.Kills != fake.SteamStats(fake.ID(7)).Kills {
+		t.Errorf("steam stats de quem não tem Leetify: %+v", c)
+	}
+	// Na busca seguinte, dentro da hora, a Steam não é chamada de novo.
+	at := s.SteamStatsAt
+	if s2 := r.Refresh(context.Background()); !s2.SteamStatsAt.Equal(at) {
+		t.Error("buscou horas e carreira de novo antes de uma hora")
+	}
 }
 
 func TestRefreshRetriesOn429(t *testing.T) {

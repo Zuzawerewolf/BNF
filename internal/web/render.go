@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,6 +83,8 @@ type pageData struct {
 	BotLink  string
 	Form     *formState
 
+	Playing []*stats.Player
+
 	Mixes    []mix.Mix
 	Mix      *mix.Mix
 	MixClips []subs.Clip
@@ -108,6 +111,24 @@ func mixSideOf(m *mix.Mix, team, winner, score int, scored bool) mixSide {
 		s.Lost = winner >= 0 && winner != team
 	}
 	return s
+}
+
+// milhar escreve 123312 como 123.312.
+func milhar(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(r)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
 }
 
 func mixState(st string) string {
@@ -262,6 +283,7 @@ var funcs = template.FuncMap{
 	"unix":     func(t time.Time) int64 { return t.Unix() },
 	"q":        url.QueryEscape,
 	"mapname":  MapName,
+	"milhar":   milhar,
 	"teamicon": mix.Icon,
 	"mixstate": mixState,
 	"mul2":     func(n int) int { return 2 * n },

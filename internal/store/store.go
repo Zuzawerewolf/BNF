@@ -65,9 +65,12 @@ type Snapshot struct {
 	Entries    map[string]*Entry       `json:"entries"`
 	Steam      map[string]steam.Player `json:"steam"`
 	SteamAt    time.Time               `json:"steam_at"`
-	Clips      []allstar.Clip          `json:"clips,omitempty"`
-	ClipsAt    time.Time               `json:"clips_at,omitempty"`
-	Week       *allstar.Week           `json:"week,omitempty"`
+	// SteamStats são horas, carreira, nível e VAC de cada um, buscados de hora em hora.
+	SteamStats   map[string]steam.CS2 `json:"steam_stats,omitempty"`
+	SteamStatsAt time.Time            `json:"steam_stats_at,omitzero"`
+	Clips        []allstar.Clip       `json:"clips,omitempty"`
+	ClipsAt      time.Time            `json:"clips_at,omitempty"`
+	Week         *allstar.Week        `json:"week,omitempty"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -149,14 +152,16 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 	}
 	now := time.Now().UTC()
 	next := &Snapshot{
-		UpdatedAt: now,
-		Friends:   r.Friends,
-		Entries:   make(map[string]*Entry, len(r.Friends)),
-		Steam:     prev.Steam,
-		SteamAt:   prev.SteamAt,
-		Clips:     keepClips(prev.Clips, r.Friends),
-		ClipsAt:   prev.ClipsAt,
-		Week:      keepWeek(prev.Week, r.Friends),
+		UpdatedAt:    now,
+		Friends:      r.Friends,
+		Entries:      make(map[string]*Entry, len(r.Friends)),
+		Steam:        prev.Steam,
+		SteamAt:      prev.SteamAt,
+		SteamStats:   prev.SteamStats,
+		SteamStatsAt: prev.SteamStatsAt,
+		Clips:        keepClips(prev.Clips, r.Friends),
+		ClipsAt:      prev.ClipsAt,
+		Week:         keepWeek(prev.Week, r.Friends),
 	}
 	ids := make([]string, len(r.Friends))
 	for i, f := range r.Friends {
@@ -204,6 +209,17 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 			r.pullClips(ctx, ids, now, next, &mu)
 		}()
 	}
+	if now.Sub(prev.SteamStatsAt) >= SteamStatsEvery || len(prev.SteamStats) < len(ids) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := r.pullSteamStats(ctx, ids, prev.SteamStats, now); got != nil {
+				mu.Lock()
+				next.SteamStats, next.SteamStatsAt = got, now
+				mu.Unlock()
+			}
+		}()
+	}
 	wg.Wait()
 	r.attachCompanions(ctx, next, prev)
 	next.Expire(now)
@@ -219,6 +235,54 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		}
 	}
 	return next
+}
+
+// SteamStatsEvery é o intervalo entre buscas de horas e carreira na Steam.
+const SteamStatsEvery = time.Hour
+
+// pullSteamStats busca os números da Steam de cada um, dois por vez. Quem falha
+// fica com o que tinha antes. Devolve nil se nada veio.
+func (r *Refresher) pullSteamStats(ctx context.Context, ids []string, prev map[string]steam.CS2, now time.Time) map[string]steam.CS2 {
+	out := make(map[string]steam.CS2, len(ids))
+	for _, id := range ids {
+		if c, ok := prev[id]; ok {
+			out[id] = c
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 2)
+	got := 0
+	for _, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			c, err := r.Steam.Stats(ctx, id, now)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			out[id] = c
+			got++
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if bans, err := r.Steam.Bans(ctx, ids); err == nil {
+		for id, b := range bans {
+			if c, ok := out[id]; ok {
+				c.VACBans, c.GameBan = b[0], b[1]
+				out[id] = c
+			}
+		}
+	}
+	if got == 0 {
+		r.Log.Warn("steam não devolveu horas nem carreira de ninguém, mantendo as anteriores")
+		return nil
+	}
+	return out
 }
 
 // ClipsDue é verdade quando ainda não há clips, falta o clip da semana, ou a última busca já passou do intervalo.

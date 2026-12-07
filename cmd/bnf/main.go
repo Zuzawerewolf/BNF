@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -155,6 +156,8 @@ func run(log *slog.Logger, listen string) error {
 	cachePath := filepath.Join(dataDir, "cache.json")
 	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
 
+	// latest é a última visão publicada, para a bot já subir com dados.
+	var latest atomic.Pointer[stats.View]
 	publish := func(s *store.Snapshot) *stats.View {
 		now := time.Now().UTC()
 		s.Friends = list
@@ -162,6 +165,7 @@ func run(log *slog.Logger, listen string) error {
 		if err := site.Update(v, now); err != nil {
 			log.Error("falha ao renderizar", "err", err)
 		}
+		latest.Store(v)
 		return v
 	}
 
@@ -220,6 +224,9 @@ func run(log *slog.Logger, listen string) error {
 			unlock, err := tryLock(lock)
 			if err == nil {
 				log.Info("virei a instância que busca os dados")
+				if v := latest.Load(); v != nil && b != nil {
+					b.SetView(v)
+				}
 				lead(ctx, log, ref, publish, b, interval)
 				unlock()
 				return
