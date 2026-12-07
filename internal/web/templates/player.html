@@ -151,11 +151,12 @@
 </div>
 </div>
 {{end}}
-{{if .Mine}}
+{{if or .Mine .MineSubs}}
 <section aria-labelledby="h-clips-p">
   <div class="sec-head"><h2 id="h-clips-p">Clips</h2><a href="/clips">Da matilha</a></div>
   <div class="clips">
     {{range .Mine}}{{template "clip-card" (clipctx . $d)}}{{end}}
+    {{range .MineSubs}}{{template "sub-card" (dictsub . $d)}}{{end}}
   </div>
 </section>
 {{end}}

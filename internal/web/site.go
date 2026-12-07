@@ -16,10 +16,12 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
 //go:embed templates/*.html
@@ -32,7 +34,7 @@ const (
 	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
-	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg; media-src https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -69,6 +71,8 @@ type Site struct {
 	BaseURL string
 	Bot     string
 	Log     *slog.Logger
+	// Subs são os clipes mandados à mão; sem ele o formulário fica desligado.
+	Subs *subs.Store
 
 	tmpl    *template.Template
 	static  map[string]*asset
@@ -77,6 +81,8 @@ type Site struct {
 	pages   atomic.Pointer[map[string]*asset]
 	ready   atomic.Bool
 	updated atomic.Int64
+	view    atomic.Pointer[stats.View]
+	upd     sync.Mutex
 }
 
 func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
@@ -174,7 +180,14 @@ func (s *Site) render(name string, d pageData) ([]byte, error) {
 
 // Update renderiza todas as páginas de uma vez e troca o conjunto inteiro atomicamente.
 func (s *Site) Update(v *stats.View, now time.Time) error {
+	s.upd.Lock()
+	defer s.upd.Unlock()
+	s.view.Store(v)
 	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot}
+	if s.Subs != nil {
+		base.Subs = s.Subs.List()
+		base.Upload = true
+	}
 	pages := map[string]*asset{}
 	add := func(p, name string, d pageData, status int) error {
 		body, err := s.render(name, d)
@@ -232,7 +245,8 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 
 	clips := base
 	clips.Path, clips.Nav, clips.Title = "/clips", "clips", "Clips"
-	clips.Desc = "Os melhores clips de CS2 de quem está na matilha, na ordem do Allstar."
+	clips.Desc = "Os melhores clips de CS2 da matilha: os do Allstar e os que a galera manda."
+	clips.BotLink = s.botLink("enviar")
 	if err := add("/clips", "clips", clips, 200); err != nil {
 		return err
 	}
@@ -285,12 +299,20 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
 	h.Set("Content-Security-Policy", csp)
 
+	p := r.URL.Path
+	if p == "/enviar" {
+		s.serveEnviar(w, r)
+		return
+	}
+	if strings.HasPrefix(p, "/m/") {
+		s.serveVideo(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		h.Set("Allow", "GET, HEAD")
 		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
 		return
 	}
-	p := r.URL.Path
 	if p == "/healthz" {
 		h.Set("Cache-Control", "no-store")
 		if !s.Ready() {

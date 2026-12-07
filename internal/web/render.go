@@ -13,10 +13,16 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
 type clipCtx struct {
 	C allstar.Clip
+	D pageData
+}
+
+type subCtx struct {
+	C subs.Clip
 	D pageData
 }
 
@@ -67,6 +73,35 @@ type pageData struct {
 	MapID      string
 
 	Mine []allstar.Clip
+
+	// Subs são os clipes mandados à mão; MineSubs, os da pessoa da página.
+	Subs     []subs.Clip
+	MineSubs []subs.Clip
+	Upload   bool
+	BotLink  string
+	Form     *formState
+}
+
+// SubWho é o nome de quem fez a jogada de um clipe manual.
+func (d pageData) SubWho(c subs.Clip) string {
+	if p := d.V.ByID[c.SteamID]; p != nil {
+		return p.Name
+	}
+	if c.ByName != "" {
+		return c.ByName
+	}
+	return "Alguém da matilha"
+}
+
+// Members é a matilha sem os convidados, para o formulário.
+func (d pageData) Members() []*stats.Player {
+	var out []*stats.Player
+	for _, p := range d.V.Players {
+		if !p.Guest {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 type mapSummary struct {
@@ -178,8 +213,11 @@ var funcs = template.FuncMap{
 	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
 	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
 	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
+	"dictsub":  func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
 	"clipkey":  allstar.ClipKey,
 	"cliptags": func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
+	"subtags":  func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
+	"unix":     func(t time.Time) int64 { return t.Unix() },
 	"q":        url.QueryEscape,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
@@ -433,6 +471,7 @@ func compare(v, avg *float64, higherBetter bool) string {
 
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
+	d.MineSubs = subsFor(d.Subs, p.ID)
 	for _, c := range d.V.Clips {
 		if c.SteamID != p.ID {
 			continue
@@ -519,15 +558,22 @@ func (d pageData) ClipPeople() []*stats.Player {
 	}
 	seen := map[string]bool{}
 	var out []*stats.Player
+	ids := make([]string, 0, len(d.V.Clips)+len(d.Subs))
 	for _, c := range d.V.Clips {
-		if seen[c.SteamID] {
+		ids = append(ids, c.SteamID)
+	}
+	for _, c := range d.Subs {
+		ids = append(ids, c.SteamID)
+	}
+	for _, id := range ids {
+		if seen[id] {
 			continue
 		}
-		p := d.V.ByID[c.SteamID]
+		p := d.V.ByID[id]
 		if p == nil {
 			continue
 		}
-		seen[c.SteamID] = true
+		seen[id] = true
 		out = append(out, p)
 	}
 	return out
@@ -543,7 +589,15 @@ func (d pageData) ClipKinds() []struct{ ID, Label string } {
 			have[tag] = true
 		}
 	}
+	for _, c := range d.Subs {
+		for _, tag := range strings.Fields(allstar.JoinTags(c.Title, nil)) {
+			have[tag] = true
+		}
+	}
 	var out []struct{ ID, Label string }
+	if len(d.Subs) > 0 && len(d.V.Clips) > 0 {
+		out = append(out, struct{ ID, Label string }{"enviado", "Da galera"})
+	}
 	for _, spec := range allstar.TagOrder {
 		if have[spec.ID] {
 			out = append(out, spec)

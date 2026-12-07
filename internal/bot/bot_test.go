@@ -160,7 +160,13 @@ type fakeTelegram struct {
 	mu       sync.Mutex
 	updates  []Update
 	sent     []map[string]any
-	block    int // responde 403 para este chat
+	edits    []map[string]any
+	deleted  int
+	inline   []map[string]any
+	toasts   []string
+	files    map[string][]byte // file_id -> conteúdo
+	members  map[int64]string  // user_id -> status no grupo
+	block    int               // responde 403 para este chat
 	badPhoto bool
 	answered int
 }
@@ -172,7 +178,34 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	reply := func(v any) { json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": v}) }
+	if strings.Contains(r.URL.Path, "/file/bot") {
+		w.Write(f.files[method])
+		return
+	}
 	switch method {
+	case "setMyDescription", "setMyShortDescription":
+		reply(true)
+	case "getFile":
+		id, _ := body["file_id"].(string)
+		reply(map[string]any{"file_id": id, "file_path": "videos/" + id})
+	case "getChatMember":
+		st := f.members[int64(body["user_id"].(float64))]
+		if st == "" {
+			st = "left"
+		}
+		reply(map[string]any{"status": st})
+	case "editMessageText", "editMessageMedia":
+		body["_method"] = method
+		f.edits = append(f.edits, body)
+		reply(true)
+	case "deleteMessage":
+		f.deleted++
+		reply(true)
+	case "answerInlineQuery":
+		for _, r := range body["results"].([]any) {
+			f.inline = append(f.inline, r.(map[string]any))
+		}
+		reply(true)
 	case "getMe":
 		reply(User{ID: 1, Username: "aperfeitinhabot"})
 	case "setMyCommands":
@@ -202,6 +235,9 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"message_id": 1})
 	case "answerCallbackQuery":
 		f.answered++
+		if t, ok := body["text"].(string); ok {
+			f.toasts = append(f.toasts, t)
+		}
 		reply(true)
 	default:
 		http.NotFound(w, r)

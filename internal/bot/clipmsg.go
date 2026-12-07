@@ -38,7 +38,7 @@ func (b *Bot) deliverClip(ctx context.Context, m *Message, arg string) {
 		return
 	}
 	b.sendOut(ctx, m.Chat.ID, Out{
-		Text:  clipLine(v, c, b.Site),
+		Text:  b.clipLine(v, c),
 		Video: c.URL,
 		KB: Keyboard{{
 			{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + c.ID},

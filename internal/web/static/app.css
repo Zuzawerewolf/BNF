@@ -281,7 +281,8 @@ main.wrap {
   font-weight: 600;
 }
 
-section + section {
+section + section,
+.two + section {
   margin-top: var(--s6);
 }
 .sec-head {
@@ -579,9 +580,10 @@ section + section {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.hl a,
-.hl div.item {
+.hl > a,
+.hl > div.item {
   display: grid;
+  align-content: start;
   gap: 6px;
   padding: var(--s3) var(--s4);
   text-decoration: none;
@@ -1461,6 +1463,7 @@ td .mapcell img {
 }
 .who.duo a {
   display: inline-flex;
+  padding: 0;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1705,4 +1708,159 @@ td .mapcell img {
 }
 .act:hover {
   background: var(--bean);
+}
+
+/* ---------- clipes mandados e formulário ---------- */
+
+.act.strong {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.act.strong:hover {
+  background: var(--accent-ink);
+}
+.act[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.call.send .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+.tools input[type="search"] {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.tools input[type="search"],
+.upload input[type="text"],
+.upload input[type="url"],
+.upload select {
+  font: 600 0.95rem/1.3 var(--body);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 10px 14px;
+  width: 100%;
+}
+.upload select,
+.upload input[type="text"],
+.upload input[type="url"] {
+  border-radius: 12px;
+}
+.week-card {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s3);
+}
+@media (min-width: 760px) {
+  .week-card {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}
+.week-card video {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--r);
+}
+.week-info {
+  display: grid;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+}
+.week-info .k {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.week-info b {
+  font: 600 1.4rem/1.2 var(--display);
+}
+.week-info b a {
+  color: inherit;
+  text-decoration: none;
+}
+.week-info .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.link-shot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+.link-shot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.link-shot svg {
+  width: 48px;
+  height: 48px;
+  color: var(--accent);
+}
+.link-shot span {
+  position: absolute;
+  bottom: var(--s2);
+  left: var(--s2);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font: 700 0.8rem/1.2 var(--body);
+}
+.upload {
+  display: grid;
+  gap: var(--s4);
+  max-width: 36rem;
+  padding: var(--s5);
+}
+.upload label {
+  display: grid;
+  gap: 6px;
+  font-weight: 800;
+}
+.upload label small {
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.upload .err {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.upload .err[hidden] {
+  display: none;
+}
+.upload button {
+  justify-self: start;
+  font-size: 1rem;
+  padding: 12px 20px;
+}
+.empty .act {
+  margin-top: var(--s2);
 }

@@ -46,7 +46,7 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 	featured := ""
 	if !catchup {
 		if best := bestUnseen(unseen); best != nil && v.ByID[best.SteamID] != nil && best.URL != "" {
-			outs = append(outs, clipVideo(*best, weekCaption(v, *best, v.Week, b.Site), b.Site))
+			outs = append(outs, clipVideo(*best, b.weekCaption(v, *best, v.Week), b.Site))
 			sent = append(sent, *best)
 			featured = best.ID
 		}
@@ -55,7 +55,7 @@ func (b *Bot) claimWeek(v *stats.View, now time.Time) []Out {
 		if clip.ID == featured || clip.URL == "" || v.ByID[clip.SteamID] == nil {
 			continue
 		}
-		outs = append(outs, clipVideo(clip, clipLine(v, clip, b.Site), b.Site))
+		outs = append(outs, clipVideo(clip, b.clipLine(v, clip), b.Site))
 		sent = append(sent, clip)
 	}
 	if len(outs) == 0 {
@@ -166,25 +166,38 @@ func namedClips(v *stats.View, clips []allstar.Clip) []allstar.Clip {
 	return out
 }
 
-func weekReply(v *stats.View, site string) string {
+func (b *Bot) weekReply(v *stats.View) string {
 	if v == nil || v.Week == nil || v.Week.Clip.ID == "" {
-		return "Ainda não tenho um clip da semana da matilha."
+		return "Ainda não tenho um clip da semana da matilha. Manda /clips pra ver os outros."
 	}
-	return weekCaption(v, v.Week.Clip, v.Week, site)
+	return b.weekCaption(v, v.Week.Clip, v.Week)
 }
 
-func weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week, site string) string {
+func (b *Bot) weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week) string {
+	site := b.Site
 	when := "De " + day(w.From) + " a " + day(w.To)
 	if day(w.From) == day(w.To) {
 		when = "Em " + day(w.To)
 	}
 	return fmt.Sprintf("Clip da semana 🐾 %s — %s.\n%s essa foi a jogada mais forte da matilha.\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		clipWho(v, featured.SteamID), esc(featured.Title), when, site, featured.ID)
+		b.who(v, featured.SteamID), esc(featured.Title), when, site, featured.ID)
 }
 
-func clipLine(v *stats.View, c allstar.Clip, site string) string {
+func (b *Bot) clipLine(v *stats.View, c allstar.Clip) string {
 	return fmt.Sprintf("%s — %s · %s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		clipWho(v, c.SteamID), esc(c.Title), day(c.CreatedAt), site, c.ID)
+		b.who(v, c.SteamID), esc(c.Title), day(c.CreatedAt), b.Site, c.ID)
+}
+
+// who é o clipWho que também conhece quem se ligou pelo /eusou.
+func (b *Bot) who(v *stats.View, id string) string {
+	if v != nil {
+		if p := v.ByID[id]; p != nil && p.Telegram == "" {
+			if tg := b.linkFor(id); tg != "" {
+				return mention(clipName(v, id), tg)
+			}
+		}
+	}
+	return clipWho(v, id)
 }
 
 // clipWho marca a pessoa no grupo quando a lista tem o @ ou o id do Telegram.
@@ -198,13 +211,20 @@ func clipWho(v *stats.View, id string) string {
 	if p == nil || p.Telegram == "" {
 		return "<b>" + esc(name) + "</b>"
 	}
-	if p.Telegram[0] >= '0' && p.Telegram[0] <= '9' {
-		return fmt.Sprintf(`<a href="tg://user?id=%s">%s</a>`, p.Telegram, esc(name))
+	return mention(name, p.Telegram)
+}
+
+func mention(name, tg string) string {
+	if tg[0] >= '0' && tg[0] <= '9' {
+		return fmt.Sprintf(`<a href="tg://user?id=%s">%s</a>`, tg, esc(name))
 	}
-	return fmt.Sprintf(`<a href="https://t.me/%s">%s</a>`, p.Telegram, esc(name))
+	return fmt.Sprintf(`<a href="https://t.me/%s">%s</a>`, tg, esc(name))
 }
 
 func clipName(v *stats.View, id string) string {
+	if v == nil {
+		return id
+	}
 	if p := v.ByID[id]; p != nil && p.Name != "" {
 		return p.Name
 	}

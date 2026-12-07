@@ -96,16 +96,58 @@
     }
   });
 
+  var form = document.querySelector("form[data-upload]");
+  if (form) {
+    var file = form.querySelector("input[type=file]");
+    var link = form.querySelector("input[name=link]");
+    var err = document.getElementById("upload-err");
+    var fail = function (msg) {
+      err.textContent = msg;
+      err.hidden = false;
+    };
+    form.addEventListener("submit", function (ev) {
+      err.hidden = true;
+      var f = file && file.files && file.files[0];
+      var max = parseInt(file.getAttribute("data-max") || "0", 10);
+      if (!f && !(link && link.value.trim())) {
+        ev.preventDefault();
+        fail("Escolhe um vídeo ou cola um link.");
+        return;
+      }
+      if (f && max && f.size > max) {
+        ev.preventDefault();
+        fail("Esse vídeo passa de 90 MB. Corta um pedaço ou sobe no YouTube e manda o link.");
+        return;
+      }
+      var btn = form.querySelector("button[type=submit]");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = f ? "Enviando o vídeo… não fecha a página" : "Enviando…";
+      }
+    });
+  }
+
   var filters = document.querySelector(".filters");
   if (!filters) return;
+  var grid = document.querySelector(".clips");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".clips .clip"));
+  cards.forEach(function (el, i) {
+    el.setAttribute("data-rank", String(i));
+    el.setAttribute("data-q", (el.textContent || "").toLowerCase().replace(/\s+/g, " "));
+  });
   var player = "";
   var tag = "";
+  var query = "";
   var none = document.getElementById("clips-none");
+  var search = document.getElementById("clip-q");
   function apply() {
     var shown = 0;
-    Array.prototype.forEach.call(document.querySelectorAll(".clips .clip"), function (el) {
+    var words = query.split(/\s+/).filter(Boolean);
+    cards.forEach(function (el) {
       var tags = (el.getAttribute("data-tags") || "").split(/\s+/);
+      var hay = el.getAttribute("data-q") + " " + tags.join(" ");
       var ok = (!player || el.getAttribute("data-player") === player) && (!tag || tags.indexOf(tag) !== -1);
+      for (var i = 0; ok && i < words.length; i++) ok = hay.indexOf(words[i]) !== -1;
       el.hidden = !ok;
       if (!ok) {
         var video = el.querySelector("video");
@@ -116,6 +158,20 @@
     });
     if (none) none.hidden = shown !== 0;
   }
+  function sort(mode) {
+    var list = cards.slice();
+    list.sort(function (a, b) {
+      if (mode === "new") return (+b.getAttribute("data-at") || 0) - (+a.getAttribute("data-at") || 0);
+      return (+a.getAttribute("data-rank")) - (+b.getAttribute("data-rank"));
+    });
+    list.forEach(function (el) { grid.appendChild(el); });
+  }
+  if (search) {
+    search.addEventListener("input", function () {
+      query = search.value.trim().toLowerCase();
+      apply();
+    });
+  }
   filters.addEventListener("click", function (ev) {
     var btn = ev.target.closest("button[data-value]");
     if (!btn || !filters.contains(btn)) return;
@@ -123,8 +179,18 @@
       b.classList.remove("is-on");
     });
     btn.classList.add("is-on");
-    if (btn.parentNode.getAttribute("data-filter") === "player") player = btn.getAttribute("data-value") || "";
-    else tag = btn.getAttribute("data-value") || "";
+    var value = btn.getAttribute("data-value") || "";
+    if (btn.parentNode.hasAttribute("data-sort")) {
+      sort(value);
+      return;
+    }
+    if (btn.parentNode.getAttribute("data-filter") === "player") player = value;
+    else tag = value;
     apply();
   });
+  // Quem chega por um link #c-... ou #m-... de um clipe escondido pelo filtro vê o clipe mesmo assim.
+  if (location.hash) {
+    var target = document.getElementById(location.hash.slice(1));
+    if (target) target.hidden = false;
+  }
 })();

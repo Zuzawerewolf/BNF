@@ -12,9 +12,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -25,12 +27,21 @@ type Bot struct {
 	StatePath string
 	Site      string
 	Log       *slog.Logger
+	// Subs guarda os clipes mandados à mão. Sem ele o envio fica desligado.
+	Subs *subs.Store
+	// OnSubs é chamado quando um clipe manual entra, muda ou sai, para o site se refazer.
+	OnSubs func()
+	// Admins podem mexer em qualquer clipe e trocar vínculos do /eusou.
+	Admins map[int64]bool
 
 	username string
 	mu       sync.Mutex
 	state    *State
 	view     *stats.View
 	clipHits map[int64][]time.Time
+	members  map[int64]memberCache
+	lastSub  map[int64]lastSub
+	links    atomic.Pointer[map[string]string]
 }
 
 // Init carrega o estado salvo; chamar antes de Run e OnView.
@@ -38,6 +49,7 @@ func (b *Bot) Init() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.loadState()
+	b.syncLinks()
 }
 
 func (b *Bot) loadState() {
@@ -63,6 +75,9 @@ func (b *Bot) loadState() {
 	if b.state.Announced == nil {
 		b.state.Announced = map[string]int64{}
 	}
+	if b.state.Links == nil {
+		b.state.Links = map[string]string{}
+	}
 }
 
 // saveState precisa ser chamado com b.mu travado.
@@ -81,6 +96,10 @@ func (b *Bot) saveState() {
 
 var commands = []Command{
 	{"menu", "Menu com botões"},
+	{"clips", "Passar os clipes da matilha: /clips ou /clips nome"},
+	{"enviar", "Mandar um clipe pro site (vídeo ou link)"},
+	{"clip", "O clip da semana"},
+	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -88,11 +107,26 @@ var commands = []Command{
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
 	{"meme", "Uma zoeira com alguém da matilha"},
-	{"clip", "O clip da semana"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
 	{"ajuda", "O que eu sei fazer"},
 }
+
+// No privado não tem aviso para assinar; no grupo não tem /eusou, que é coisa de cada um.
+func scopedCommands(drop ...string) []Command {
+	var out []Command
+	for _, c := range commands {
+		if !slices.Contains(drop, c.Command) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+const (
+	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs 🐾\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha e coloco no site os clipes que você me mandar: é só arrastar o vídeo ou colar o link aqui.\n\nToca em Começar e escolhe no menu."
+	botShort       = "Ranking de CS2 e clipes da matilha Bad News Furs. Manda seu clipe aqui que ele vai pro site."
+)
 
 // Run fica no long polling até o contexto acabar.
 func (b *Bot) Run(ctx context.Context) {
@@ -107,10 +141,25 @@ func (b *Bot) Run(ctx context.Context) {
 			return
 		}
 	}
-	if err := b.TG.SetCommands(ctx, commands); err != nil {
-		b.Log.Warn("setMyCommands falhou", "err", err)
+	for _, sc := range []struct {
+		scope string
+		cmds  []Command
+	}{
+		{"", commands},
+		{"all_private_chats", scopedCommands("assinar", "parar")},
+		{"all_group_chats", scopedCommands("eusou")},
+	} {
+		if err := b.TG.SetCommands(ctx, sc.cmds, sc.scope); err != nil {
+			b.Log.Warn("setMyCommands falhou", "scope", sc.scope, "err", err)
+		}
+	}
+	if err := b.TG.SetDescription(ctx, botDescription, botShort); err != nil {
+		b.Log.Warn("setMyDescription falhou", "err", err)
 	}
 	b.Log.Info("bot no ar", "username", b.username)
+	if b.Subs != nil {
+		go b.watchSubs(ctx)
+	}
 
 	for ctx.Err() == nil {
 		b.mu.Lock()
@@ -259,17 +308,26 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.handleCallback(ctx, q)
 		return
 	}
-	m := u.Message
-	if m == nil {
+	if q := u.InlineQuery; q != nil {
+		b.handleInline(ctx, q)
 		return
 	}
-	if !strings.HasPrefix(strings.TrimSpace(m.Text), "/") {
-		if m.Chat.Type == "private" && strings.TrimSpace(m.Text) != "" {
-			b.send(ctx, m.Chat.ID, "Oi. Manda /ajuda para ver o que eu sei fazer.", m.MessageID)
+	m := u.Message
+	if m == nil || (m.From != nil && m.From.IsBot) {
+		return
+	}
+	text := strings.TrimSpace(m.Text)
+	if text == "" && m.VideoFile() != nil && strings.HasPrefix(strings.TrimSpace(m.Caption), "/") {
+		// Vídeo mandado com /enviar na legenda.
+		text = strings.TrimSpace(m.Caption)
+	}
+	if !strings.HasPrefix(text, "/") {
+		if m.Chat.Type == "private" {
+			b.handlePrivate(ctx, m)
 		}
 		return
 	}
-	cmd, arg, _ := strings.Cut(strings.TrimSpace(m.Text), " ")
+	cmd, arg, _ := strings.Cut(text, " ")
 	cmd = strings.ToLower(strings.TrimPrefix(cmd, "/"))
 	if name, target, ok := strings.Cut(cmd, "@"); ok {
 		if target != b.username {
@@ -282,18 +340,108 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.deliverClip(ctx, m, arg)
 		return
 	}
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou") {
+		cmd, arg = arg, ""
+	}
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
+	switch cmd {
+	case "enviar", "mandar", "clipe":
+		b.cmdEnviar(ctx, m, arg, v)
+		return
+	case "eusou":
+		if text := b.cmdEuSou(ctx, m.Chat, m.From, arg, v, nil); text != "" {
+			b.send(ctx, m.Chat.ID, text, m.MessageID)
+		}
+		return
+	case "clips":
+		steam := ""
+		if arg != "" {
+			var p *stats.Player
+			if v != nil {
+				p = v.FindPlayer(arg)
+			}
+			if p == nil {
+				b.send(ctx, m.Chat.ID, "Não achei esse nick. Manda /clips sem nada pra ver todos.", m.MessageID)
+				return
+			}
+			steam = p.ID
+		}
+		b.sendOut(ctx, m.Chat.ID, b.browse(v, steam, 0), m.MessageID)
+		return
+	}
 	if o := b.Answer(cmd, arg, m.Chat, v); o.Text != "" {
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 	}
 }
 
+// handlePrivate: no privado, vídeo ou link vira clipe; texto logo depois de mandar vira o título.
+func (b *Bot) handlePrivate(ctx context.Context, m *Message) {
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	if b.Subs != nil {
+		if m.VideoFile() != nil {
+			b.submitVideo(ctx, m, m, "", v)
+			return
+		}
+		if link, rest, ok := subs.FindLink(m.Text + " " + m.Caption); ok {
+			b.submitLink(ctx, m, link, rest, v)
+			return
+		}
+		if strings.TrimSpace(m.Text) != "" && b.maybeTitle(ctx, m, v) {
+			return
+		}
+	}
+	if strings.TrimSpace(m.Text) != "" || m.HasMedia() {
+		o := Out{Text: "Oi 🐾 Se for clipe, manda o vídeo ou cola o link que eu coloco no site. Pro resto, o menu tá aqui embaixo.", KB: b.menuKB()}
+		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
+	}
+}
+
+// replace troca a mensagem do botão pela resposta. Texto edita texto, mídia edita mídia;
+// quando o tipo muda, manda a nova e apaga a velha, para o chat não encher.
+func (b *Bot) replace(ctx context.Context, m *Message, o Out) {
+	if m == nil {
+		return
+	}
+	kind, _ := o.media()
+	if (kind != "") == m.HasMedia() && (kind == "" || len([]rune(o.Text)) <= captionMax) {
+		err := b.TG.Edit(ctx, m.Chat.ID, m.MessageID, o)
+		if err == nil {
+			return
+		}
+		b.Log.Info("não deu para editar, mandando nova", "err", err)
+	}
+	b.sendOut(ctx, m.Chat.ID, o, 0)
+	if err := b.TG.Delete(ctx, m.Chat.ID, m.MessageID); err != nil {
+		b.Log.Info("não deu para apagar a mensagem antiga", "err", err)
+	}
+}
+
+// watchSubs refaz o site quando a lista de clipes manuais muda na outra instância.
+// A bot não posta clipe manual no grupo: quem quer mostrar encaminha.
+func (b *Bot) watchSubs(ctx context.Context) {
+	last := ""
+	for sleep(ctx, 20*time.Second) {
+		sig := ""
+		for _, c := range b.Subs.List() {
+			sig += c.ID + c.SteamID + c.Title + ";"
+		}
+		if sig != last && last != "" && b.OnSubs != nil {
+			b.OnSubs()
+		}
+		last = sig
+	}
+}
+
 // handleCallback responde o clique e manda a resposta como mensagem nova no mesmo chat.
+// handleCallback responde o clique e troca a própria mensagem pela resposta, sem encher o chat.
 func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
+	toast := ""
 	defer func() {
-		if err := b.TG.AnswerCallback(ctx, q.ID, ""); err != nil {
+		if err := b.TG.AnswerCallback(ctx, q.ID, toast); err != nil {
 			b.Log.Warn("answerCallbackQuery falhou", "err", err)
 		}
 	}()
@@ -301,6 +449,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		return
 	}
 	kind, arg, _ := strings.Cut(q.Data, ":")
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
 	var cmd string
 	switch kind {
 	case "c":
@@ -310,17 +461,40 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		cmd = "rank"
 	case "p":
 		cmd = "jogador"
+	case "n":
+		b.replace(ctx, q.Message, b.browseCallback(arg, v))
+		return
+	case "w", "x":
+		toast = b.subCallback(ctx, q, kind, arg, v)
+		return
+	case "e":
+		if text := b.cmdEuSou(ctx, q.Message.Chat, q.From, arg, v, q.Message); text != "" {
+			toast = text
+		}
+		return
 	default:
 		return
 	}
-	if cmd == "assinar" || cmd == "parar" {
+	switch cmd {
+	case "assinar", "parar":
+		return
+	case "clips":
+		b.replace(ctx, q.Message, b.browse(v, "", 0))
+		return
+	case "enviar":
+		if q.Message.Chat.Type == "private" {
+			m := &Message{MessageID: 0, Chat: q.Message.Chat, From: q.From}
+			b.cmdEnviar(ctx, m, "", v)
+			return
+		}
+		toast = "Responde o vídeo com /enviar aqui no grupo, ou me chama no privado."
+		return
+	case "eusou":
+		b.cmdEuSou(ctx, q.Message.Chat, q.From, "", v, q.Message)
 		return
 	}
-	b.mu.Lock()
-	v := b.view
-	b.mu.Unlock()
 	if o := b.Answer(cmd, arg, q.Message.Chat, v); o.Text != "" {
-		b.sendOut(ctx, q.Message.Chat.ID, o, 0)
+		b.replace(ctx, q.Message, o)
 	}
 }
 
@@ -363,7 +537,7 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 	case "clip":
 		if v.Week != nil {
 			o.Video = v.Week.Clip.URL
-			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, back}
+			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, {{Text: "🎬 Mais clipes", Data: "c:clips"}}, back}
 		}
 	case "partidas", "mapas", "dupla", "duplas", "meme":
 		o.KB = Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}}, back}
@@ -375,17 +549,22 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 }
 
 func menuText() string {
-	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify, então pode confiar no veredito."
+	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify, então pode confiar no veredito.\n\nTem clipe bom? Manda o vídeo ou o link no meu privado que ele vai pro site."
 }
 
 func (b *Bot) menuKB() Keyboard {
-	return Keyboard{
-		{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
-		{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
-		{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "😹 Meme", Data: "c:meme"}},
-		{{Text: "🎬 Clip da semana", Data: "c:clip"}},
-		{{Text: "🌐 Abrir o site", URL: b.Site}},
+	kb := Keyboard{
+		{{Text: "🎬 Clipes", Data: "c:clips"}, {Text: "🏅 Clip da semana", Data: "c:clip"}},
 	}
+	if b.Subs != nil {
+		kb = append(kb, []Button{{Text: "📤 Mandar clipe", Data: "c:enviar"}})
+	}
+	return append(kb,
+		[]Button{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
+		[]Button{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
+		[]Button{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "😹 Meme", Data: "c:meme"}},
+		[]Button{{Text: "🌐 Abrir o site", URL: b.Site}},
+	)
 }
 
 func rankKB() Keyboard {
@@ -454,7 +633,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 	case "meme":
 		return memeText(v, time.Now())
 	case "clip":
-		return weekReply(v, b.Site)
+		return b.weekReply(v)
 	}
 	return ""
 }
@@ -462,10 +641,16 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 func helpText(site string) string {
 	var sb strings.Builder
 	sb.WriteString("Oi! Eu sou a Perfeitinha, a assistente da matilha 🐾\n\n")
+	sb.WriteString("<b>Clipes</b>\n")
+	sb.WriteString("• Manda o vídeo ou o link no meu privado e ele vai pro site. No grupo, responde o vídeo com /enviar.\n")
+	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
+	sb.WriteString("• Em qualquer chat, escreve @aperfeitinhabot e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
+	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
+	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Command, esc(c.Description))
 	}
-	fmt.Fprintf(&sb, "\nTudo com dados do Leetify. Site: %s", site)
+	fmt.Fprintf(&sb, "\nNúmeros do Leetify. Site: %s", site)
 	return sb.String()
 }
 

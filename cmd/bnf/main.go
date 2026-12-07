@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -23,6 +25,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -119,20 +122,29 @@ func run(log *slog.Logger, listen string) error {
 		sc.BaseURL = u
 	}
 
+	// Clipes mandados à mão: só fazem sentido com a bot, que é quem dá o link do formulário.
+	var sub *subs.Store
+	if os.Getenv("TELEGRAM_BOT_TOKEN") != "" {
+		if sub, err = subs.Open(dataDir); err != nil {
+			return err
+		}
+	}
+
+	site, err := web.New(baseURL, os.Getenv("TELEGRAM_BOT_USERNAME"), log)
+	if err != nil {
+		return err
+	}
+	site.Subs = sub
+
 	var b *bot.Bot
-	botName := os.Getenv("TELEGRAM_BOT_USERNAME")
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
 		tg := bot.NewTelegram(tok)
 		if u := os.Getenv("TELEGRAM_BASE_URL"); u != "" {
 			tg.BaseURL = u
 		}
-		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot")}
+		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
+			Subs: sub, OnSubs: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS"))}
 		b.Init()
-	}
-
-	site, err := web.New(baseURL, botName, log)
-	if err != nil {
-		return err
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
 	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
@@ -277,6 +289,17 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 			tick()
 		}
 	}
+}
+
+// parseIDs lê ids numéricos do Telegram separados por vírgula ou espaço.
+func parseIDs(raw string) map[int64]bool {
+	out := map[int64]bool{}
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if id, err := strconv.ParseInt(f, 10, 64); err == nil {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {

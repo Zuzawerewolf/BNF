@@ -23,10 +23,12 @@ type State struct {
 	WeekSeen   []string          `json:"week_seen,omitempty"`
 	ClipVideos bool              `json:"clip_videos,omitempty"`
 	TeamInvite bool              `json:"team_invite,omitempty"`
+	// Links liga o id do Telegram (em texto) ao steam64 de quem mandou /eusou.
+	Links map[string]string `json:"links,omitempty"`
 }
 
 func NewState() *State {
-	return &State{Chats: map[int64]string{}, Leaders: map[string]string{}, Premier: map[string]int{}, Announced: map[string]int64{}}
+	return &State{Chats: map[int64]string{}, Leaders: map[string]string{}, Premier: map[string]int{}, Announced: map[string]int64{}, Links: map[string]string{}}
 }
 
 const (

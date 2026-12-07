@@ -9,6 +9,7 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 - Um processo só, escrito em Go e sem dependências fora da biblioteca padrão.
 - Em segundo plano, a cada 10 minutos, ele busca `/v3/profile` e `/v3/profile/matches` de cada amigo, com no máximo 2 chamadas simultâneas ao Leetify, 300 ms entre elas e nova tentativa em 429/5xx respeitando `Retry-After`. Nome e avatar vêm do `GetPlayerSummaries` da Steam.
 - Com os dados, ele renderiza todas as páginas, comprime em gzip e troca o conjunto inteiro de uma vez. Uma visita lê HTML pronto da memória, com ETag e 304.
+- A página Clips mostra também os clipes que a matilha manda pela bot ou pelo formulário `/enviar` (veja "Clipes da galera").
 - A página Clips pede ao Allstar os highlights de CS2 só de quem está em `data/friends.json`, na ordem que o Allstar considera melhor, com no máximo quatro por pessoa. Não usa chave. Se a busca falha, ficam os clips anteriores. O convite do time da matilha no Allstar fica nessa página.
 - O cache em disco (`DATA_DIR/cache.json`) faz o site voltar na hora quando o processo reinicia.
 - Sem CDN externa e com CSP fechado. O único script copia o link do clip e, na home, toca os vídeos de dois em dois (um por vez no celular). As fontes ficam no próprio site, e as imagens só vêm da CDN de avatares da Steam.
@@ -35,7 +36,8 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `LEETIFY_API_KEY_2` | | segunda chave da mesma API; mediana quando os números divergem |
 | `STEAM_API_KEY` | | nome e avatar dos amigos |
 | `TELEGRAM_BOT_TOKEN` | | liga a bot; sem ele, só o site |
-| `TELEGRAM_BOT_USERNAME` | | link da bot no rodapé |
+| `TELEGRAM_BOT_USERNAME` | | link da bot no site (botão de mandar clipe) |
+| `TELEGRAM_ADMINS` | | ids do Telegram, separados por vírgula, que podem apagar qualquer clipe mandado e trocar vínculo do `/eusou` |
 | `LISTEN` | `:8080` | endereço e porta |
 | `DATA_DIR` | `./data-local` | cache, estado da bot e trava |
 | `BASE_URL` | `https://badnewsfurs.com.br` | links nas mensagens da bot |
@@ -67,7 +69,23 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+Comandos: `/menu`, `/clips`, `/enviar`, `/clip`, `/eusou`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
+
+Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás, uma vez por semana. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+
+### Clipes da galera
+
+Além do Allstar, a matilha manda clipe à mão:
+
+- **Na bot:** no privado, arrastar o vídeo (até 20 MB, limite do Telegram para bots) ou colar um link do YouTube, Medal, Twitch e afins. A legenda vira o título. No grupo, responder o vídeo ou o link com `/enviar`. A bot pergunta de quem é a jogada com botões, e quem mandou pode apagar.
+- **No site:** `/enviar` abre o formulário só com o link que a bot manda (`/enviar` no privado). O link é assinado, é de quem pediu e vale 2 horas. Aceita vídeo de até 90 MB ou link.
+- Só manda quem está num grupo assinado (a bot confere com `getChatMember`), quem se ligou pelo `/eusou` ou quem está em `TELEGRAM_ADMINS`. São no máximo 15 por pessoa a cada 24 horas e 300 no total.
+- Os clipes ficam em `DATA_DIR/subs.json` e os vídeos em `DATA_DIR/subs/`. O site entrega em `/m/<id>.mp4`. A chave dos links fica em `DATA_DIR/subs.key`.
+- A bot não posta clipe mandado no grupo sozinha. Para mostrar, usa o Encaminhar do site ou o modo inline.
+
+`/clips` passa os clipes com setas (◀ 🎲 ▶) editando o mesmo vídeo, e `/clips nome` mostra os de uma pessoa. `/eusou nick` liga a conta do Telegram ao nick, para a bot marcar a pessoa e os clipes saírem no nome dela; o campo `telegram` do `friends.json` continua valendo.
+
+Modo inline: escrever `@aperfeitinhabot ace` em qualquer chat lista os clipes que batem para mandar ali. Precisa ligar uma vez no BotFather com `/setinline`.
 
 ## Licença
 
