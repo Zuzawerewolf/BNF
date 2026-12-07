@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 )
@@ -183,18 +184,19 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		reply(ups)
-	case "sendMessage", "sendPhoto":
+	case "sendMessage", "sendPhoto", "sendVideo":
 		if int(body["chat_id"].(float64)) == f.block {
 			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 403, "description": "Forbidden: bot was kicked"})
 			return
 		}
-		if method == "sendPhoto" {
-			if f.badPhoto {
+		if method == "sendPhoto" || method == "sendVideo" {
+			if f.badPhoto || (method == "sendVideo" && body["video"] == "ruim") {
 				json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: wrong file identifier/HTTP URL specified"})
 				return
 			}
 			body["text"] = body["caption"]
-			body["_photo"] = true
+			body["_photo"] = method == "sendPhoto"
+			body["_video"] = method == "sendVideo"
 		}
 		f.sent = append(f.sent, body)
 		reply(map[string]any{"message_id": 1})
@@ -361,5 +363,51 @@ func TestRunSubscribeAndBroadcast(t *testing.T) {
 	b2.OnView(context.Background(), stats.Build(w.Snapshot(t1), t1), t1.Add(time.Minute))
 	if n := len(ft.sentTo(-100)); n != 2 {
 		t.Errorf("reinício não pode repetir aviso; mensagens no grupo: %d", n)
+	}
+}
+
+func TestWeekClipSendsOnceUntilANewWeekHasANewPlay(t *testing.T) {
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b.Init()
+	b.state.Chats[-100] = "grupo"
+	b.state.Ready = true
+
+	old := time.Date(2026, 10, 18, 4, 0, 0, 0, time.UTC)
+	view := func(id string, at time.Time) *stats.View {
+		return &stats.View{
+			ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Acey"}},
+			Week: &allstar.Week{
+				Clip: allstar.Clip{ID: id, Title: "Anubis AK-47 1V2 4K Clutch", SteamID: "1", URL: "https://media2.allstar.gg/" + id + ".mp4", Thumb: "https://media2.allstar.gg/" + id + ".jpg", CreatedAt: at, Play: 175},
+				From: at.Add(-7 * 24 * time.Hour), To: at,
+			},
+		}
+	}
+	now := time.Date(2026, 12, 7, 19, 0, 0, 0, time.UTC)
+	b.OnView(context.Background(), view("velho", old), now)
+	b.OnView(context.Background(), view("velho", old), now.Add(time.Hour))
+	got := ft.sentTo(-100)
+	if len(got) != 1 || !strings.Contains(got[0], "Clip da semana") || !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "11/10") {
+		t.Fatalf("primeiro aviso: %q", got)
+	}
+	ft.mu.Lock()
+	if ft.sent[0]["_video"] != true {
+		t.Fatal("tinha que ir como vídeo")
+	}
+	ft.mu.Unlock()
+
+	b.OnView(context.Background(), view("velho", old), now.Add(8*24*time.Hour))
+	if n := len(ft.sentTo(-100)); n != 1 {
+		t.Fatalf("a semana seguinte não pode repetir o clip velho: %d", n)
+	}
+	fresh := now.Add(8 * 24 * time.Hour)
+	b.OnView(context.Background(), view("novo", fresh.Add(-24*time.Hour)), fresh)
+	got = ft.sentTo(-100)
+	if len(got) != 2 || !strings.Contains(got[1], "Clip da semana") {
+		t.Fatalf("clip novo da semana: %q", got)
 	}
 }

@@ -67,6 +67,7 @@ type Snapshot struct {
 	SteamAt    time.Time               `json:"steam_at"`
 	Clips      []allstar.Clip          `json:"clips,omitempty"`
 	ClipsAt    time.Time               `json:"clips_at,omitempty"`
+	Week       *allstar.Week           `json:"week,omitempty"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -155,6 +156,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		SteamAt:   prev.SteamAt,
 		Clips:     keepClips(prev.Clips, r.Friends),
 		ClipsAt:   prev.ClipsAt,
+		Week:      keepWeek(prev.Week, r.Friends),
 	}
 	ids := make([]string, len(r.Friends))
 	for i, f := range r.Friends {
@@ -199,14 +201,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			clips, err := r.Allstar.Best(ctx, ids)
-			if err != nil {
-				r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
-				return
-			}
-			mu.Lock()
-			next.Clips, next.ClipsAt = clips, now
-			mu.Unlock()
+			r.pullClips(ctx, ids, now, next, &mu)
 		}()
 	}
 	wg.Wait()
@@ -226,14 +221,14 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 	return next
 }
 
-// ClipsDue é verdade quando ainda não há clips ou a última busca já passou do intervalo.
+// ClipsDue é verdade quando ainda não há clips, falta o clip da semana, ou a última busca já passou do intervalo.
 func (r *Refresher) ClipsDue(every time.Duration) bool {
 	if r.Allstar == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.last == nil || r.last.ClipsAt.IsZero() {
+	if r.last == nil || r.last.ClipsAt.IsZero() || r.last.Week == nil {
 		return true
 	}
 	return time.Since(r.last.ClipsAt) >= every
@@ -254,15 +249,12 @@ func (r *Refresher) RefreshClips(ctx context.Context) *Snapshot {
 	for i, f := range r.Friends {
 		ids[i] = f.Steam64ID
 	}
-	clips, err := r.Allstar.Best(ctx, ids)
-	if err != nil {
-		r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
-		return nil
-	}
+	now := time.Now().UTC()
 	cp := *prev
 	cp.Friends = r.Friends
-	cp.Clips = clips
-	cp.ClipsAt = time.Now().UTC()
+	cp.Clips = keepClips(prev.Clips, r.Friends)
+	cp.Week = keepWeek(prev.Week, r.Friends)
+	r.pullClips(ctx, ids, now, &cp, &r.mu)
 	r.mu.Lock()
 	r.last = &cp
 	r.mu.Unlock()
@@ -276,12 +268,46 @@ func (r *Refresher) RefreshClips(ctx context.Context) *Snapshot {
 	return &cp
 }
 
+func (r *Refresher) pullClips(ctx context.Context, ids []string, now time.Time, dest *Snapshot, mu *sync.Mutex) {
+	if r.Allstar == nil {
+		return
+	}
+	clips, err := r.Allstar.Best(ctx, ids)
+	week, werr := r.Allstar.Week(ctx, ids, now)
+	if err != nil {
+		r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
+	}
+	if werr != nil {
+		r.Log.Warn("allstar não trouxe o clip da semana", "err", werr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if err == nil {
+		dest.Clips, dest.ClipsAt = clips, now
+	}
+	if werr == nil {
+		dest.Week = week
+	}
+}
+
 func keepClips(in []allstar.Clip, list []friends.Friend) []allstar.Clip {
 	allow := map[string]struct{}{}
 	for _, f := range list {
 		allow[f.Steam64ID] = struct{}{}
 	}
 	return allstar.Select(in, allow)
+}
+
+func keepWeek(w *allstar.Week, list []friends.Friend) *allstar.Week {
+	if w == nil {
+		return nil
+	}
+	for _, f := range list {
+		if f.Steam64ID == w.Clip.SteamID {
+			return w
+		}
+	}
+	return nil
 }
 
 func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now time.Time) *Entry {

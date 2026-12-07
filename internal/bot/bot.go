@@ -87,6 +87,7 @@ var commands = []Command{
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
 	{"meme", "Uma zoeira com alguém da matilha"},
+	{"clip", "O clip da semana"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
 	{"ajuda", "O que eu sei fazer"},
@@ -153,6 +154,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
 	events := Diff(v, b.state, now, b.Site)
+	week := b.claimWeek(v, now)
 	chats := make([]int64, 0, len(b.state.Chats))
 	for id := range b.state.Chats {
 		chats = append(chats, id)
@@ -160,9 +162,20 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.saveState()
 	b.mu.Unlock()
 
-	if len(events) == 0 || len(chats) == 0 {
+	if len(chats) == 0 {
 		return
 	}
+	if len(events) > 0 {
+		b.sendEvents(ctx, chats, events)
+	}
+	if week != nil {
+		for _, id := range chats {
+			b.sendOut(ctx, id, *week, 0)
+		}
+	}
+}
+
+func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
 	o := Out{Text: compose(events), KB: Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}, {Text: "🐾 Menu", Data: "c:menu"}}}}
 	for _, e := range events {
 		if e.Photo != "" {
@@ -313,6 +326,12 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 			o.Photo = p.AvatarFull
 			o.KB = Keyboard{{{Text: "🌐 Ficha no site", URL: b.Site + "/player/" + p.ID}, {Text: "View on Leetify", URL: p.LeetifyURL}}, back}
 		}
+	case "clip":
+		if v.Week != nil {
+			o.Video = v.Week.Clip.URL
+			o.Photo = v.Week.Clip.Thumb
+			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, back}
+		}
 	case "partidas", "mapas", "dupla", "duplas", "meme":
 		o.KB = Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}}, back}
 		if cmd == "meme" {
@@ -331,6 +350,7 @@ func (b *Bot) menuKB() Keyboard {
 		{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
 		{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
 		{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "😹 Meme", Data: "c:meme"}},
+		{{Text: "🎬 Clip da semana", Data: "c:clip"}},
 		{{Text: "🌐 Abrir o site", URL: b.Site}},
 	}
 }
@@ -361,7 +381,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
 		b.saveState()
 		b.mu.Unlock()
-		return "Pronto 🐾 A partir de agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE, emendar sequência ou jogar em party. Para parar: /parar"
+		return "Pronto 🐾 A partir de agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE, emendar sequência, jogar em party ou quando sair o clip da semana. Para parar: /parar"
 	case "parar", "stop":
 		b.mu.Lock()
 		delete(b.state.Chats, chat.ID)
@@ -400,6 +420,8 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		return duoText(v)
 	case "meme":
 		return memeText(v, time.Now())
+	case "clip":
+		return weekReply(v, b.Site)
 	}
 	return ""
 }

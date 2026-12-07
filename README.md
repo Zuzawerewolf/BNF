@@ -67,7 +67,7 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá.
+Comandos: `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/clip`, `/assinar`, `/parar`, `/ajuda`. Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o mesmo clip não é reenviado.
 
 ## Licença
 

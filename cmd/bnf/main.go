@@ -234,10 +234,13 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 		go b.Run(ctx)
 	}
 	if ref.ClipsDue(interval) {
-		cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		if s := ref.RefreshClips(cctx); s != nil {
-			publish(s)
+			v := publish(s)
 			log.Info("clips do allstar", "clips", len(s.Clips))
+			if b != nil {
+				b.OnView(ctx, v, time.Now().UTC())
+			}
 		}
 		cancel()
 	}

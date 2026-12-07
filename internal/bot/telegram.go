@@ -55,10 +55,11 @@ type Button struct {
 
 type Keyboard [][]Button
 
-// Out é uma mensagem pronta para mandar. Photo é a URL de uma imagem que o Telegram busca sozinho.
+// Out é uma mensagem pronta para mandar. Photo e Video são URLs que o Telegram busca sozinho.
 type Out struct {
 	Text  string
 	Photo string
+	Video string
 	KB    Keyboard
 }
 
@@ -154,6 +155,16 @@ func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int
 	}
 	if replyTo != 0 {
 		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
+	if o.Video != "" && len([]rune(o.Text)) <= captionMax {
+		p := clone(base)
+		p["video"], p["caption"] = o.Video, o.Text
+		p["supports_streaming"] = true
+		err := t.call(ctx, "sendVideo", p, nil)
+		var ae *APIError
+		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
+			return err
+		}
 	}
 	if o.Photo != "" && len([]rune(o.Text)) <= captionMax {
 		p := clone(base)

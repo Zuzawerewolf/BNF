@@ -18,6 +18,8 @@ type State struct {
 	Podium    []string          `json:"podium"`
 	Announced map[string]int64  `json:"announced"`
 	Ready     bool              `json:"ready"`
+	WeekKey   string            `json:"week_key,omitempty"`
+	WeekClip  string            `json:"week_clip,omitempty"`
 }
 
 func NewState() *State {

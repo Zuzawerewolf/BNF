@@ -31,6 +31,15 @@ type Clip struct {
 	Views     int       `json:"views"`
 	Duration  int       `json:"duration"`
 	CreatedAt time.Time `json:"created_at"`
+	// Play é a nota da jogada: kills, clutch e headshot. Sem view e sem bônus de gravação.
+	Play float64 `json:"play,omitempty"`
+}
+
+// Week é o clip vencedor de um intervalo de sete dias.
+type Week struct {
+	Clip Clip      `json:"clip"`
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
 }
 
 type Client struct {
@@ -98,9 +107,13 @@ func (c *Client) Best(ctx context.Context, steamIDs []string) ([]Clip, error) {
 }
 
 func (c *Client) page(ctx context.Context, ids []string, after string) (page, error) {
+	return c.pageQuery(ctx, clipsQuery, map[string]any{"ids": ids, "after": nilIfEmpty(after)})
+}
+
+func (c *Client) pageQuery(ctx context.Context, query string, vars map[string]any) (page, error) {
 	body, err := json.Marshal(map[string]any{
-		"query":     clipsQuery,
-		"variables": map[string]any{"ids": ids, "after": nilIfEmpty(after)},
+		"query":     query,
+		"variables": vars,
 	})
 	if err != nil {
 		return page{}, err
@@ -135,6 +148,10 @@ func (c *Client) page(ctx context.Context, ids []string, after string) (page, er
 					Thumb     string  `json:"thumbnailUrl"`
 					SteamID   string  `json:"playerGameIdentifier"`
 					CreatedAt string  `json:"createdAt"`
+					Breakdown []struct {
+						Key   string  `json:"key"`
+						Score float64 `json:"score"`
+					} `json:"scoreBreakdown"`
 				} `json:"nodes"`
 				PageInfo struct {
 					HasNext   bool   `json:"hasNextPage"`
@@ -164,6 +181,7 @@ func (c *Client) page(ctx context.Context, ids []string, after string) (page, er
 		out.nodes = append(out.nodes, Clip{
 			ID: n.ID, Title: title, SteamID: n.SteamID, URL: n.URL, Thumb: n.Thumb,
 			Views: n.Views, Duration: int(n.Duration + 0.5), CreatedAt: parseTime(n.CreatedAt),
+			Play: playScore(n.Breakdown),
 		})
 	}
 	return out, nil

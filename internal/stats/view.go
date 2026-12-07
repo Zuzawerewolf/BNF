@@ -124,6 +124,7 @@ type View struct {
 	Maps       []GroupMap
 	Companions []*Player
 	Clips      []allstar.Clip
+	Week       *allstar.Week
 }
 
 func (v *View) Available() []*Player {
@@ -250,6 +251,11 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		allow[f.Steam64ID] = struct{}{}
 	}
 	v.Clips = allstar.Select(s.Clips, allow)
+	if s.Week != nil {
+		if _, ok := allow[s.Week.Clip.SteamID]; ok && s.Week.Clip.URL != "" {
+			v.Week = s.Week
+		}
+	}
 	return v
 }
 
