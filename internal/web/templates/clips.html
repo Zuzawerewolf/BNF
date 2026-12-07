@@ -9,7 +9,11 @@
   <div class="sec-head"><h2 id="h-ultimos">Últimos</h2></div>
   <ul class="rows card">
     {{range .V.Week.Latest}}{{$p := $d.Player .SteamID}}
-    <li><a href="https://allstar.gg/clip?clip={{.ID}}" rel="noopener">{{if $p}}{{$p.Name}}{{else}}Alguém da matilha{{end}} — {{.Title}}</a> <span class="meta">{{if not .CreatedAt.IsZero}}{{dt .CreatedAt}}{{end}}</span></li>
+    <li><a class="row" href="#c-{{.ID}}">
+      {{if .Thumb}}<img class="shot" src="{{.Thumb}}" alt="" width="112" height="63" loading="lazy">{{end}}
+      <span class="who"><b>{{if $p}}{{$p.Name}}{{else}}Alguém da matilha{{end}}</b><small>{{.Title}}</small></span>
+      {{if not .CreatedAt.IsZero}}<span class="val"><small>{{dt .CreatedAt}}</small></span>{{end}}
+    </a></li>
     {{end}}
   </ul>
 </section>

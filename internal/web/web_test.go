@@ -117,10 +117,12 @@ func TestRoutes(t *testing.T) {
 func TestClipsOnlyFromRoster(t *testing.T) {
 	s := site(t)
 	snap := fake.New(now).Snapshot(now)
+	ok := allstar.Clip{ID: "ok", Title: "Ace na Mirage", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/ok.mp4", Thumb: "https://media2.allstar.gg/ok.jpg", Duration: 20, CreatedAt: now}
 	snap.Clips = []allstar.Clip{
-		{ID: "ok", Title: "Ace na Mirage", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/ok.mp4", Thumb: "https://media2.allstar.gg/ok.jpg", Duration: 20},
+		ok,
 		{ID: "fora", Title: "Nao entra", SteamID: "76561198000000999", URL: "https://media2.allstar.gg/no.mp4", Thumb: "https://media2.allstar.gg/no.jpg"},
 	}
+	snap.Week = &allstar.Week{Clip: ok, Latest: []allstar.Clip{ok}}
 	if err := s.Update(stats.Build(snap, now), now); err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +132,9 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	}
 	if !strings.Contains(body, "https://t.me/share/url?url=") || !strings.Contains(body, `data-copy="https://allstar.gg/clip?clip=ok"`) || !strings.Contains(body, `data-copy="https://media2.allstar.gg/ok.mp4"`) {
 		t.Fatal("o clip não tem os botões de enviar e copiar")
+	}
+	if !strings.Contains(body, `class="row"`) || !strings.Contains(body, `class="shot"`) || !strings.Contains(body, `href="#c-ok"`) {
+		t.Fatal("a lista de últimos não usa a linha com a capa")
 	}
 	home := get(s, "GET", "/").Body.String()
 	if !strings.Contains(home, "/clips#c-ok") || !strings.Contains(home, `data-reel="https://media2.allstar.gg/ok.mp4"`) || !strings.Contains(home, "poster=") {

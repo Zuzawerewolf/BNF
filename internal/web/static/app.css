@@ -647,6 +647,14 @@ a.row:hover {
   font: 700 0.68rem/1.5 var(--body);
   color: var(--ink-3);
 }
+.row .shot {
+  flex: none;
+  width: 112px;
+  height: 63px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #000;
+}
 .row .side {
   display: grid;
   justify-items: end;
