@@ -72,6 +72,21 @@
 </section>
 {{end}}
 
+{{if .V.Clips}}
+<section aria-labelledby="h-clips">
+  <div class="sec-head"><h2 id="h-clips">Clips</h2><a href="/clips">Ver todos</a></div>
+  <div class="clip-row">
+    {{range $i, $c := .V.Clips}}{{if lt $i 4}}{{$p := $d.Player $c.SteamID}}
+    <a class="clip-tease" href="/clips#c-{{$c.ID}}">
+      <img src="{{$c.Thumb}}" alt="" width="640" height="360" loading="lazy">
+      <span>{{$p.Name}}</span>
+      <b>{{$c.Title}}</b>
+    </a>
+    {{end}}{{end}}
+  </div>
+</section>
+{{end}}
+
 <div class="two">
 <div>
 <section aria-labelledby="h-todos">

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -122,6 +123,7 @@ type View struct {
 	Duos       []Duo
 	Maps       []GroupMap
 	Companions []*Player
+	Clips      []allstar.Clip
 }
 
 func (v *View) Available() []*Player {
@@ -243,6 +245,11 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	v.Duos = buildDuos(v)
 	buildMates(v)
 	v.Maps = buildGroupMaps(v)
+	allow := map[string]struct{}{}
+	for _, f := range s.Friends {
+		allow[f.Steam64ID] = struct{}{}
+	}
+	v.Clips = allstar.Select(s.Clips, allow)
 	return v
 }
 

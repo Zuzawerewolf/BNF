@@ -1,0 +1,220 @@
+package allstar
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const DefaultEndpoint = "https://a1.allstar.gg/graphql"
+
+const (
+	pageSize  = 24
+	maxPages  = 2
+	PerPlayer = 4
+	MaxClips  = 32
+)
+
+// Clip é um highlight público de CS2. A ordem vem do ranking BEST do Allstar.
+type Clip struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	SteamID   string    `json:"steam64_id"`
+	URL       string    `json:"url"`
+	Thumb     string    `json:"thumb"`
+	Views     int       `json:"views"`
+	Duration  int       `json:"duration"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Client struct {
+	Endpoint string
+	HTTP     *http.Client
+}
+
+func NewClient() *Client {
+	return &Client{
+		Endpoint: DefaultEndpoint,
+		HTTP:     &http.Client{Timeout: 25 * time.Second},
+	}
+}
+
+const clipsQuery = `query ($ids: [String!]!, $after: String) {
+  clipsNew(first: 24, after: $after, sort: BEST, orientation: LANDSCAPE, filters: { game: CS2, playerGameIdentifiers: $ids }) {
+    nodes {
+      id
+      title
+      views
+      duration
+      url(orientation: LANDSCAPE)
+      thumbnailUrl(style: STANDARD)
+      playerGameIdentifier
+      createdAt
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+type page struct {
+	nodes []Clip
+	next  string
+	more  bool
+}
+
+// Best busca as páginas do ranking BEST e fica só com quem está em steamIDs.
+func (c *Client) Best(ctx context.Context, steamIDs []string) ([]Clip, error) {
+	if c.Endpoint == "" {
+		c.Endpoint = DefaultEndpoint
+	}
+	if c.HTTP == nil {
+		c.HTTP = http.DefaultClient
+	}
+	allow := map[string]struct{}{}
+	for _, id := range steamIDs {
+		if id != "" {
+			allow[id] = struct{}{}
+		}
+	}
+	var raw []Clip
+	var after string
+	for i := 0; i < maxPages; i++ {
+		p, err := c.page(ctx, steamIDs, after)
+		if err != nil {
+			return nil, err
+		}
+		raw = append(raw, p.nodes...)
+		if !p.more || p.next == "" || p.next == after {
+			break
+		}
+		after = p.next
+	}
+	return Select(raw, allow), nil
+}
+
+func (c *Client) page(ctx context.Context, ids []string, after string) (page, error) {
+	body, err := json.Marshal(map[string]any{
+		"query":     clipsQuery,
+		"variables": map[string]any{"ids": ids, "after": nilIfEmpty(after)},
+	})
+	if err != nil {
+		return page{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(body))
+	if err != nil {
+		return page{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return page{}, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return page{}, err
+	}
+	if res.StatusCode != http.StatusOK {
+		return page{}, fmt.Errorf("allstar: HTTP %d", res.StatusCode)
+	}
+	var parsed struct {
+		Data struct {
+			ClipsNew struct {
+				Nodes []struct {
+					ID        string  `json:"id"`
+					Title     string  `json:"title"`
+					Views     int     `json:"views"`
+					Duration  float64 `json:"duration"`
+					URL       string  `json:"url"`
+					Thumb     string  `json:"thumbnailUrl"`
+					SteamID   string  `json:"playerGameIdentifier"`
+					CreatedAt string  `json:"createdAt"`
+				} `json:"nodes"`
+				PageInfo struct {
+					HasNext   bool   `json:"hasNextPage"`
+					EndCursor string `json:"endCursor"`
+				} `json:"pageInfo"`
+			} `json:"clipsNew"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return page{}, fmt.Errorf("allstar: resposta inválida: %w", err)
+	}
+	if len(parsed.Errors) > 0 {
+		return page{}, fmt.Errorf("allstar: %s", parsed.Errors[0].Message)
+	}
+	out := page{more: parsed.Data.ClipsNew.PageInfo.HasNext, next: parsed.Data.ClipsNew.PageInfo.EndCursor}
+	for _, n := range parsed.Data.ClipsNew.Nodes {
+		if !mediaURL(n.URL) || !mediaURL(n.Thumb) || n.ID == "" || n.SteamID == "" {
+			continue
+		}
+		title := strings.TrimSpace(n.Title)
+		if title == "" {
+			title = "Clip"
+		}
+		out.nodes = append(out.nodes, Clip{
+			ID: n.ID, Title: title, SteamID: n.SteamID, URL: n.URL, Thumb: n.Thumb,
+			Views: n.Views, Duration: int(n.Duration + 0.5), CreatedAt: parseTime(n.CreatedAt),
+		})
+	}
+	return out, nil
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func parseTime(s string) time.Time {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func mediaURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "allstar.gg" || strings.HasSuffix(h, ".allstar.gg")
+}
+
+// Select mantém a ordem recebida, descarta quem não está na lista e limita por pessoa.
+func Select(in []Clip, allow map[string]struct{}) []Clip {
+	if len(allow) == 0 {
+		return nil
+	}
+	seen := map[string]int{}
+	got := map[string]bool{}
+	out := make([]Clip, 0, min(MaxClips, len(in)))
+	for _, c := range in {
+		if _, ok := allow[c.SteamID]; !ok || c.ID == "" || c.URL == "" {
+			continue
+		}
+		if got[c.ID] || seen[c.SteamID] >= PerPlayer {
+			continue
+		}
+		got[c.ID] = true
+		seen[c.SteamID]++
+		out = append(out, c)
+		if len(out) >= MaxClips {
+			break
+		}
+	}
+	return out
+}

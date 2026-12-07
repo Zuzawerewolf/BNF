@@ -4,10 +4,12 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -136,6 +138,27 @@ func TestTrimOutcomeAndOrder(t *testing.T) {
 	}
 	if got[1].Outcome != "loss" || got[1].MyScore != 5 || got[1].TheirScore != 13 {
 		t.Errorf("placar pelo time inicial errado: %+v", got[1])
+	}
+}
+
+func TestRefreshKeepsRosterClipsWhenAllstarFails(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	ac := allstar.NewClient()
+	ac.Endpoint = "http://127.0.0.1:1/graphql"
+	ac.HTTP = &http.Client{Timeout: 200 * time.Millisecond}
+	r.Allstar = ac
+	r.Seed(&store.Snapshot{
+		Entries: map[string]*store.Entry{},
+		Clips: []allstar.Clip{
+			{ID: "a", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/a.mp4", Title: "Ace"},
+			{ID: "fora", SteamID: "76561198000000999", URL: "https://media2.allstar.gg/z.mp4", Title: "Fora"},
+		},
+		ClipsAt: time.Now().UTC(),
+	})
+	s := r.Refresh(context.Background())
+	if len(s.Clips) != 1 || s.Clips[0].ID != "a" {
+		t.Fatalf("clips: %+v", s.Clips)
 	}
 }
 

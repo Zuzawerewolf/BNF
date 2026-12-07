@@ -32,7 +32,7 @@ const (
 	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
-	csp         = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	csp         = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg; media-src https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -220,6 +220,13 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 		if err := add(d.Path, "mapa", d, 200); err != nil {
 			return err
 		}
+	}
+
+	clips := base
+	clips.Path, clips.Nav, clips.Title = "/clips", "clips", "Clips"
+	clips.Desc = "Os melhores clips de CS2 de quem está na matilha, na ordem do Allstar."
+	if err := add("/clips", "clips", clips, 200); err != nil {
+		return err
 	}
 
 	nota := base

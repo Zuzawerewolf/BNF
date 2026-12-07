@@ -16,6 +16,7 @@ import (
 	_ "time/tzdata"
 
 	bnf "github.com/Zuzawerewolf/BNF"
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/bot"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
@@ -109,6 +110,10 @@ func run(log *slog.Logger, listen string) error {
 		}
 		log.Info("leetify em duas chaves")
 	}
+	ac := allstar.NewClient()
+	if u := os.Getenv("ALLSTAR_BASE_URL"); u != "" {
+		ac.Endpoint = u
+	}
 	sc := steam.NewClient(os.Getenv("STEAM_API_KEY"))
 	if u := os.Getenv("STEAM_BASE_URL"); u != "" {
 		sc.BaseURL = u
@@ -130,7 +135,7 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
-	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
+	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
 
 	publish := func(s *store.Snapshot) *stats.View {
 		now := time.Now().UTC()
@@ -227,6 +232,14 @@ func run(log *slog.Logger, listen string) error {
 func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration) {
 	if b != nil {
 		go b.Run(ctx)
+	}
+	if ref.ClipsDue(interval) {
+		cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		if s := ref.RefreshClips(cctx); s != nil {
+			publish(s)
+			log.Info("clips do allstar", "clips", len(s.Clips))
+		}
+		cancel()
 	}
 	tick := func() {
 		start := time.Now()

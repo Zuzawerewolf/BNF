@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -64,6 +65,8 @@ type Snapshot struct {
 	Entries    map[string]*Entry       `json:"entries"`
 	Steam      map[string]steam.Player `json:"steam"`
 	SteamAt    time.Time               `json:"steam_at"`
+	Clips      []allstar.Clip          `json:"clips,omitempty"`
+	ClipsAt    time.Time               `json:"clips_at,omitempty"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -111,6 +114,7 @@ type Refresher struct {
 	Leetify   *leetify.Client
 	Leetify2  *leetify.Client // segunda chave da mesma API; vazio lê só a primeira
 	Steam     *steam.Client
+	Allstar   *allstar.Client
 	Friends   []friends.Friend
 	CachePath string
 	Log       *slog.Logger
@@ -149,6 +153,8 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Entries:   make(map[string]*Entry, len(r.Friends)),
 		Steam:     prev.Steam,
 		SteamAt:   prev.SteamAt,
+		Clips:     keepClips(prev.Clips, r.Friends),
+		ClipsAt:   prev.ClipsAt,
 	}
 	ids := make([]string, len(r.Friends))
 	for i, f := range r.Friends {
@@ -189,6 +195,20 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 			next.Steam, next.SteamAt = merged, now
 		}
 	}()
+	if r.Allstar != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			clips, err := r.Allstar.Best(ctx, ids)
+			if err != nil {
+				r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
+				return
+			}
+			mu.Lock()
+			next.Clips, next.ClipsAt = clips, now
+			mu.Unlock()
+		}()
+	}
 	wg.Wait()
 	r.attachCompanions(ctx, next, prev)
 	next.Expire(now)
@@ -204,6 +224,64 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		}
 	}
 	return next
+}
+
+// ClipsDue é verdade quando ainda não há clips ou a última busca já passou do intervalo.
+func (r *Refresher) ClipsDue(every time.Duration) bool {
+	if r.Allstar == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.last == nil || r.last.ClipsAt.IsZero() {
+		return true
+	}
+	return time.Since(r.last.ClipsAt) >= every
+}
+
+// RefreshClips atualiza só os clips e grava o cache. Em falha devolve nil e deixa o anterior.
+func (r *Refresher) RefreshClips(ctx context.Context) *Snapshot {
+	if r.Allstar == nil {
+		return nil
+	}
+	r.mu.Lock()
+	prev := r.last
+	r.mu.Unlock()
+	if prev == nil {
+		prev = &Snapshot{Entries: map[string]*Entry{}}
+	}
+	ids := make([]string, len(r.Friends))
+	for i, f := range r.Friends {
+		ids[i] = f.Steam64ID
+	}
+	clips, err := r.Allstar.Best(ctx, ids)
+	if err != nil {
+		r.Log.Warn("allstar falhou, mantendo os clips anteriores", "err", err)
+		return nil
+	}
+	cp := *prev
+	cp.Friends = r.Friends
+	cp.Clips = clips
+	cp.ClipsAt = time.Now().UTC()
+	r.mu.Lock()
+	r.last = &cp
+	r.mu.Unlock()
+	if r.CachePath != "" {
+		if err := os.MkdirAll(filepath.Dir(r.CachePath), 0o700); err == nil {
+			if err := Save(r.CachePath, &cp); err != nil {
+				r.Log.Error("não consegui salvar o cache", "err", err)
+			}
+		}
+	}
+	return &cp
+}
+
+func keepClips(in []allstar.Clip, list []friends.Friend) []allstar.Clip {
+	allow := map[string]struct{}{}
+	for _, f := range list {
+		allow[f.Steam64ID] = struct{}{}
+	}
+	return allstar.Select(in, allow)
 }
 
 func (r *Refresher) fetchOne(ctx context.Context, id string, prev *Entry, now time.Time) *Entry {

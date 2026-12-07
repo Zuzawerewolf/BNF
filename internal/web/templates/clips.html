@@ -1,0 +1,32 @@
+{{define "clips"}}{{template "head" .}}
+{{$d := .}}
+<div class="intro">
+  <h1>Clips da matilha</h1>
+  <p class="note">Os melhores de CS2 de quem está na lista, na ordem do <a href="https://allstar.gg/" rel="noopener">Allstar</a>. No máximo quatro por pessoa. Quem ainda não ligou a Steam lá não aparece.</p>
+</div>
+{{if .V.Clips}}
+<div class="clips">
+  {{range .V.Clips}}{{template "clip-card" (clipctx . $d)}}{{end}}
+</div>
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  <h2>Nenhum clip da matilha ainda</h2>
+  <p>Quando o Allstar tiver um highlight público de alguém da lista, ele entra aqui na próxima busca.</p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "clip-card"}}
+{{$c := .C}}{{$d := .D}}{{$p := $d.Player $c.SteamID}}
+<figure class="clip" id="c-{{$c.ID}}">
+  <video controls preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360">
+    <source src="{{$c.URL}}" type="video/mp4">
+  </video>
+  <figcaption>
+    <a class="who" href="/player/{{$c.SteamID}}">{{if $p}}{{$p.Name}}{{else}}{{$c.SteamID}}{{end}}</a>
+    <b>{{$c.Title}}</b>
+    <span class="meta">{{if gt $c.Duration 0}}{{$c.Duration}}s · {{end}}{{if not $c.CreatedAt.IsZero}}{{dt $c.CreatedAt}} · {{end}}<a href="https://allstar.gg/clip?clip={{$c.ID}}" rel="noopener">no Allstar</a></span>
+  </figcaption>
+</figure>
+{{end}}

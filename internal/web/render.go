@@ -9,9 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
+
+type clipCtx struct {
+	C allstar.Clip
+	D pageData
+}
 
 type highlight struct {
 	Label string
@@ -57,6 +63,8 @@ type pageData struct {
 	MapSummary *mapSummary
 	MapRows    []mapRow
 	MapID      string
+
+	Mine []allstar.Clip
 }
 
 type mapSummary struct {
@@ -167,6 +175,7 @@ var funcs = template.FuncMap{
 	"rest":     func(n int, xs []stats.RankingEntry) []stats.RankingEntry { return xs[min(n, len(xs)):] },
 	"pctf":     func(v float64) string { return fixed(v*100, 1) + "%" },
 	"weight":   func(v float64) string { return fixed(v*100, 0) + "%" },
+	"clipctx":  func(c allstar.Clip, d pageData) clipCtx { return clipCtx{C: c, D: d} },
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one
@@ -419,6 +428,15 @@ func compare(v, avg *float64, higherBetter bool) string {
 
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
+	for _, c := range d.V.Clips {
+		if c.SteamID != p.ID {
+			continue
+		}
+		d.Mine = append(d.Mine, c)
+		if len(d.Mine) == 3 {
+			break
+		}
+	}
 	if !p.Available() {
 		return d
 	}

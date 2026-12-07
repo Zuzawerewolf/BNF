@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 )
@@ -88,7 +89,7 @@ func TestAgo(t *testing.T) {
 
 func TestRoutes(t *testing.T) {
 	s := site(t)
-	for _, p := range []string{"/", "/ranks", "/mapas", "/nota", "/player/" + fake.ID(1), "/player/" + fake.ID(6), "/player/" + fake.ID(7), "/robots.txt", "/favicon.ico", s.cssPath} {
+	for _, p := range []string{"/", "/ranks", "/mapas", "/clips", "/nota", "/player/" + fake.ID(1), "/player/" + fake.ID(6), "/player/" + fake.ID(7), "/robots.txt", "/favicon.ico", s.cssPath} {
 		w := get(s, "GET", p)
 		if w.Code != 200 {
 			t.Errorf("GET %s = %d", p, w.Code)
@@ -110,6 +111,31 @@ func TestRoutes(t *testing.T) {
 	}
 	if w := get(s, "HEAD", "/"); w.Code != 200 || w.Body.Len() != 0 {
 		t.Errorf("HEAD / = %d com %d bytes", w.Code, w.Body.Len())
+	}
+}
+
+func TestClipsOnlyFromRoster(t *testing.T) {
+	s := site(t)
+	snap := fake.New(now).Snapshot(now)
+	snap.Clips = []allstar.Clip{
+		{ID: "ok", Title: "Ace na Mirage", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/ok.mp4", Thumb: "https://media2.allstar.gg/ok.jpg", Duration: 20},
+		{ID: "fora", Title: "Nao entra", SteamID: "76561198000000999", URL: "https://media2.allstar.gg/no.mp4", Thumb: "https://media2.allstar.gg/no.jpg"},
+	}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/clips").Body.String()
+	if !strings.Contains(body, "Ace na Mirage") || strings.Contains(body, "Nao entra") || !strings.Contains(body, "https://media2.allstar.gg/ok.mp4") {
+		t.Fatal("a página de clips não ficou só com quem está na lista")
+	}
+	if !strings.Contains(get(s, "GET", "/").Body.String(), "/clips#c-ok") {
+		t.Fatal("a home não aponta para o clip")
+	}
+	if !strings.Contains(get(s, "GET", "/player/"+fake.ID(1)).Body.String(), "Ace na Mirage") {
+		t.Fatal("a página do jogador não mostra o clip")
+	}
+	if strings.Contains(get(s, "GET", "/player/"+fake.ID(2)).Body.String(), "Ace na Mirage") {
+		t.Fatal("o clip apareceu no jogador errado")
 	}
 }
 

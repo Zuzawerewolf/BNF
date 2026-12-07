@@ -195,7 +195,7 @@ svg use {
   inset: auto 0 0 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
@@ -210,7 +210,7 @@ svg use {
   min-height: 60px;
   text-decoration: none;
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: 0.72rem;
   color: var(--ink-2);
 }
 .nav a svg {
@@ -1556,4 +1556,60 @@ td .mapcell img {
 .pack .meta {
   color: var(--ink-2);
   font-size: 0.82rem;
+}
+
+.clip-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: var(--s3);
+  overflow-x: auto;
+  padding-bottom: var(--s2);
+}
+.clip-tease {
+  display: grid;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+.clip-tease img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--r);
+  background: #000;
+}
+.clip-tease span {
+  font-weight: 800;
+}
+.clip-tease b {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.clips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--s4);
+}
+.clip {
+  margin: 0;
+  display: grid;
+  gap: var(--s2);
+}
+.clip video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--r);
+}
+.clip figcaption {
+  display: grid;
+  gap: 2px;
+}
+.clip .who {
+  font-weight: 800;
+}
+.clip .meta {
+  color: var(--ink-3);
+  font-size: 0.85rem;
 }

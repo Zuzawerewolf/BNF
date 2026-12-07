@@ -151,6 +151,14 @@
 </div>
 </div>
 {{end}}
+{{if .Mine}}
+<section aria-labelledby="h-clips-p">
+  <div class="sec-head"><h2 id="h-clips-p">Clips</h2><a href="/clips">Da matilha</a></div>
+  <div class="clips">
+    {{range .Mine}}{{template "clip-card" (clipctx . $d)}}{{end}}
+  </div>
+</section>
+{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "match-row"}}
