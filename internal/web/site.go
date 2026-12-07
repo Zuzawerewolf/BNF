@@ -102,8 +102,16 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 		case ".svg":
 			ctype = "image/svg+xml"
 		}
-		if strings.HasPrefix(rel, "maps/") {
-			knownMaps[strings.TrimSuffix(path.Base(rel), path.Ext(rel))] = true
+		if strings.HasPrefix(rel, "maps/") || strings.HasPrefix(rel, "ranks/sg") {
+			if strings.HasPrefix(rel, "maps/") {
+				knownMaps[strings.TrimSuffix(path.Base(rel), path.Ext(rel))] = true
+			}
+			sum := sha256.Sum256(body)
+			ext := path.Ext(rel)
+			hashed := "/s/" + strings.TrimSuffix(rel, ext) + "." + hex.EncodeToString(sum[:6]) + ext
+			iconURL[rel] = hashed
+			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
+			return nil
 		}
 		if rel == "app.css" {
 			sum := sha256.Sum256(body)

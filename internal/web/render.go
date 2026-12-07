@@ -155,7 +155,7 @@ var funcs = template.FuncMap{
 	"clock":    clock,
 	"dt":       dateTime,
 	"sgName":   SkillGroupName,
-	"sgIcon":   func(r int) string { return fmt.Sprintf("/s/ranks/sg%d.webp", max(0, min(18, r))) },
+	"sgIcon":   sgIcon,
 	"add":      func(a, b int) int { return a + b },
 	"sub":      func(a, b int) int { return a - b },
 	"width":    width,
@@ -206,11 +206,19 @@ var funcs = template.FuncMap{
 
 var knownMaps = map[string]bool{}
 
+// iconURL leva o arquivo (maps/de_mirage.webp) ao endereço com hash.
+// O cache público guarda ícone por um mês; sem o hash a versão antiga continua na tela.
+var iconURL = map[string]string{}
+
 func mapIcon(m string) string {
-	if knownMaps[m] {
-		return "/s/maps/" + m + ".webp"
+	if !knownMaps[m] {
+		return ""
 	}
-	return ""
+	return iconURL["maps/"+m+".webp"]
+}
+
+func sgIcon(r int) string {
+	return iconURL[fmt.Sprintf("ranks/sg%d.webp", max(0, min(18, r)))]
 }
 
 func width(v *float64, maxv float64) string {
