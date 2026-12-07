@@ -58,7 +58,7 @@ Os testes sobem um Leetify, uma Steam e um Telegram falsos (`internal/fake`) com
 
 ## Deploy
 
-O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.env` (600) e os dados em `~/bnf-site/state`. O `deploy/bnf-site-deploy.timer` confere a `main` a cada 5 minutos. Quando ela muda, o `deploy/deploy.sh` faz o seguinte:
+O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.env` (600) e os dados em `~/bnf-site/state`. O `deploy/bnf-site-deploy.timer` confere a `main` a cada 1 minuto. Quando ela muda, o `deploy/deploy.sh` faz o seguinte:
 
 1. Constrói a imagem, e os testes rodam no build.
 2. Sobe a versão nova dentro da rede do container `bnf-net`, que publica a porta e não muda entre versões.
