@@ -109,6 +109,7 @@
 {{$name := $c.SteamID}}{{if $p}}{{$name = $p.Name}}{{end}}
 {{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
 {{$blurb := printf "Clip da matilha, %s: %s" $name $c.Title}}
+{{$fwd := forward $d.Bot $c.ID}}
 <article class="clip{{if $hero}} is-hero{{end}}"{{if not $hero}} id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}"{{if not $c.CreatedAt.IsZero}} data-ts="{{$c.CreatedAt.Unix}}"{{end}} data-dur="{{$c.Duration}}" data-views="{{$c.Views}}"{{end}}>
   <div class="vid">
     <video preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360" aria-label="Clipe de {{$name}}: {{$c.Title}}">
@@ -131,7 +132,7 @@
     <h3 class="ttl">{{$c.Title}}</h3>
     {{if $hero}}
     <div class="acts">
-      <a class="act" href="{{share $c.URL $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      {{if $fwd}}<a class="act" href="{{$fwd}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>{{end}}
       <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
       <button type="button" class="act" data-copy="{{$c.URL}}">{{template "ic" "film"}}<span class="lbl">Copiar vídeo</span></button>
       <button type="button" class="act" data-share data-share-url="{{$page}}" data-share-text="{{$blurb}}" hidden>{{template "ic" "share"}}<span class="lbl">Compartilhar</span></button>
@@ -140,7 +141,7 @@
     </div>
     {{else}}
     <div class="acts">
-      <a class="act" href="{{share $c.URL $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      {{if $fwd}}<a class="act" href="{{$fwd}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>{{end}}
       <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
       <details class="more-acts">
         <summary class="act" aria-label="Mais ações deste clipe" title="Mais ações">{{template "ic" "more"}}</summary>

@@ -206,7 +206,9 @@ func (t *Telegram) Send(ctx context.Context, chatID int64, html string, replyTo 
 	return t.call(ctx, "sendMessage", p, nil)
 }
 
-// SendOut manda foto com legenda quando dá; se a foto falhar ou o texto passar do limite, vai como texto.
+// SendOut manda o vídeo pela URL quando cabe na legenda. Se o Telegram recusar a URL
+// (400), a mesma mensagem sai como texto: o player não vem, mas o aviso não se perde.
+// Foto segue a mesma regra. O caminho feliz do clipe é sendVideo.
 func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int64) error {
 	base := map[string]any{"chat_id": chatID, "parse_mode": "HTML"}
 	if len(o.KB) > 0 {

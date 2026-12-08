@@ -334,6 +334,7 @@ var funcs = template.FuncMap{
 	"day":       clipDay,
 	"cliptags":  func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
 	"share":     telegramShare,
+	"forward":   clipForward,
 	"dictsub":   func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
 	"subtags":   func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
 	"subkind":   func(c subs.Clip) []string { return clipBadges(allstar.Clip{Title: c.Title}) },
@@ -805,9 +806,20 @@ func cheatLink(d pageData, id string) string {
 	return "https://t.me/" + d.Bot + "?start=cheat_" + id
 }
 
-// telegramShare monta o encaminhar do Telegram com um encode só.
-// Devolver template.URL evita o html/template escapar de novo o % e o +
-// que o QueryEscape já colocou. O Telegram desfaz essa camada e mostra a URL crua e o texto com espaço.
+// clipForward abre a bot no privado. Ela responde com sendVideo, e encaminhar essa
+// mensagem leva o player. t.me/share/url só cola um texto com link, e o Telegram
+// não trata isso como vídeo.
+func clipForward(bot, id string) template.URL {
+	name := strings.TrimPrefix(strings.TrimSpace(bot), "@")
+	key := allstar.ClipKey(id)
+	if name == "" || key == "" || strings.ContainsAny(name, "/?#&") {
+		return ""
+	}
+	return template.URL("https://t.me/" + name + "?start=c_" + key)
+}
+
+// telegramShare fica para clipe que a bot não consegue mandar como vídeo (link da galera).
+// Um encode só: template.URL impede o html/template de escapar de novo o % e o +.
 func telegramShare(rawURL, text string) template.URL {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {

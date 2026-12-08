@@ -38,7 +38,7 @@ func (b *Bot) deliverClip(ctx context.Context, m *Message, arg string) {
 		return
 	}
 	b.sendOut(ctx, m.Chat.ID, Out{
-		Text:  b.clipLine(v, c),
+		Text:  clipCaption(v, c),
 		Video: c.URL,
 		KB: Keyboard{{
 			{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + c.ID},
@@ -65,6 +65,11 @@ func (b *Bot) allowClip(user int64, now time.Time) bool {
 	}
 	b.clipHits[user] = append(kept, now)
 	return true
+}
+
+// clipCaption é a legenda do vídeo, já em texto. Sem %3A e sem + no lugar de espaço.
+func clipCaption(v *stats.View, c allstar.Clip) string {
+	return "Clip da matilha, " + esc(clipName(v, c.SteamID)) + ": " + esc(c.Title)
 }
 
 func clipByKey(v *stats.View, key string) (allstar.Clip, bool) {

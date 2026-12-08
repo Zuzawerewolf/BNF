@@ -140,8 +140,8 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	if !strings.Contains(body, "Ace na Mirage") || strings.Contains(body, "Nao entra") || !strings.Contains(body, "https://media2.allstar.gg/ok.mp4") {
 		t.Fatal("a página de clips não ficou só com quem está na lista")
 	}
-	if !strings.Contains(body, "https://t.me/share/url?url=") || strings.Contains(body, "t.me/BadNewsFursapp?start=") || !strings.Contains(body, ">Encaminhar<") || !strings.Contains(body, `data-tags="ace"`) || !strings.Contains(body, `data-filter="tag"`) {
-		t.Fatal("o clipe não encaminha nem deixa filtrar a jogada")
+	if !strings.Contains(body, "https://t.me/BadNewsFursapp?start=c_ok") || strings.Contains(body, "https://t.me/share/url?url=") || !strings.Contains(body, ">Encaminhar<") || !strings.Contains(body, `data-tags="ace"`) || !strings.Contains(body, `data-filter="tag"`) {
+		t.Fatal("o clipe não abre a bot para mandar o vídeo, ou não deixa filtrar a jogada")
 	}
 	if !strings.Contains(body, `class="row"`) || !strings.Contains(body, `class="shot"`) || !strings.Contains(body, `href="#c-ok"`) {
 		t.Fatal("a lista de últimos não usa a linha com a capa")

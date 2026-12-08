@@ -608,3 +608,63 @@ func TestClipRequestStaysWithThePerson(t *testing.T) {
 		t.Fatalf("respostas: %q", got)
 	}
 }
+
+func TestEncaminharMandaOVideoCru(t *testing.T) {
+	rawURL := "https://media2.allstar.gg/661071a66db2683b4c7944cc/clips/6b175ccccaac6c525ea0e36d.mp4"
+	id := "6b175ccccaac6c525ea0e36d"
+	title := "Allstar Autocapture: M4A4 4K"
+	want := "Clip da matilha, GW: " + title
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{
+		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		view: &stats.View{
+			ByID: map[string]*stats.Player{"9": {ID: "9", Name: "GW"}},
+			Clips: []allstar.Clip{{
+				ID: id, Title: title, SteamID: "9", URL: rawURL,
+			}},
+		},
+	}
+	b.handle(context.Background(), Update{Message: &Message{
+		MessageID: 1, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7},
+		Text: "/start c_" + id,
+	}})
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if len(ft.sent) != 1 {
+		t.Fatalf("mensagens: %#v", ft.sent)
+	}
+	m := ft.sent[0]
+	if m["_video"] != true || m["video"] != rawURL {
+		t.Fatalf("não foi sendVideo com a URL crua: %#v", m)
+	}
+	cap, _ := m["caption"].(string)
+	if cap != want || strings.Contains(cap, "%3A") || strings.Contains(cap, "+") {
+		t.Fatalf("legenda: %q", cap)
+	}
+	if strings.Contains(fmtAny(m), "share/url") {
+		t.Fatalf("ainda é link de texto: %#v", m)
+	}
+
+	b.view.Clips[0].Title = "100% no eco"
+	b.clipHits = nil
+	ft.sent = nil
+	ft.mu.Unlock()
+	b.handle(context.Background(), Update{Message: &Message{
+		MessageID: 2, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7},
+		Text: "/start c_" + id,
+	}})
+	ft.mu.Lock()
+	cap, _ = ft.sent[0]["caption"].(string)
+	if cap != "Clip da matilha, GW: 100% no eco" || strings.Contains(cap, "%25") {
+		t.Fatalf("porcento: %q", cap)
+	}
+}
+
+func fmtAny(m map[string]any) string {
+	b, _ := json.Marshal(m)
+	return string(b)
+}
