@@ -891,7 +891,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
 		b.saveState()
 		b.mu.Unlock()
-		return "Pronto 🐾 A partir de agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE, emendar sequência, jogar em party ou quando sair o clip da semana. Para parar: /parar"
+		return "Pronto 🐾 Agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE ou emendar sequência, quando a matilha jogar em party, quando sair o clip da semana e quando der pra marcar mix. Pra parar: /parar"
 	case "parar", "stop":
 		b.mu.Lock()
 		delete(b.state.Chats, chat.ID)
@@ -940,7 +940,7 @@ func helpText(site, username string) string {
 	var sb strings.Builder
 	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha 🐾\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
-	sb.WriteString("• Manda <b>mande a perfeitinha</b> e depois o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
+	sb.WriteString("• Escreve <b>mande a perfeitinha</b> e depois envia o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
 	if username != "" {
 		sb.WriteString("• Em qualquer chat, escreve @" + username + " e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")

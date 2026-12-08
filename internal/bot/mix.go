@@ -145,7 +145,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		case n > 0:
 			fmt.Fprintf(&sb, "Faltam %d pro %dx%d.", n, m.Size, m.Size)
 		case k > 2:
-			fmt.Fprintf(&sb, "Dá %d times. Sorteando agora sai um mini torneio.", k)
+			fmt.Fprintf(&sb, "Dá pra %d times. Se sortear agora, vira mini torneio.", k)
 		default:
 			sb.WriteString("Lista fechada. Quem entrar agora fica na reserva.")
 		}

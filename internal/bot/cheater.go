@@ -23,9 +23,9 @@ const (
 	markBurst   = 10
 	markWindow  = 10 * time.Minute
 	listMax     = 8
-	refuseText  = "Só quem é da matilha marca partida, e eu não achei você na lista. Manda /eusou com o seu nick aqui no privado, ou peça para colocarem seu @ do Telegram no friends.json."
+	refuseText  = "Só quem é da matilha marca partida, e eu não achei você na lista. Manda /eusou com o seu nick aqui no privado, ou pede pro Zuza pôr seu @ na lista."
 	loadingText = "Ainda tô buscando os dados no Leetify. Tenta de novo em um minuto."
-	privateOnly = "Isso eu só faço no privado, para não encher o grupo. Me chama aqui no direto."
+	privateOnly = "Isso eu só faço no privado, pra não encher o grupo. Me chama no direto."
 )
 
 // SetView troca a view que a bot usa sem disparar os avisos automáticos de OnView. Serve para a
@@ -168,7 +168,7 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 		return
 	}
 	if !store.MatchIDPattern.MatchString(id) {
-		b.send(ctx, chat, "Esse id de partida não vale.", 0)
+		b.send(ctx, chat, "Esse link de partida não é válido.", 0)
 		return
 	}
 	if !b.allowMark(q.From.ID, time.Now()) {

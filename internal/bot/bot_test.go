@@ -624,7 +624,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	rawURL := "https://media2.allstar.gg/661071a66db2683b4c7944cc/clips/6b175ccccaac6c525ea0e36d.mp4"
 	id := "6b175ccccaac6c525ea0e36d"
 	title := "Allstar Autocapture: M4A4 4K"
-	want := "Clip da matilha, GW: " + title
+	want := "🎬 <b>GW</b> · M4A4 4K"
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)
 	defer srv.Close()
@@ -701,7 +701,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	defer ft.mu.Unlock()
 	found := false
 	for _, m := range ft.sent {
-		if m["_video"] == true && m["caption"] == "Clip da matilha, GW: 100% no eco" {
+		if m["_video"] == true && m["caption"] == "🎬 <b>GW</b> · 100% no eco" {
 			found = true
 			if strings.Contains(fmt.Sprint(m["caption"]), "%25") {
 				t.Fatalf("porcento escapado: %v", m["caption"])
@@ -745,7 +745,7 @@ func TestMandaNoGrupoQuemPediu(t *testing.T) {
 	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g1", From: from, Data: goBtn, Message: msg}})
 	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g2", From: from, Data: goBtn, Message: msg}})
 	got := ft.sentTo(-100)
-	if len(got) != 1 || !strings.Contains(got[0], "@acey mandou") || strings.Contains(got[0], "Não usar steam") {
+	if len(got) != 1 || !strings.Contains(got[0], "Pedido por @acey") || strings.Contains(got[0], "Não usar steam") {
 		t.Fatalf("quem pediu: %q", got)
 	}
 	ft.mu.Lock()
@@ -783,7 +783,7 @@ func TestMandaNoGrupoQuemPediu(t *testing.T) {
 	ft.mu.Unlock()
 	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g3", From: from, Data: callbackNamed(t, ask, "Manda no grupo"), Message: msg}})
 	got = ft.sentTo(-100)
-	if len(got) != 2 || !strings.Contains(got[1], "Rafa mandou") || strings.Contains(got[1], "@") {
+	if len(got) != 2 || !strings.Contains(got[1], "Pedido por Rafa") || strings.Contains(got[1], "@") {
 		t.Fatalf("sem username: %q", got)
 	}
 }

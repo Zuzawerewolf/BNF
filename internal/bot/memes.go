@@ -11,7 +11,7 @@ import (
 var (
 	memeLossStreak = []string{
 		"{n} vem de {x} derrotas seguidas.",
-		"{x} derrotas seguidas. {n} ainda está nessa.",
+		"{n} emendou {x} derrotas seguidas.",
 	}
 	memeWinStreak = []string{
 		"{n} está com {x} vitórias seguidas.",

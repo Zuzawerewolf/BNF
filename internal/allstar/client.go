@@ -187,8 +187,7 @@ func (c *Client) pageQuery(ctx context.Context, query string, vars map[string]an
 		if !mediaURL(n.URL) || !mediaURL(n.Thumb) || n.ID == "" || n.SteamID == "" {
 			continue
 		}
-		// O Allstar põe "Allstar Autocapture:" na frente dos títulos automáticos.
-		title := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(n.Title), "Allstar Autocapture:"))
+		title := CleanTitle(n.Title)
 		if title == "" {
 			title = "Clip"
 		}
@@ -216,6 +215,11 @@ func parseTime(s string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// CleanTitle tira o "Allstar Autocapture:" que o Allstar põe nos títulos automáticos.
+func CleanTitle(t string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(t), "Allstar Autocapture:"))
 }
 
 func mediaURL(s string) bool {

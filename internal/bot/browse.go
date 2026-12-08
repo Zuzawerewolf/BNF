@@ -46,7 +46,7 @@ func (b *Bot) reels(v *stats.View, steam string) []reel {
 		}
 		seen["a"+c.ID] = true
 		out = append(out, reel{
-			key: "a" + c.ID, steam: c.SteamID, who: clipName(v, c.SteamID), title: c.Title,
+			key: "a" + c.ID, steam: c.SteamID, who: clipName(v, c.SteamID), title: allstar.CleanTitle(c.Title),
 			tags: allstar.JoinTags(c.Title, c.Tags), video: c.URL, thumb: c.Thumb,
 			anchor: "c-" + c.ID, allstar: c.ID, at: c.CreatedAt,
 		})

@@ -176,12 +176,12 @@ func (b *Bot) weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week)
 		when = "em " + day(w.To)
 	}
 	return fmt.Sprintf("Clip da semana 🐾 %s: %s.\nA jogada mais forte da matilha %s.%s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		b.who(v, featured.SteamID), esc(featured.Title), when, weekHoursLine(v), site, featured.ID)
+		b.who(v, featured.SteamID), esc(allstar.CleanTitle(featured.Title)), when, weekHoursLine(v), site, featured.ID)
 }
 
 func (b *Bot) clipLine(v *stats.View, c allstar.Clip) string {
 	return fmt.Sprintf("%s: %s · %s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
-		b.who(v, c.SteamID), esc(c.Title), day(c.CreatedAt), b.Site, c.ID)
+		b.who(v, c.SteamID), esc(allstar.CleanTitle(c.Title)), day(c.CreatedAt), b.Site, c.ID)
 }
 
 // who é o clipWho que também conhece quem se ligou pelo /eusou.

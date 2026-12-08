@@ -128,7 +128,7 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token stri
 	}
 	if g.phase == 'x' {
 		b.mu.Unlock()
-		return "Esse já foi."
+		return "Esse clipe já foi mandado."
 	}
 	key := g.key
 	c, ok := clipByKey(v, key)
@@ -183,7 +183,7 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token stri
 		if who == "" {
 			who = "Alguém"
 		}
-		text := clipCaption(v, c) + "\n" + who + " mandou."
+		text := clipCaption(v, c) + "\nPedido por " + who
 		for _, id := range chats {
 			b.sendOut(ctx, id, Out{Text: text, Video: c.URL}, 0)
 		}
@@ -221,7 +221,7 @@ func (b *Bot) allowClip(user int64, now time.Time) bool {
 
 // clipCaption é a legenda do vídeo, já em texto. Sem %3A e sem + no lugar de espaço.
 func clipCaption(v *stats.View, c allstar.Clip) string {
-	return "Clip da matilha, " + esc(clipName(v, c.SteamID)) + ": " + esc(c.Title)
+	return "🎬 <b>" + esc(clipName(v, c.SteamID)) + "</b> · " + esc(allstar.CleanTitle(c.Title))
 }
 
 func clipByKey(v *stats.View, key string) (allstar.Clip, bool) {

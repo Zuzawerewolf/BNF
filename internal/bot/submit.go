@@ -180,7 +180,7 @@ func (b *Bot) cmdEnviar(ctx context.Context, m *Message, arg string, v *stats.Vi
 		return
 	}
 	if m.Chat.Type != "private" {
-		o := Out{Text: "Pra mandar um clipe pro site:\n• aqui no grupo, responde o vídeo (ou o link) com /enviar\n• ou me chama no privado e manda lá"}
+		o := Out{Text: "Pra mandar um clipe pro site:\n• aqui no grupo, responde o vídeo ou o link com <b>mande a perfeitinha</b>\n• ou me chama no privado e manda lá"}
 		if dl := b.deepLink("enviar"); dl != "" {
 			o.KB = Keyboard{{{Text: "📤 Mandar no privado", URL: dl}}}
 		}
@@ -245,7 +245,7 @@ func (b *Bot) submitVideo(ctx context.Context, m, src *Message, title string, v 
 		return
 	}
 	if f.FileSize > tgDownloadMax {
-		o := Out{Text: "Esse vídeo passa de 20 MB, que é o máximo que o Telegram deixa bot baixar. Manda pelo formulário do site, que aceita até 90 MB."}
+		o := Out{Text: "Esse vídeo passa de 20 MB, que é o máximo que o Telegram deixa uma bot baixar. Manda pelo formulário do site, que aceita até 90 MB."}
 		if u := b.formURL(m.From); u != "" && m.Chat.Type == "private" {
 			o.KB = Keyboard{{{Text: "🌐 Mandar pelo site", URL: u}}}
 		}
@@ -496,7 +496,7 @@ func (b *Bot) cmdEuSou(ctx context.Context, chat Chat, from *User, arg string, v
 	for tg, steam := range b.state.Links {
 		if steam == p.ID && tg != uid && !b.Admins[from.ID] {
 			b.mu.Unlock()
-			return "Esse nick já está ligado a outra conta do Telegram. Fala com quem cuida da bot se for engano."
+			return "Esse nick já está ligado a outra conta do Telegram. Fala com o Zuza se for engano."
 		}
 	}
 	if b.state.Links == nil {
