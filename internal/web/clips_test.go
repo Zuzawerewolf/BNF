@@ -2,6 +2,8 @@ package web
 
 import (
 	"bytes"
+	"html"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +59,66 @@ func TestClipsPageUI(t *testing.T) {
 	if clipDur(5) != "0:05" || clipDur(125) != "2:05" {
 		t.Errorf("duração mal formatada: %s %s", clipDur(5), clipDur(125))
 	}
+}
+
+func TestEncaminharSaiComURLCru(t *testing.T) {
+	encURL := "https%3A%2F%2Fmedia2.allstar.gg%2F68c78a274ea698cf9b96a75e%2Fclips%2F6b1758159fe3c7748460441f.mp4"
+	encText := "Clip+da+matilha%2C+Toberal%3A+Allstar+Autocapture%3A+AWP+4K+on+a+Force+Buy"
+	rawURL, err := url.QueryUnescape(encURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawText, err := url.QueryUnescape(encText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rawURL, "https://media2.allstar.gg/") || !strings.Contains(rawURL, "/6b1758159fe3c7748460441f.mp4") {
+		t.Fatalf("url: %s", rawURL)
+	}
+	if rawText != "Clip da matilha, Toberal: Allstar Autocapture: AWP 4K on a Force Buy" || strings.Contains(rawText, "%3A") || strings.Contains(rawText, "+") {
+		t.Fatalf("legenda: %s", rawText)
+	}
+	href := string(telegramShare(rawURL, rawText))
+	if !strings.Contains(href, encURL) || !strings.Contains(href, encText) || strings.Contains(href, "%253A") || strings.Contains(href, "%252F") {
+		t.Fatalf("encode duplicado: %s", href)
+	}
+	u, err := url.Parse(href)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Get("url") != rawURL || u.Query().Get("text") != rawText {
+		t.Fatalf("o Telegram receberia %q / %q", u.Query().Get("url"), u.Query().Get("text"))
+	}
+	// Um % de verdade no título fica %25 uma vez, e volta a ser % depois de um unescape.
+	pct := string(telegramShare("https://media2.allstar.gg/x.mp4", "100% no eco"))
+	if got := mustQuery(t, pct).Get("text"); got != "100% no eco" || strings.Contains(pct, "%2525") {
+		t.Fatalf("porcento: %s -> %q", pct, got)
+	}
+
+	s := site(t)
+	snap := fake.New(now).Snapshot(now)
+	id := snap.Friends[0].Steam64ID
+	snap.Friends[0].Nome = "Toberal"
+	snap.Clips = []allstar.Clip{{
+		ID: "awp", Title: "Allstar Autocapture: AWP 4K on a Force Buy", SteamID: id,
+		URL: rawURL, Thumb: "https://media2.allstar.gg/x.jpg", CreatedAt: now,
+	}}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := html.UnescapeString(get(s, "GET", "/clips").Body.String())
+	if !strings.Contains(body, href) || strings.Contains(body, "%253A") {
+		t.Fatal("a página de clips ainda manda o encaminhar com escape dobrado")
+	}
+}
+
+func mustQuery(t *testing.T, raw string) url.Values {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query()
 }
 
 // Os clipes da galera entram na mesma grade, com o mesmo card, e ganham o filtro "Da galera".

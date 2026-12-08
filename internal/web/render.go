@@ -329,7 +329,7 @@ var funcs = template.FuncMap{
 	"dur":       clipDur,
 	"day":       clipDay,
 	"cliptags":  func(c allstar.Clip) string { return allstar.JoinTags(c.Title, c.Tags) },
-	"q":         url.QueryEscape,
+	"share":     telegramShare,
 	"dictsub":   func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
 	"subtags":   func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
 	"subkind":   func(c subs.Clip) []string { return clipBadges(allstar.Clip{Title: c.Title}) },
@@ -799,4 +799,15 @@ func cheatLink(d pageData, id string) string {
 		return ""
 	}
 	return "https://t.me/" + d.Bot + "?start=cheat_" + id
+}
+
+// telegramShare monta o encaminhar do Telegram com um encode só.
+// Devolver template.URL evita o html/template escapar de novo o % e o +
+// que o QueryEscape já colocou. O Telegram desfaz essa camada e mostra a URL crua e o texto com espaço.
+func telegramShare(rawURL, text string) template.URL {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	return template.URL("https://t.me/share/url?url=" + url.QueryEscape(rawURL) + "&text=" + url.QueryEscape(text))
 }

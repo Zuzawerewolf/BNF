@@ -131,7 +131,7 @@
     <h3 class="ttl">{{$c.Title}}</h3>
     {{if $hero}}
     <div class="acts">
-      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <a class="act" href="{{share $c.URL $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
       <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
       <button type="button" class="act" data-copy="{{$c.URL}}">{{template "ic" "film"}}<span class="lbl">Copiar vídeo</span></button>
       <button type="button" class="act" data-share data-share-url="{{$page}}" data-share-text="{{$blurb}}" hidden>{{template "ic" "share"}}<span class="lbl">Compartilhar</span></button>
@@ -140,7 +140,7 @@
     </div>
     {{else}}
     <div class="acts">
-      <a class="act" href="https://t.me/share/url?url={{q $c.URL}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <a class="act" href="{{share $c.URL $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
       <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
       <details class="more-acts">
         <summary class="act" aria-label="Mais ações deste clipe" title="Mais ações">{{template "ic" "more"}}</summary>
@@ -189,7 +189,7 @@
     </div>
     <h3 class="ttl">{{$title}}</h3>
     <div class="acts">
-      <a class="act" href="https://t.me/share/url?url={{q $url}}&text={{q $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
+      <a class="act" href="{{share $url $blurb}}" rel="noopener">{{template "ic" "send"}}<span class="lbl">Encaminhar</span></a>
       <button type="button" class="act" data-copy="{{$page}}">{{template "ic" "link"}}<span class="lbl">Copiar link</span></button>
       <details class="more-acts">
         <summary class="act" aria-label="Mais ações deste clipe" title="Mais ações">{{template "ic" "more"}}</summary>
