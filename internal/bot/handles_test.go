@@ -23,13 +23,13 @@ func TestQuemFalaNoGrupoEntraNaJogada(t *testing.T) {
 	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		state: NewState(), view: &stats.View{Players: []*stats.Player{alfa}, ByID: map[string]*stats.Player{"1": alfa}}}
 	b.noteUser(&Message{Chat: Chat{ID: -100, Type: "supergroup"}, From: &User{ID: 7, Username: "alfa_tg"}})
-	if got := b.who(b.view, "1"); !strings.Contains(got, "tg://user?id=7") || !strings.Contains(got, "Alfa") {
+	if got := b.who(b.view, "1"); got != "@alfa_tg" {
 		t.Fatalf("menção: %s", got)
 	}
 	b.state.Jogadas = map[string]jogadaPost{"m": {Msgs: map[string]int64{"-100": 5}}}
 	b.enviarJogada(context.Background(), "m", "c", 10, "https://media2.allstar.gg/a.mp4", "M4A4 4K", "1", []int64{-100})
 	got := ft.sentTo(-100)
-	if len(got) != 1 || !strings.Contains(got[0], "Jogada da partida") || !strings.Contains(got[0], "tg://user?id=7") || !strings.Contains(got[0], "M4A4 4K") {
+	if len(got) != 1 || !strings.Contains(got[0], "Jogada da partida") || !strings.Contains(got[0], "@alfa_tg") || !strings.Contains(got[0], "M4A4 4K") {
 		t.Fatalf("legenda: %q", got)
 	}
 }
@@ -51,7 +51,7 @@ func TestAtosTiraQuemSaiuEMarcaQuemAdministra(t *testing.T) {
 	b.state.Chats[-100] = "grupo"
 	b.state.Atos["2"] = ato{ID: 9, User: "velho"}
 	b.refreshAtos(context.Background(), v)
-	if got := b.who(v, "1"); !strings.Contains(got, "tg://user?id=7") {
+	if got := b.who(v, "1"); got != "@alfa_tg" {
 		t.Fatalf("admin: %s", got)
 	}
 	if _, ok := b.state.Atos["2"]; ok {

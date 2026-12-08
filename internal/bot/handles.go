@@ -192,6 +192,35 @@ func (b *Bot) refreshAtos(ctx context.Context, v *stats.View) {
 	b.saveState()
 }
 
+// atUser é o @ visto no grupo, ou o que está na lista. Sem número no começo.
+func (b *Bot) atUser(v *stats.View, id string) string {
+	if b != nil {
+		if m := b.atos.Load(); m != nil {
+			if a, ok := (*m)[id]; ok && usernameOK(a.User) {
+				return a.User
+			}
+		}
+	}
+	if v != nil {
+		if p := v.ByID[id]; p != nil && usernameOK(p.Telegram) {
+			return p.Telegram
+		}
+	}
+	return ""
+}
+
+func usernameOK(s string) bool {
+	if len(s) < 5 || len(s) > 32 || (s[0] >= '0' && s[0] <= '9') {
+		return false
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
 // tgDe prefere o id numérico visto no grupo. É ele que faz o Telegram marcar a pessoa.
 func (b *Bot) tgDe(v *stats.View, id string) string {
 	if b == nil || id == "" {
@@ -235,12 +264,12 @@ func (b *Bot) comMencoes(text string) string {
 		if p == nil || p.Name == "" {
 			continue
 		}
-		tg := b.tgDe(v, p.ID)
-		if tg == "" {
+		bold := "<b>" + esc(p.Name) + "</b>"
+		got := b.who(v, p.ID)
+		if got == "" || got == bold {
 			continue
 		}
-		bold := "<b>" + esc(p.Name) + "</b>"
-		text = strings.ReplaceAll(text, bold, mention(p.Name, tg))
+		text = strings.ReplaceAll(text, bold, got)
 	}
 	return text
 }

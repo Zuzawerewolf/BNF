@@ -186,6 +186,9 @@ func (b *Bot) clipLine(v *stats.View, c allstar.Clip) string {
 
 // who é o clipWho que também conhece quem se ligou pelo /eusou.
 func (b *Bot) who(v *stats.View, id string) string {
+	if u := b.atUser(v, id); u != "" {
+		return "@" + u
+	}
 	if tg := b.tgDe(v, id); tg != "" {
 		return mention(clipName(v, id), tg)
 	}
@@ -207,10 +210,13 @@ func clipWho(v *stats.View, id string) string {
 }
 
 func mention(name, tg string) string {
-	if tg[0] >= '0' && tg[0] <= '9' {
+	if tg != "" && tg[0] >= '0' && tg[0] <= '9' {
 		return fmt.Sprintf(`<a href="tg://user?id=%s">%s</a>`, tg, esc(name))
 	}
-	return fmt.Sprintf(`<a href="https://t.me/%s">%s</a>`, tg, esc(name))
+	if tg != "" {
+		return "@" + tg
+	}
+	return "<b>" + esc(name) + "</b>"
 }
 
 func clipName(v *stats.View, id string) string {
