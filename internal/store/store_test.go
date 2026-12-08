@@ -24,7 +24,7 @@ func refresher(t *testing.T, w *fake.World) *store.Refresher {
 	lc := leetify.NewClient(fake.Key)
 	lc.BaseURL, lc.MinGap = ls.URL, 0
 	sc := steam.NewClient(fake.SteamKey)
-	sc.BaseURL = ss.URL
+	sc.BaseURL, sc.CommunityURL = ss.URL, ss.URL
 	return &store.Refresher{Leetify: lc, Steam: sc, Friends: w.Friends(),
 		CachePath: filepath.Join(t.TempDir(), "cache.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
@@ -58,6 +58,18 @@ func TestRefreshStatuses(t *testing.T) {
 	// Quem não tem Leetify também ganha os números da Steam.
 	if c := s.SteamStats[fake.ID(7)]; !c.HasStats || !c.HasTime || c.Kills != fake.SteamStats(fake.ID(7)).Kills {
 		t.Errorf("steam stats de quem não tem Leetify: %+v", c)
+	}
+	if g := s.Games[fake.ID(7)]; len(g) != 2 || g[1].Name != "VRChat" {
+		t.Errorf("jogos recentes: %+v", g)
+	}
+	if d := s.Playtime[fake.ID(1)]; len(d) != 1 || d[0].Min != fake.SteamStats(fake.ID(1)).Minutes {
+		t.Errorf("horas do dia: %+v", d)
+	}
+	if inv := s.Inventory[fake.ID(1)]; len(inv.Knives) != 1 || inv.Veteran != 10 || len(inv.Premier) != 1 || inv.Premier[0] != 2 {
+		t.Errorf("inventário: %+v", inv)
+	}
+	if n := len(s.Inventory); n != 6 {
+		t.Errorf("lê no máximo 6 inventários por busca, leu %d", n)
 	}
 	// Na busca seguinte, dentro da hora, a Steam não é chamada de novo.
 	at := s.SteamStatsAt

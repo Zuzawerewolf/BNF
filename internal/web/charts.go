@@ -1190,6 +1190,45 @@ func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 		out = append(out, ixRank{Label: "Leetify Rating", Value: template.HTML(esc(FormatValue(*r.Leetify, stats.UnitSigned, 2))),
 			Rank: rk(func(q *leetify.Profile) *float64 { return q.Ranks.Leetify }, true)})
 	}
+	// Contas nossas e da Steam, com a posição na matilha.
+	rp := func(get func(*stats.Player) *float64) string {
+		if n, of := rankOf(all, p, get, true); n > 0 && of > 1 {
+			return ordinal(n, of)
+		}
+		return ""
+	}
+	if p.HLTV1 != nil {
+		out = append(out, ixRank{Label: "HLTV Rating 1.0", Value: template.HTML(esc(FormatValue(*p.HLTV1, stats.UnitPlain, 2))), Sub: "nossa conta",
+			Rank: rp(func(q *stats.Player) *float64 { return q.HLTV1 })})
+	}
+	if p.ADR != nil {
+		out = append(out, ixRank{Label: "ADR", Value: template.HTML(esc(FormatValue(*p.ADR, stats.UnitPlain, 1))), Sub: "nossa conta",
+			Rank: rp(func(q *stats.Player) *float64 { return q.ADR })})
+	}
+	if p.KD != nil {
+		out = append(out, ixRank{Label: "K/D recente", Value: template.HTML(esc(FormatValue(*p.KD, stats.UnitPlain, 2))),
+			Rank: rp(func(q *stats.Player) *float64 { return q.KD })})
+	}
+	if p.SteamHas() {
+		out = append(out, ixRank{Label: "K/D de carreira", Value: template.HTML(esc(fmt.Sprintf("%.2f", p.SteamCS.KD()))), Sub: "Steam",
+			Rank: rp(func(q *stats.Player) *float64 {
+				if !q.SteamHas() {
+					return nil
+				}
+				v := q.SteamCS.KD()
+				return &v
+			})})
+	}
+	if p.SteamCS != nil && p.SteamCS.HasTime {
+		out = append(out, ixRank{Label: "Horas em 2 semanas", Value: template.HTML(esc(fmt.Sprintf("%.1f h", p.SteamCS.Hours2W()))), Sub: "Steam",
+			Rank: rp(func(q *stats.Player) *float64 {
+				if q.SteamCS == nil || !q.SteamCS.HasTime {
+					return nil
+				}
+				v := q.SteamCS.Hours2W()
+				return &v
+			})})
+	}
 	return out
 }
 

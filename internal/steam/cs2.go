@@ -152,9 +152,20 @@ func (c *Client) Stats(ctx context.Context, id string, now time.Time) (CS2, erro
 	return out, nil
 }
 
-// Bans devolve VAC e ban de jogo de várias pessoas numa chamada só.
-func (c *Client) Bans(ctx context.Context, ids []string) (map[string][2]int, error) {
-	out := map[string][2]int{}
+// Ban é o histórico de ban de uma conta.
+type Ban struct {
+	VAC  int `json:"vac,omitempty"`
+	Game int `json:"game,omitempty"`
+	// Days é há quantos dias saiu o último ban (0 sem ban).
+	Days int `json:"days,omitempty"`
+}
+
+// Any diz se a conta tem algum ban de VAC ou de jogo.
+func (b Ban) Any() bool { return b.VAC > 0 || b.Game > 0 }
+
+// Bans devolve VAC e ban de jogo de várias pessoas, 100 por chamada.
+func (c *Client) Bans(ctx context.Context, ids []string) (map[string]Ban, error) {
+	out := map[string]Ban{}
 	for i := 0; i < len(ids); i += 100 {
 		end := min(i+100, len(ids))
 		var body struct {
@@ -162,13 +173,14 @@ func (c *Client) Bans(ctx context.Context, ids []string) (map[string][2]int, err
 				SteamID string `json:"SteamId"`
 				VAC     int    `json:"NumberOfVACBans"`
 				Game    int    `json:"NumberOfGameBans"`
+				Days    int    `json:"DaysSinceLastBan"`
 			} `json:"players"`
 		}
 		if err := c.get(ctx, "/ISteamUser/GetPlayerBans/v1/", url.Values{"steamids": {strings.Join(ids[i:end], ",")}}, &body); err != nil {
 			return out, err
 		}
 		for _, p := range body.Players {
-			out[p.SteamID] = [2]int{p.VAC, p.Game}
+			out[p.SteamID] = Ban{VAC: p.VAC, Game: p.Game, Days: p.Days}
 		}
 	}
 	return out, nil

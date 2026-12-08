@@ -3,7 +3,8 @@
 <div class="intro welcome">
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
-  {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{end}}</span></p>{{end}}
+  {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{if $p.Lobby}} <a class="lobby" href="/lobby/{{$p.ID}}?l={{$p.Lobby}}" title="Entrar no lobby pela Steam">entrar no lobby</a>{{end}}{{end}}</span></p>{{end}}
+  {{with .Fact}}<p class="card fact"><span class="k">💡 Fun fact do dia</span><span>{{range .Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></p>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
     {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}
@@ -145,6 +146,21 @@
   <div class="card empty"><svg aria-hidden="true"><use href="#paw"/></svg><p>Nenhuma partida recente ainda. A matilha tá dormindo.</p></div>
   {{end}}
 </section>
+{{if .Banned}}
+<section aria-labelledby="h-ban">
+  <div class="sec-head"><h2 id="h-ban">Caiu o martelo</h2></div>
+  <p class="note">Quem jogou contra a matilha e levou ban da Steam depois da partida.</p>
+  <ul class="rows card">
+    {{range .Banned}}
+    <li><a class="row" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow">
+      <span class="pos">🔨</span>
+      <span class="who"><b>{{.Name}}</b><small>{{if .VAC}}VAC{{else}}ban de jogo{{end}} · contra {{range $i, $n := .With}}{{if $i}}, {{end}}{{$n}}{{end}} na {{mapName .Match.Map}}</small></span>
+      <span class="val">{{.Match.MyScore}}–{{.Match.TheirScore}}<small>{{dt .Match.FinishedAt}}</small></span>
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 </div>
 </div>
 <p class="molodoy">É Molodoy ou não é?</p>

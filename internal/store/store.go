@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -78,6 +79,14 @@ type PlayerMatch struct {
 	TradeKills     int      `json:"trade_kills,omitempty"`
 	TradedDeathOpp int      `json:"traded_death_opp,omitempty"`
 	TradedDeaths   int      `json:"traded_deaths,omitempty"`
+	// Opp são os adversários da partida, para vigiar ban depois.
+	Opp []Opp `json:"opp,omitempty"`
+}
+
+// Opp é um adversário de uma partida.
+type Opp struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
 }
 
 type Entry struct {
@@ -99,12 +108,35 @@ type Snapshot struct {
 	// SteamStats são horas, carreira, nível e VAC de cada um, buscados de hora em hora.
 	SteamStats   map[string]steam.CS2 `json:"steam_stats,omitempty"`
 	SteamStatsAt time.Time            `json:"steam_stats_at,omitzero"`
-	Clips        []allstar.Clip       `json:"clips,omitempty"`
-	ClipsAt      time.Time            `json:"clips_at,omitempty"`
-	Week         *allstar.Week        `json:"week,omitempty"`
+	// Games é o que cada um jogou nas últimas duas semanas, qualquer jogo.
+	Games map[string][]steam.Game `json:"games,omitempty"`
+	// Playtime guarda os minutos totais de CS2 de cada dia, para as horas por semana.
+	Playtime map[string][]DayMinutes `json:"playtime,omitempty"`
+	// Inventory é o resumo do inventário público de cada um, lido uma vez por dia.
+	Inventory map[string]steam.Inventory `json:"inventory,omitempty"`
+	// OppBans é o histórico de ban dos adversários das partidas recentes.
+	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
+	Clips   []allstar.Clip    `json:"clips,omitempty"`
+	ClipsAt time.Time         `json:"clips_at,omitempty"`
+	Week    *allstar.Week     `json:"week,omitempty"`
 	// Cheaters são as partidas que a matilha marcou como "tinha cheater". Vem de marks.go
 	// na hora de montar a view, e não vai para o cache em disco.
 	Cheaters map[string]Mark `json:"-"`
+}
+
+// DayMinutes são os minutos totais de CS2 no fim de um dia (horário de Brasília).
+type DayMinutes struct {
+	Day string `json:"d"`
+	Min int    `json:"m"`
+}
+
+// OppBan é um adversário com ban: quando foi visto e quando o ban apareceu.
+type OppBan struct {
+	steam.Ban
+	Name      string    `json:"name,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+	// BannedAt é a data estimada do último ban, pela contagem de dias da Steam.
+	BannedAt time.Time `json:"banned_at,omitzero"`
 }
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
@@ -152,13 +184,15 @@ func Save(path string, s *Snapshot) error {
 }
 
 type Refresher struct {
-	Leetify   *leetify.Client
-	Leetify2  *leetify.Client // segunda chave da mesma API; vazio lê só a primeira
-	Steam     *steam.Client
-	Allstar   *allstar.Client
-	Friends   []friends.Friend
-	CachePath string
-	Log       *slog.Logger
+	// InventoryGap é a pausa entre dois inventários lidos na comunidade da Steam.
+	InventoryGap time.Duration
+	Leetify      *leetify.Client
+	Leetify2     *leetify.Client // segunda chave da mesma API; vazio lê só a primeira
+	Steam        *steam.Client
+	Allstar      *allstar.Client
+	Friends      []friends.Friend
+	CachePath    string
+	Log          *slog.Logger
 
 	mu   sync.Mutex
 	last *Snapshot
@@ -203,6 +237,10 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		SteamAt:      prev.SteamAt,
 		SteamStats:   prev.SteamStats,
 		SteamStatsAt: prev.SteamStatsAt,
+		Games:        prev.Games,
+		Playtime:     prev.Playtime,
+		Inventory:    prev.Inventory,
+		OppBans:      prev.OppBans,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
 		Week:         keepWeek(prev.Week, r.Friends),
@@ -253,18 +291,33 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 			r.pullClips(ctx, ids, now, next, &mu)
 		}()
 	}
-	if now.Sub(prev.SteamStatsAt) >= SteamStatsEvery || len(prev.SteamStats) < len(ids) {
+	steamDue := now.Sub(prev.SteamStatsAt) >= SteamStatsEvery || len(prev.SteamStats) < len(ids)
+	if steamDue {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if got := r.pullSteamStats(ctx, ids, prev.SteamStats, now); got != nil {
+			if got, games := r.pullSteamStats(ctx, ids, prev.SteamStats, prev.Games, now); got != nil {
 				mu.Lock()
-				next.SteamStats, next.SteamStatsAt = got, now
+				next.SteamStats, next.SteamStatsAt, next.Games = got, now, games
+				next.Playtime = recordPlaytime(prev.Playtime, got, now)
 				mu.Unlock()
 			}
 		}()
 	}
+	if r.Steam != nil && r.Steam.Key != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			inv := r.pullInventories(ctx, ids, prev.Inventory, now)
+			mu.Lock()
+			next.Inventory = inv
+			mu.Unlock()
+		}()
+	}
 	wg.Wait()
+	if steamDue {
+		next.OppBans = r.checkOppBans(ctx, next, prev.OppBans, now)
+	}
 	r.attachCompanions(ctx, next, prev)
 	next.Expire(now)
 
@@ -284,13 +337,17 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 // SteamStatsEvery é o intervalo entre buscas de horas e carreira na Steam.
 const SteamStatsEvery = time.Hour
 
-// pullSteamStats busca os números da Steam de cada um, dois por vez. Quem falha
-// fica com o que tinha antes. Devolve nil se nada veio.
-func (r *Refresher) pullSteamStats(ctx context.Context, ids []string, prev map[string]steam.CS2, now time.Time) map[string]steam.CS2 {
+// pullSteamStats busca os números da Steam e os jogos recentes de cada um, dois
+// por vez. Quem falha fica com o que tinha antes. Devolve nil se nada veio.
+func (r *Refresher) pullSteamStats(ctx context.Context, ids []string, prev map[string]steam.CS2, prevGames map[string][]steam.Game, now time.Time) (map[string]steam.CS2, map[string][]steam.Game) {
 	out := make(map[string]steam.CS2, len(ids))
+	games := make(map[string][]steam.Game, len(ids))
 	for _, id := range ids {
 		if c, ok := prev[id]; ok {
 			out[id] = c
+		}
+		if g, ok := prevGames[id]; ok {
+			games[id] = g
 		}
 	}
 	var mu sync.Mutex
@@ -307,8 +364,12 @@ func (r *Refresher) pullSteamStats(ctx context.Context, ids []string, prev map[s
 			if err != nil {
 				return
 			}
+			g, gerr := r.Steam.RecentGames(ctx, id)
 			mu.Lock()
 			out[id] = c
+			if gerr == nil {
+				games[id] = g
+			}
 			got++
 			mu.Unlock()
 		}()
@@ -317,16 +378,181 @@ func (r *Refresher) pullSteamStats(ctx context.Context, ids []string, prev map[s
 	if bans, err := r.Steam.Bans(ctx, ids); err == nil {
 		for id, b := range bans {
 			if c, ok := out[id]; ok {
-				c.VACBans, c.GameBan = b[0], b[1]
+				c.VACBans, c.GameBan = b.VAC, b.Game
 				out[id] = c
 			}
 		}
 	}
 	if got == 0 {
 		r.Log.Warn("steam não devolveu horas nem carreira de ninguém, mantendo as anteriores")
-		return nil
+		return nil, nil
+	}
+	return out, games
+}
+
+var brt = time.FixedZone("BRT", -3*60*60)
+
+// recordPlaytime guarda os minutos totais de hoje e mantém 120 dias.
+func recordPlaytime(prev map[string][]DayMinutes, stats map[string]steam.CS2, now time.Time) map[string][]DayMinutes {
+	day := now.In(brt).Format("2006-01-02")
+	out := make(map[string][]DayMinutes, len(stats))
+	for id, c := range stats {
+		list := slices.Clone(prev[id])
+		if !c.HasTime {
+			if len(list) > 0 {
+				out[id] = list
+			}
+			continue
+		}
+		if n := len(list); n > 0 && list[n-1].Day == day {
+			list[n-1].Min = c.Minutes
+		} else {
+			list = append(list, DayMinutes{Day: day, Min: c.Minutes})
+		}
+		if len(list) > 120 {
+			list = list[len(list)-120:]
+		}
+		out[id] = list
 	}
 	return out
+}
+
+// InventoryEvery é de quanto em quanto tempo cada inventário é relido.
+const InventoryEvery = 24 * time.Hour
+
+// pullInventories relê até 6 inventários vencidos por busca, um a cada 2 segundos,
+// para não tomar limite da comunidade da Steam.
+func (r *Refresher) pullInventories(ctx context.Context, ids []string, prev map[string]steam.Inventory, now time.Time) map[string]steam.Inventory {
+	out := make(map[string]steam.Inventory, len(ids))
+	for id, inv := range prev {
+		out[id] = inv
+	}
+	var due []string
+	for _, id := range ids {
+		if inv, ok := prev[id]; !ok || now.Sub(inv.At) >= InventoryEvery {
+			due = append(due, id)
+		}
+	}
+	for i, id := range due {
+		if i == 6 {
+			break
+		}
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return out
+			case <-time.After(r.InventoryGap):
+			}
+		}
+		inv, err := r.Steam.Inventory(ctx, id, now)
+		if err != nil {
+			r.Log.Info("inventário não veio", "steam", id, "err", err)
+			if strings.Contains(err.Error(), "429") {
+				break
+			}
+			continue
+		}
+		out[id] = inv
+	}
+	return out
+}
+
+// OppWindow é até quantos dias depois da partida um ban de adversário conta.
+const OppWindow = 60 * 24 * time.Hour
+
+// checkOppBans confere ban de quem jogou contra a matilha nos últimos 60 dias.
+func (r *Refresher) checkOppBans(ctx context.Context, s *Snapshot, prev map[string]OppBan, now time.Time) map[string]OppBan {
+	friends := map[string]bool{}
+	for _, f := range r.Friends {
+		friends[f.Steam64ID] = true
+	}
+	names := map[string]string{}
+	for _, e := range s.Entries {
+		if e == nil {
+			continue
+		}
+		for _, m := range e.Matches {
+			if now.Sub(m.FinishedAt) > OppWindow {
+				continue
+			}
+			for _, o := range m.Opp {
+				if !friends[o.ID] {
+					names[o.ID] = o.Name
+				}
+			}
+		}
+	}
+	out := map[string]OppBan{}
+	for id, b := range prev {
+		if _, ok := names[id]; ok {
+			out[id] = b
+		}
+	}
+	if len(names) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(names))
+	for id := range names {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	bans, err := r.Steam.Bans(ctx, ids)
+	if err != nil {
+		r.Log.Warn("ban dos adversários não veio", "err", err)
+		return out
+	}
+	for id, b := range bans {
+		if !b.Any() {
+			delete(out, id)
+			continue
+		}
+		ob := OppBan{Ban: b, Name: names[id], CheckedAt: now}
+		ob.BannedAt = now.Add(-time.Duration(b.Days) * 24 * time.Hour).Truncate(24 * time.Hour)
+		if old, ok := out[id]; ok && old.VAC == b.VAC && old.Game == b.Game {
+			ob.BannedAt = old.BannedAt
+		}
+		out[id] = ob
+	}
+	return out
+}
+
+// Presence relê só nome, avatar e jogo aberto de todo mundo, numa chamada.
+// Devolve o snapshot novo e se alguém abriu ou fechou o CS2 ou entrou em lobby.
+func (r *Refresher) Presence(ctx context.Context) (*Snapshot, bool) {
+	r.mu.Lock()
+	last := r.last
+	r.mu.Unlock()
+	if last == nil || r.Steam == nil {
+		return nil, false
+	}
+	ids := make([]string, len(r.Friends))
+	for i, f := range r.Friends {
+		ids[i] = f.Steam64ID
+	}
+	players, err := r.Steam.Summaries(ctx, ids)
+	if err != nil || len(players) == 0 {
+		return nil, false
+	}
+	changed := false
+	merged := make(map[string]steam.Player, len(last.Steam))
+	for id, p := range last.Steam {
+		merged[id] = p
+	}
+	for id, p := range players {
+		old := merged[id]
+		if old.PlayingCS() != p.PlayingCS() || old.LobbySteamID != p.LobbySteamID {
+			changed = true
+		}
+		merged[id] = p
+	}
+	next := *last
+	next.Steam, next.SteamAt = merged, time.Now().UTC()
+	r.mu.Lock()
+	if r.last == last {
+		r.last = &next
+	}
+	r.mu.Unlock()
+	return &next, changed
 }
 
 // ClipsDue é verdade quando ainda não há clips, falta o clip da semana, ou a última busca já passou do intervalo.
@@ -670,6 +896,11 @@ func Trim(ms []leetify.Match, id string, outcomes map[string]string) []PlayerMat
 			RoundsWon: int(me.RoundsWon), RoundsLost: int(me.RoundsLost),
 			TradeKillOpp: int(me.TradeKillOpportunities), TradeKills: int(me.TradeKillsSucceed),
 			TradedDeathOpp: int(me.TradedDeathOpportunities), TradedDeaths: int(me.TradedDeathsSucceed),
+		}
+		for _, o := range m.Stats {
+			if o.InitialTeamNumber != me.InitialTeamNumber && o.Steam64ID != "" {
+				pm.Opp = append(pm.Opp, Opp{ID: o.Steam64ID, Name: o.Name})
+			}
 		}
 		for _, ts := range m.TeamScores {
 			if ts.TeamNumber == me.InitialTeamNumber {

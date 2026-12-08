@@ -1,0 +1,42 @@
+package stats
+
+import (
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+	"github.com/Zuzawerewolf/BNF/internal/store"
+)
+
+func TestWeekHours(t *testing.T) {
+	now := time.Date(2026, 12, 7, 20, 0, 0, 0, time.UTC)
+	day := func(d int) string { return now.In(brt).AddDate(0, 0, -d).Format("2006-01-02") }
+	days := []store.DayMinutes{{Day: day(14), Min: 1000}, {Day: day(7), Min: 1600}, {Day: day(0), Min: 2800}}
+	weeks, last7 := weekHours(days, now)
+	if last7 == nil || *last7 != 20 {
+		t.Fatalf("últimos 7 dias: %v", last7)
+	}
+	if len(weeks) != 2 || weeks[0].Hours != 10 || weeks[1].Hours != 20 || weeks[1].H != 100 {
+		t.Fatalf("semanas: %+v", weeks)
+	}
+	if w, l := weekHours(days[:1], now); w != nil || l != nil {
+		t.Fatal("com um dia só não dá semana")
+	}
+}
+
+func TestBannedOpps(t *testing.T) {
+	now := time.Date(2026, 12, 7, 20, 0, 0, 0, time.UTC)
+	played := now.Add(-5 * 24 * time.Hour)
+	m := store.PlayerMatch{ID: "m1", FinishedAt: played, Map: "de_mirage", Opp: []store.Opp{{ID: "x", Name: "cheater"}, {ID: "y", Name: "velho"}}}
+	v := &View{ByID: map[string]*Player{}}
+	a := &Player{ID: "a", Name: "Acey", Matches: []store.PlayerMatch{m}}
+	v.Players = []*Player{a}
+	s := &store.Snapshot{OppBans: map[string]store.OppBan{
+		"x": {Ban: steam.Ban{VAC: 1, Days: 2}, BannedAt: now.Add(-2 * 24 * time.Hour)},
+		"y": {Ban: steam.Ban{VAC: 1, Days: 400}, BannedAt: now.Add(-400 * 24 * time.Hour)},
+	}}
+	got := buildBannedOpps(v, s)
+	if len(got) != 1 || got[0].ID != "x" || got[0].With[0] != "Acey" || !got[0].Live(now) {
+		t.Fatalf("banidos: %+v", got)
+	}
+}

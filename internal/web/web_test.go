@@ -454,3 +454,19 @@ func TestPlayerShowsSteamNumbers(t *testing.T) {
 		t.Fatal("ranks sem o rank da Steam")
 	}
 }
+
+func TestLobbyRedirect(t *testing.T) {
+	s := site(t)
+	w := get(s, "GET", "/lobby/76561198000000001?l=109775241234567890")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "steam://joinlobby/730/109775241234567890/76561198000000001" {
+		t.Fatalf("lobby: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	for _, bad := range []string{"/lobby/abc?l=1", "/lobby/76561198000000001?l=javascript:x", "/lobby/76561198000000001"} {
+		if get(s, "GET", bad).Code != http.StatusNotFound {
+			t.Errorf("%s devia dar 404", bad)
+		}
+	}
+	if !strings.Contains(get(s, "GET", "/").Body.String(), "Fun fact do dia") {
+		t.Error("home sem o fun fact do dia")
+	}
+}

@@ -2,7 +2,7 @@
 
 Ranking de CS2 da matilha Bad News Furs, no ar em [badnewsfurs.com.br](https://badnewsfurs.com.br). Mostra a Nota do Grupo, Premier, Aim, as métricas do Leetify, mapas, duplas e as últimas partidas, e vem com a Perfeitinha ([@aperfeitinhabot](https://t.me/aperfeitinhabot)), a bot do Telegram que avisa quando alguém vira o topo, faz ACE ou emenda sequência.
 
-A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF). Este fork reescreve o site em Go para nenhuma página esperar o Leetify.
+A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF). O [gw](https://github.com/JoaoGW) fez os pesos novos da Nota do Grupo, as análises do perfil, as cartas FIFA e os efeitos de gelo e fogo. Este fork reescreve o site em Go para nenhuma página esperar o Leetify.
 
 ## Como funciona
 

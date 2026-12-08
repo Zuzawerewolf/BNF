@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Unit int
@@ -94,6 +95,12 @@ var Rankings = []RankingDef{
 		Get:  prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFriendPerFlashbang })},
 	{ID: "trades", Title: "Trade Kill Success", Field: "stats.trade_kills_success_percentage", Desc: true, Unit: UnitPercent, Digits: 1,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
+	{ID: "hltv1", Title: "HLTV Rating 1.0", Ours: true, Field: "fórmula pública do HLTV 1.0 (/matches)", Desc: true, Unit: UnitPlain, Digits: 2,
+		Note: "Conta nossa com a fórmula aberta do HLTV 1.0 nas partidas recentes. O 2.0 tem fórmula fechada.",
+		Get:  func(p *Player) *float64 { return p.HLTV1 }},
+	{ID: "adr", Title: "ADR", Ours: true, Field: "Σ dano ÷ Σ rounds (/matches)", Desc: true, Unit: UnitPlain, Digits: 1,
+		Note: "Dano médio por round nas partidas recentes.",
+		Get:  func(p *Player) *float64 { return p.ADR }},
 	{ID: "aces", Title: "Aces", Ours: true, Field: "Σ multi5k (/matches)", Desc: true, Unit: UnitInt,
 		Note: "Contados nas partidas recentes que o Leetify devolve.", Get: func(p *Player) *float64 {
 			if p.Profile == nil || len(p.Matches) == 0 {
@@ -127,6 +134,14 @@ var SteamRankings = []RankingDef{
 				return nil
 			}
 			return f(p.SteamCS.KD())
+		}},
+	{ID: "anos", Title: "Anos de Steam", Steam: true, Field: "timecreated (Steam)", Desc: true, Unit: UnitPlain, Digits: 1,
+		Note: "Idade da conta da Steam.",
+		Get: func(p *Player) *float64 {
+			if p.Since.IsZero() {
+				return nil
+			}
+			return f(time.Since(p.Since).Hours() / 24 / 365.25)
 		}},
 	{ID: "hs_steam", Title: "HS% de carreira", Steam: true, Field: "total_kills_headshot ÷ total_kills (Steam)", Desc: true, Unit: UnitPercent, Digits: 1,
 		Get: func(p *Player) *float64 {

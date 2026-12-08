@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
+	"github.com/Zuzawerewolf/BNF/internal/facts"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
@@ -88,6 +90,8 @@ type pageData struct {
 	Form     *formState
 
 	Playing []*stats.Player
+	Fact    *facts.Fact
+	Banned  []stats.BannedOpp
 
 	Mixes    []mix.Mix
 	Mix      *mix.Mix
@@ -115,6 +119,20 @@ func mixSideOf(m *mix.Mix, team, winner, score int, scored bool) mixSide {
 		s.Lost = winner >= 0 && winner != team
 	}
 	return s
+}
+
+// seasonList escreve as temporadas do Premier: "1, 2 e 3".
+func seasonList(ns []int) string {
+	ns = slices.Clone(ns)
+	slices.Sort(ns)
+	parts := make([]string, len(ns))
+	for i, n := range ns {
+		parts[i] = strconv.Itoa(n)
+	}
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " e " + parts[len(parts)-1]
 }
 
 // milhar escreve 123312 como 123.312.
@@ -320,6 +338,10 @@ var funcs = template.FuncMap{
 	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
 	"mixside":   mixSideOf,
 	"milhar":    milhar,
+	"iconurl":   steam.IconURL,
+	"since":     func(t time.Time) int { return t.Year() },
+	"hrs":       func(m int) string { return fmt.Sprintf("%.0f", float64(m)/60) },
+	"seasons":   seasonList,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one

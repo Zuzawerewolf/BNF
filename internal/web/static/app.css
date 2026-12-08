@@ -4421,3 +4421,93 @@ a.mp:hover span:last-child {
   margin: var(--s2) 0 0;
   font-weight: 700;
 }
+
+/* Fun fact, lobby, banidos, vitrine */
+.fact {
+  display: grid;
+  gap: 4px;
+  margin: var(--s4) 0 0;
+  padding: var(--s3) var(--s4);
+  border-left: 4px solid var(--gold);
+}
+.fact .k {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.fact a {
+  font-weight: 800;
+  color: var(--accent-ink);
+}
+.lobby {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+.weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 110px;
+  margin: var(--s3) var(--s4) 0;
+}
+.wk {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+.wk i {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  border-radius: 6px 6px 2px 2px;
+  background: color-mix(in oklab, #66c0f4 70%, var(--accent));
+}
+.wk small {
+  color: var(--ink-3);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.vit-line {
+  margin: var(--s2) var(--s4);
+  color: var(--ink-2);
+}
+.vit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--s3);
+  margin: var(--s3) var(--s4);
+  padding: 0;
+  list-style: none;
+}
+.vit li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: var(--s2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+.medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--s3) var(--s4) var(--s4);
+  padding: 0;
+  list-style: none;
+}
+.medals img {
+  width: 44px;
+  height: 44px;
+}

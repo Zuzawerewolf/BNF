@@ -1,0 +1,40 @@
+package facts
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
+)
+
+func TestFactsComeFromData(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	s := fake.New(now).Snapshot(now)
+	s.Games = map[string][]steam.Game{fake.ID(2): {{AppID: 438100, Name: "VRChat", Minutes2W: 1200}, {AppID: 730, Minutes2W: 60}}}
+	s.Inventory = map[string]steam.Inventory{fake.ID(3): {Knives: []steam.Item{{Name: "★ Karambit"}}, Premier: []int{1, 2, 3}, Veteran: 10}}
+	v := stats.Build(s, now)
+	list := All(v, now, func(m string) string { return m })
+	keys := map[string]bool{}
+	for _, f := range list {
+		keys[strings.SplitN(f.Key, ":", 2)[0]] = true
+		if txt := f.Plain(); strings.ContainsAny(txt, "{}") || strings.Contains(txt, "%!") {
+			t.Errorf("texto quebrado: %q", txt)
+		}
+	}
+	for _, k := range []string{"horas2w", "kills_total", "faca", "premier", "veterano", "outro"} {
+		if !keys[k] {
+			t.Errorf("faltou o fato %q", k)
+		}
+	}
+	a, _ := OfTheDay(list, now)
+	b, _ := OfTheDay(list, now.Add(time.Hour))
+	if a.Key != b.Key {
+		t.Error("o fato do dia mudou no mesmo dia")
+	}
+	if num(1234567.5, 1) != "1.234.567,5" {
+		t.Errorf("num = %s", num(1234567.5, 1))
+	}
+}

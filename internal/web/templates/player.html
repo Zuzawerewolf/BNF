@@ -198,10 +198,37 @@
       <div><span class="k">HS% de carreira</span><span class="v">{{printf "%.1f" $c.HS}}%</span></div>
       <div><span class="k">Partidas</span><span class="v">{{milhar $c.Matches}}</span><small>{{printf "%.0f" $c.WinRate}}% ganhas</small></div>
       <div><span class="k">Kills</span><span class="v">{{milhar $c.Kills}}</span><small>{{milhar $c.MVPs}} MVPs</small></div>{{end}}
-      {{if $c.Level}}<div><span class="k">Nível Steam</span><span class="v">{{$c.Level}}</span></div>{{end}}
+      {{if $c.Level}}<div><span class="k">Nível Steam</span><span class="v">{{$c.Level}}</span>{{if not $p.Since.IsZero}}<small>conta de {{since $p.Since}}</small>{{end}}</div>{{end}}
+      {{with $p.Hours7}}<div><span class="k">Últimos 7 dias</span><span class="v">{{printf "%.1f" .}} h</span></div>{{end}}
       {{if $c.VACBans}}<div><span class="k">VAC</span><span class="v">{{$c.VACBans}}</span><small>no histórico da conta</small></div>{{end}}
     </div>
     {{if $c.HasStats}}<p class="note">A carreira soma tudo desde o CS:GO, do jeito que a Steam guarda.</p>{{end}}
+    {{if gt (len $p.Weeks) 1}}
+    <div class="weeks" aria-label="Horas de CS2 por semana">
+      {{range $p.Weeks}}<span class="wk" title="{{printf "%.1f" .Hours}} h na semana de {{dt .From}}"><i style="height:{{printf "%.0f" .H}}%"></i><small>{{printf "%.0f" .Hours}}</small></span>{{end}}
+    </div>
+    <p class="note">Horas de CS2 por semana, das mais antigas para a mais recente.</p>
+    {{end}}
   </div>
 </section>
+{{with $p.Inv}}{{if or .Showcase .Premier}}
+<section aria-labelledby="h-vitrine">
+  <div class="card">
+    <div class="card-head"><h2 id="h-vitrine">Vitrine</h2><span class="tag steam">inventário</span></div>
+    {{if .Premier}}<p class="vit-line">Medalha do Premier nas temporadas {{seasons .Premier}}.{{if .Veteran}} Moeda de veterano de {{.Veteran}} anos.{{end}}</p>{{else if .Veteran}}<p class="vit-line">Moeda de veterano de {{.Veteran}} anos.</p>{{end}}
+    {{if or .Knives .Gloves}}<ul class="vit">{{range .Knives}}<li>{{with iconurl .Icon}}<img src="{{.}}" alt="" width="96" height="96" loading="lazy">{{end}}<span>{{.Name}}</span></li>{{end}}{{range .Gloves}}<li>{{with iconurl .Icon}}<img src="{{.}}" alt="" width="96" height="96" loading="lazy">{{end}}<span>{{.Name}}</span></li>{{end}}</ul>{{end}}
+    {{if .Medals}}<ul class="medals">{{range .Medals}}{{$m := .}}{{with iconurl .Icon}}<li><img src="{{.}}" alt="{{$m.Name}}" title="{{$m.Name}}" width="56" height="56" loading="lazy"></li>{{end}}{{end}}</ul>{{end}}
+  </div>
+</section>
+{{end}}{{end}}
+{{if $p.Games}}
+<section aria-labelledby="h-jogos">
+  <div class="card">
+    <div class="card-head"><h2 id="h-jogos">Nas últimas 2 semanas</h2><span class="tag steam">Steam</span></div>
+    <ul class="rows compact">
+      {{range $p.Games}}<li><span class="row"><span class="who"><b>{{.Name}}</b></span><span class="val">{{hrs .Minutes2W}} h</span></span></li>{{end}}
+    </ul>
+  </div>
+</section>
+{{end}}
 {{end}}

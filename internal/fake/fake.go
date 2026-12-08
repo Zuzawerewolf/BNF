@@ -264,6 +264,14 @@ func (w *World) Leetify() *httptest.Server {
 func Steam() *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if strings.HasPrefix(r.URL.Path, "/inventory/") {
+			json.NewEncoder(rw).Encode(map[string]any{"total_inventory_count": 3, "descriptions": []map[string]any{
+				{"market_hash_name": "★ Karambit | Doppler (Factory New)", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j-bPHilcv9yqZpX6M", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Knife"}}},
+				{"market_hash_name": "Premier Season Two Medal", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
+				{"market_hash_name": "10 Year Veteran Coin", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
+			}})
+			return
+		}
 		if q.Get("key") != SteamKey {
 			http.Error(rw, "forbidden", http.StatusForbidden)
 			return
@@ -281,6 +289,12 @@ func Steam() *httptest.Server {
 				{"name": "total_kills", "value": c.Kills}, {"name": "total_deaths", "value": c.Deaths},
 				{"name": "total_kills_headshot", "value": c.HSKills}, {"name": "total_mvps", "value": c.MVPs},
 				{"name": "total_matches_played", "value": c.Matches}, {"name": "total_matches_won", "value": c.MatchesWon},
+			}}})
+			return
+		case strings.HasSuffix(r.URL.Path, "/GetRecentlyPlayedGames/v1/"):
+			reply(map[string]any{"response": map[string]any{"games": []map[string]any{
+				{"appid": 730, "name": "Counter-Strike 2", "playtime_2weeks": SteamStats(id).Minutes2W},
+				{"appid": 438100, "name": "VRChat", "playtime_2weeks": 1200},
 			}}})
 			return
 		case strings.HasSuffix(r.URL.Path, "/GetSteamLevel/v1/"):

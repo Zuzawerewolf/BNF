@@ -23,6 +23,8 @@ type Player struct {
 	// PersonaState: 0 offline, 1 online, 2 ocupado, 3 ausente...
 	PersonaState int   `json:"personastate"`
 	TimeCreated  int64 `json:"timecreated,omitempty"`
+	// LobbySteamID aparece quando a pessoa está num lobby aberto para amigos.
+	LobbySteamID string `json:"lobbysteamid,omitempty"`
 }
 
 // PlayingCS diz se a pessoa está com o CS2 aberto agora.
@@ -31,7 +33,9 @@ func (p Player) PlayingCS() bool { return p.GameID == "730" }
 type Client struct {
 	Key     string
 	BaseURL string
-	HTTP    *http.Client
+	// CommunityURL é a comunidade da Steam, de onde vem o inventário.
+	CommunityURL string
+	HTTP         *http.Client
 }
 
 func NewClient(key string) *Client {

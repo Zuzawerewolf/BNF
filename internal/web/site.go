@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/facts"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
@@ -36,7 +37,7 @@ const (
 	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
-	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://community.fastly.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -219,6 +220,10 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Desc = "Ranking de CS2 da matilha Bad News Furs: Nota do Grupo, Premier, mira e as últimas partidas. Data provided by Leetify."
 	home.Highlights = highlights(v, now)
 	home.Feed = v.Feed[:min(10, len(v.Feed))]
+	home.Banned = v.Banned[:min(5, len(v.Banned))]
+	if f, ok := facts.OfTheDay(facts.All(v, now, MapName), now); ok {
+		home.Fact = &f
+	}
 	for _, p := range v.Players {
 		if p.Playing {
 			home.Playing = append(home.Playing, p)
@@ -352,6 +357,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", csp)
 
 	p := r.URL.Path
+	if strings.HasPrefix(p, "/lobby/") {
+		serveLobby(w, r)
+		return
+	}
 	if p == "/enviar" {
 		s.serveEnviar(w, r)
 		return
@@ -445,4 +454,19 @@ func acceptsGzip(h string) bool {
 		}
 	}
 	return false
+}
+
+var lobbyID = regexp.MustCompile(`^[0-9]{15,20}$`)
+
+// serveLobby leva o clique do Telegram para o lobby na Steam. O Telegram não aceita
+// link steam:// em botão, então o botão aponta para cá e daqui vai para o app.
+func serveLobby(w http.ResponseWriter, r *http.Request) {
+	steamID := strings.TrimPrefix(r.URL.Path, "/lobby/")
+	lobby := r.URL.Query().Get("l")
+	if !lobbyID.MatchString(steamID) || !lobbyID.MatchString(lobby) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "steam://joinlobby/730/"+lobby+"/"+steamID, http.StatusFound)
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"os"
 	"slices"
 	"strings"
@@ -54,6 +53,9 @@ type Bot struct {
 	// OnMarks é chamado depois de marcar ou desmarcar, para o site remontar a view e a nota.
 	Marks   *store.Marks
 	OnMarks func()
+
+	// lastFact é o último fun fact mandado, para o próximo ser outro.
+	lastFact string
 }
 
 // Init carrega o estado salvo; chamar antes de Run e OnView.
@@ -120,7 +122,7 @@ var commands = []Command{
 	{"partidas", "Últimas partidas da matilha"},
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
-	{"meme", "Uma zoeira com alguém da matilha"},
+	{"fato", "Um fun fact da matilha"},
 	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
@@ -231,6 +233,8 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.view = v
 	events := Diff(v, b.state, now, b.Site)
 	weeks := b.claimWeek(v, now)
+	callChats, playing := b.claimMixCall(v, now)
+	bans := b.claimBans(v, now)
 	chats := make([]int64, 0, len(b.state.Chats))
 	for id := range b.state.Chats {
 		chats = append(chats, id)
@@ -239,8 +243,16 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Unlock()
 
 	b.checkMixes(ctx, v, now)
+	for _, id := range callChats {
+		b.sendOut(ctx, id, b.mixCall(playing), 0)
+	}
 	if len(chats) == 0 {
 		return
+	}
+	for _, text := range bans {
+		for _, id := range chats {
+			b.send(ctx, id, text, 0)
+		}
 	}
 	if len(events) > 0 {
 		b.sendEvents(ctx, chats, events)
@@ -522,6 +534,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	case "m":
 		toast = b.mixCallback(ctx, q, arg, v)
 		return
+	case "M":
+		toast = b.mixFromCall(ctx, q, v)
+		return
 	case "e":
 		if text := b.cmdEuSou(ctx, q.Message.Chat, q.From, arg, v, q.Message); text != "" {
 			toast = text
@@ -597,11 +612,10 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 			o.Video = v.Week.Clip.URL
 			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, {{Text: "🎬 Mais clipes", Data: "c:clips"}}, back}
 		}
-	case "partidas", "mapas", "dupla", "duplas", "meme":
+	case "partidas", "mapas", "dupla", "duplas":
 		o.KB = Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}}, back}
-		if cmd == "meme" {
-			o.KB = Keyboard{{{Text: "😹 Outra", Data: "c:meme"}}, back}
-		}
+	case "fato", "meme", "funfact", "curiosidade":
+		o.KB = Keyboard{{{Text: "🎲 Outro fato", Data: "c:fato"}}, back}
 	}
 	return o
 }
@@ -623,7 +637,7 @@ func (b *Bot) menuKB() Keyboard {
 	return append(kb,
 		[]Button{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
 		[]Button{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
-		[]Button{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "😹 Meme", Data: "c:meme"}},
+		[]Button{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "💡 Fun fact", Data: "c:fato"}},
 		[]Button{{Text: "🌐 Abrir o site", URL: b.Site}},
 	)
 }
@@ -691,8 +705,8 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		return mapsText(v)
 	case "dupla", "duplas":
 		return duoText(v)
-	case "meme":
-		return memeText(v, time.Now())
+	case "fato", "meme", "funfact", "curiosidade":
+		return b.factText(v)
 	case "clip":
 		return b.weekReply(v)
 	}
@@ -716,35 +730,6 @@ func helpText(site string) string {
 	}
 	fmt.Fprintf(&sb, "\nNúmeros do Leetify. Site: %s", site)
 	return sb.String()
-}
-
-// steamMemes usam horas e carreira da Steam, então valem para quem não tem Leetify.
-func steamMemes(v *stats.View) []string {
-	var out []string
-	if r := v.Ranking("horas2w"); r != nil && len(r.Entries) > 1 {
-		top, last := r.Entries[0], r.Entries[len(r.Entries)-1]
-		if top.Value >= 10 {
-			out = append(out, fmt.Sprintf("<b>%s</b> jogou %.0f horas de CS2 nas últimas duas semanas. Alguém liga pra família.", esc(v.ByID[top.ID].Name), top.Value))
-		}
-		if last.Value == 0 {
-			out = append(out, fmt.Sprintf("<b>%s</b> não abriu o CS2 nas últimas duas semanas. Já pode chamar de ex-matilha?", esc(v.ByID[last.ID].Name)))
-		}
-	}
-	if r := v.Ranking("kd_steam"); r != nil && len(r.Entries) > 1 {
-		if last := r.Entries[len(r.Entries)-1]; last.Value < 1 {
-			out = append(out, fmt.Sprintf("K/D de carreira do <b>%s</b> na Steam: %.2f. Anos de CS e o saldo segue negativo.", esc(v.ByID[last.ID].Name), last.Value))
-		}
-	}
-	var playing []string
-	for _, p := range v.Players {
-		if p.Playing {
-			playing = append(playing, "<b>"+esc(p.Name)+"</b>")
-		}
-	}
-	if len(playing) == 1 {
-		out = append(out, playing[0]+" tá no CS2 agora e não chamou ninguém. Anotado.")
-	}
-	return out
 }
 
 // allRankings são os ranks do Leetify e os da Steam, na ordem do site.
@@ -940,43 +925,4 @@ func duoText(v *stats.View) string {
 		fmt.Fprintf(&sb, "%d. %s + %s · %d de %d\n", i+1, esc(v.ByID[d.A].Name), esc(v.ByID[d.B].Name), d.Wins, d.Matches)
 	}
 	return sb.String()
-}
-
-// memeText escolhe alguém com motivo real para a zoeira; sem motivo, cai numa frase geral.
-func memeText(v *stats.View, now time.Time) string {
-	var options []string
-	if r := v.Ranking("flash_friend"); r != nil && len(r.Entries) > 0 {
-		p := v.ByID[r.Entries[0].ID]
-		options = append(options, fmt.Sprintf("<b>%s</b> é o primeiro em Teammates Flashed per Flashbang (%s). Quem joga do lado leva óculos escuros.",
-			esc(p.Name), web.FormatValue(r.Entries[0].Value, r.Def.Unit, r.Def.Digits)))
-	}
-	for _, p := range v.Available() {
-		if p.Streak <= -3 {
-			options = append(options, fill(pick(memeLossStreak, p.ID+now.Format("2006-01-02")), p.Name, "", fmt.Sprint(-p.Streak)))
-		}
-		if p.Streak >= 3 {
-			options = append(options, fill(pick(memeWinStreak, p.ID+now.Format("2006-01-02")), p.Name, "", fmt.Sprint(p.Streak)))
-		}
-	}
-	if r := v.Ranking("hs"); r != nil && len(r.Entries) > 1 {
-		last := r.Entries[len(r.Entries)-1]
-		p := v.ByID[last.ID]
-		options = append(options, fmt.Sprintf("Head Accuracy do <b>%s</b>: %s. Mira no peito também conta, né?",
-			esc(p.Name), web.FormatValue(last.Value, r.Def.Unit, r.Def.Digits)))
-	}
-	options = append(options, steamMemes(v)...)
-	var members []*stats.Player
-	for _, p := range v.Players {
-		if !p.Guest {
-			members = append(members, p)
-		}
-	}
-	if len(members) > 0 {
-		p := members[rand.IntN(len(members))]
-		options = append(options, fill(memeRandom[rand.IntN(len(memeRandom))], p.Name, "", ""))
-	}
-	if len(options) == 0 {
-		return "Sem zoeira hoje, a matilha tá comportada."
-	}
-	return options[rand.IntN(len(options))]
 }

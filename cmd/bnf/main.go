@@ -155,7 +155,7 @@ func run(log *slog.Logger, listen string) error {
 		b.Init()
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
-	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh")}
+	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
 
 	// As marcas de "tinha cheater" ficam num arquivo próprio e entram na view na hora de montar.
 	marks, err := store.OpenMarks(filepath.Join(dataDir, "cheaters.json"))
@@ -319,6 +319,20 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 		}
 		cancel()
 	}
+	// Quem está no CS2 muda rápido: a cada 2 minutos uma chamada à Steam confere,
+	// e o site e a bot só são refeitos quando alguém abre ou fecha o jogo.
+	go func() {
+		for sleepCtx(ctx, 2*time.Minute) {
+			s, changed := ref.Presence(ctx)
+			if s == nil || !changed {
+				continue
+			}
+			v := publish(s)
+			if b != nil && len(v.Available()) > 0 {
+				b.OnView(ctx, v, time.Now().UTC())
+			}
+		}
+	}()
 	tick := func() {
 		start := time.Now()
 		rctx, cancel := context.WithTimeout(ctx, interval)

@@ -58,6 +58,20 @@ type Player struct {
 	SteamCS *steam.CS2
 	// Playing diz que a pessoa está com o CS2 aberto agora, pela Steam.
 	Playing bool
+	// Lobby é o lobby aberto da pessoa na Steam, quando ela deixa amigos entrarem.
+	Lobby string
+	// Since é quando a conta da Steam foi criada.
+	Since time.Time
+	// Games é o que a pessoa jogou nas últimas duas semanas, qualquer jogo.
+	Games []steam.Game
+	// Inv é o resumo do inventário público de CS2.
+	Inv *steam.Inventory
+	// Weeks são as horas de CS2 por semana; Hours7 é o total dos últimos 7 dias.
+	Weeks  []WeekHours
+	Hours7 *float64
+	// HLTV1 e ADR são contas nossas nas partidas recentes.
+	HLTV1 *float64
+	ADR   *float64
 }
 
 // SteamHas diz se tem número de carreira da Steam.
@@ -154,6 +168,8 @@ type View struct {
 	Companions []*Player
 	Clips      []allstar.Clip
 	Week       *allstar.Week
+	// Banned são adversários que levaram ban depois de jogar contra a matilha.
+	Banned []BannedOpp
 }
 
 func (v *View) Available() []*Player {
@@ -221,8 +237,18 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		if c, okc := s.SteamStats[f.Steam64ID]; okc && (c.HasTime || c.HasStats) {
 			p.SteamCS = &c
 		}
+		if g := s.Games[f.Steam64ID]; len(g) > 0 {
+			p.Games = g
+		}
+		if inv, oki := s.Inventory[f.Steam64ID]; oki && !inv.Private {
+			p.Inv = &inv
+		}
+		p.Weeks, p.Hours7 = weekHours(s.Playtime[f.Steam64ID], now)
 		if sp, okp := s.Steam[f.Steam64ID]; okp {
-			p.Playing = sp.PlayingCS()
+			p.Playing, p.Lobby = sp.PlayingCS(), sp.LobbySteamID
+			if sp.TimeCreated > 0 {
+				p.Since = time.Unix(sp.TimeCreated, 0).UTC()
+			}
 			p.Persona, p.AvatarFull = sp.PersonaName, sp.AvatarFull
 			p.Avatar = sp.AvatarFull
 			if p.Avatar == "" {
@@ -280,7 +306,14 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		}
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
+	for _, p := range v.Players {
+		p.HLTV1, p.ADR = hltv1(p.Matches)
+	}
+	for _, p := range v.Companions {
+		p.HLTV1, p.ADR = hltv1(p.Matches)
+	}
 	v.Feed = buildFeed(v)
+	v.Banned = buildBannedOpps(v, s)
 	v.Duos = buildDuos(v)
 	buildMates(v)
 	v.Maps = buildGroupMaps(v)
