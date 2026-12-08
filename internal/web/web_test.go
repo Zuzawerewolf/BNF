@@ -513,6 +513,16 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 			{ID: "76561198000000999", Name: "steam_fora", Team: 3, Kills: 8, Deaths: 16, Rounds: 20, Damage: 700, FlashFoe: 1, Preaim: fakePtr(12), Reaction: fakePtr(0.62), Accuracy: fakePtr(0.28), CTRating: fakePtr(-0.1), TRating: fakePtr(-0.05), TradeKills: 1, TradeOpp: 5},
 		},
 	}}
+	snap.Clips = []allstar.Clip{{
+		ID: "jogada", Title: "AWP 4K on a Force Buy", SteamID: fake.ID(1),
+		URL: "https://media2.allstar.gg/clips/jogada.mp4", Play: 40, Match: mid, CreatedAt: now,
+	}, {
+		ID: "pior", Title: "eco", SteamID: fake.ID(2),
+		URL: "https://media2.allstar.gg/clips/eco.mp4", Play: 5, Match: mid, CreatedAt: now,
+	}, {
+		ID: "outro-jogo", Title: "não é dessa", SteamID: fake.ID(1),
+		URL: "https://media2.allstar.gg/clips/outro.mp4", Play: 99, Match: "outra-partida", CreatedAt: now,
+	}}
 	v := stats.Build(snap, now)
 	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -523,10 +533,13 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 	}
 	body := get(s, "GET", "/partida/"+mid).Body.String()
 	for _, want := range []string{"A matilha", "Do outro lado", "Alfa", "Bravo", "Delta", "steam_fora",
-		"Lado a lado", "ficou na frente", "Quem carregou", "Alfa fez 28. Nem Noé.", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
+		"Lado a lado", "ficou na frente", "Quem carregou", "Alfa fez 28. Nem Noé.", "Jogada da partida", "AWP 4K on a Force Buy", "https://media2.allstar.gg/clips/jogada.mp4", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("faltou %q", want)
 		}
+	}
+	if strings.Contains(body, "não é dessa") || strings.Contains(body, "eco.mp4") {
+		t.Error("a página mostrou clipe de outro jogo ou a jogada pior")
 	}
 	for _, banned := range []string{"steam_alfa", "steam_bravo", "steam_delta"} {
 		if strings.Contains(body, banned) {

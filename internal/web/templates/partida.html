@@ -12,6 +12,13 @@
   </p>
 </div>
 
+{{if $m.Clip.ID}}
+<section aria-labelledby="h-jogada">
+  <div class="sec-head"><h2 id="h-jogada">Jogada da partida</h2></div>
+  {{template "clip-card" (clipctx $m.Clip $d)}}
+</section>
+{{end}}
+
 {{if $m.Bars}}
 <section class="card match-cmp" aria-labelledby="h-cmp">
   <div class="card-head"><h2 id="h-cmp">Lado a lado</h2></div>

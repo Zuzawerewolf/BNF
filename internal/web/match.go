@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -89,6 +90,8 @@ type matchView struct {
 	Stars []matchStar
 	// Carry é a frase curta quando alguém fez um absurdo de abate e carregou o time.
 	Carry string
+	// Clip é a melhor jogada daquela partida, quando o Allstar já tem.
+	Clip allstar.Clip
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
@@ -96,7 +99,7 @@ type matchView struct {
 func buildMatch(v *stats.View, id string) *matchView {
 	if b, ok := v.Boards[id]; ok && len(b.Players) > 0 {
 		if mv := buildMatchBoard(v, b); mv != nil {
-			return mv
+			return withClip(v, mv)
 		}
 	}
 	mv := &matchView{ID: id}
@@ -143,6 +146,16 @@ func buildMatch(v *stats.View, id string) *matchView {
 		mv.Opps = append(mv.Opps, matchOpp{ID: o.ID, Name: o.Name, Banned: banned[o.ID], Friend: v.ByID[o.ID]})
 	}
 	mv.OT = mv.First.MyScore+mv.First.TheirScore > 24
+	return withClip(v, mv)
+}
+
+func withClip(v *stats.View, mv *matchView) *matchView {
+	if mv == nil {
+		return nil
+	}
+	if c, ok := matchClip(v, mv.ID); ok {
+		mv.Clip = c
+	}
 	return mv
 }
 
@@ -528,6 +541,120 @@ func bestLine(rows []matchLine, score func(matchLine) (float64, bool), text func
 // weekClips escolhe os melhores clips dos últimos 7 dias: o clip da semana na frente,
 // depois os outros pela nota da jogada. Se a semana tiver menos de n, completa com os
 // mais recentes.
+// matchClip escolhe a mesma jogada que o aviso da partida: a de maior Play,
+// já marcada com o id, ou a do horário do Allstar.
+func matchClip(v *stats.View, id string) (allstar.Clip, bool) {
+	if v == nil || id == "" {
+		return allstar.Clip{}, false
+	}
+	var it stats.FeedItem
+	for _, f := range v.Feed {
+		if f.MatchID == id {
+			it = f
+			break
+		}
+	}
+	var best *allstar.Clip
+	melhor := func(c allstar.Clip) {
+		if !clipPlayable(c.URL) {
+			return
+		}
+		if best == nil || c.Play > best.Play || (c.Play == best.Play && c.CreatedAt.Before(best.CreatedAt)) ||
+			(c.Play == best.Play && c.CreatedAt.Equal(best.CreatedAt) && c.ID < best.ID) {
+			cp := c
+			best = &cp
+		}
+	}
+	for _, c := range clipsOf(v) {
+		if c.Match == id {
+			melhor(c)
+			continue
+		}
+		if it.MatchID == "" || c.Match != "" || !playerIn(it, c.SteamID) || !clipOnTime(v, it, c) {
+			continue
+		}
+		melhor(c)
+	}
+	if best == nil {
+		return allstar.Clip{}, false
+	}
+	return *best, true
+}
+
+func clipsOf(v *stats.View) []allstar.Clip {
+	if v == nil {
+		return nil
+	}
+	out := make([]allstar.Clip, 0, len(v.Clips)+8)
+	seen := map[string]bool{}
+	add := func(c allstar.Clip) {
+		if c.ID == "" || c.URL == "" || seen[c.ID] {
+			return
+		}
+		seen[c.ID] = true
+		out = append(out, c)
+	}
+	for _, c := range v.Clips {
+		add(c)
+	}
+	if v.Week != nil {
+		add(v.Week.Clip)
+		for _, c := range v.Week.Latest {
+			add(c)
+		}
+	}
+	return out
+}
+
+func playerIn(it stats.FeedItem, id string) bool {
+	for _, p := range it.Players {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func clipOnTime(v *stats.View, it stats.FeedItem, c allstar.Clip) bool {
+	if it.At.IsZero() {
+		return false
+	}
+	if !c.PlayedAt.IsZero() {
+		d := c.PlayedAt.Sub(it.At)
+		if d < 0 {
+			d = -d
+		}
+		return d <= 3*time.Minute
+	}
+	if c.CreatedAt.IsZero() {
+		return false
+	}
+	espera := c.CreatedAt.Sub(it.At)
+	if espera < 0 || espera > 8*time.Hour {
+		return false
+	}
+	var quando time.Time
+	id := ""
+	for _, o := range v.Feed {
+		if !playerIn(o, c.SteamID) || o.At.After(c.CreatedAt) {
+			continue
+		}
+		if id == "" || o.At.After(quando) {
+			quando, id = o.At, o.MatchID
+		}
+	}
+	return id == it.MatchID
+}
+
+func clipPlayable(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "allstar.gg" || strings.HasSuffix(h, ".allstar.gg")
+}
+
 func weekClips(v *stats.View, now time.Time, n int) []allstar.Clip {
 	var week, rest []allstar.Clip
 	for _, c := range v.Clips {
