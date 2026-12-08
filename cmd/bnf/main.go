@@ -27,6 +27,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
+	"github.com/Zuzawerewolf/BNF/internal/pros"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -114,6 +115,10 @@ func run(log *slog.Logger, listen string) error {
 	if err != nil {
 		return err
 	}
+	proList, err := pros.Load(bnf.ProsJSON)
+	if err != nil {
+		return fmt.Errorf("data/pros.json: %w", err)
+	}
 
 	lc := leetify.NewClient(os.Getenv("LEETIFY_API_KEY"))
 	if u := os.Getenv("LEETIFY_BASE_URL"); u != "" {
@@ -193,7 +198,7 @@ func run(log *slog.Logger, listen string) error {
 			fc.BaseURL = u
 		}
 	}
-	ref := &store.Refresher{Faceit: fc, Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
+	ref := &store.Refresher{Pros: proList, Faceit: fc, Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
 
 	// As marcas de "tinha cheater" ficam num arquivo próprio e entram na view na hora de montar.
 	marks, err := store.OpenMarks(filepath.Join(dataDir, "cheaters.json"))
@@ -214,6 +219,7 @@ func run(log *slog.Logger, listen string) error {
 		now := time.Now().UTC()
 		cp := *s
 		cp.Friends = list
+		cp.ProList = proList
 		cp.Cheaters = marks.Snapshot()
 		v := stats.Build(&cp, now)
 		if err := site.Update(v, now); err != nil {

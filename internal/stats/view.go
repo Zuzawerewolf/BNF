@@ -73,6 +73,9 @@ type Player struct {
 	// HLTV1 e ADR são contas nossas nas partidas recentes.
 	HLTV1 *float64
 	ADR   *float64
+	// LikePro é o pro brasileiro de estilo mais parecido; AWPStyle diz que o estilo é de AWP.
+	LikePro  *ProLike
+	AWPStyle bool
 	// Faceit é o CS2 da pessoa na FACEIT, quando tem conta e o dado ainda vale.
 	Faceit *faceit.Player
 }
@@ -171,6 +174,8 @@ type View struct {
 	Companions []*Player
 	Clips      []allstar.Clip
 	Week       *allstar.Week
+	// Pros são os pros brasileiros com nota pela mesma régua da matilha.
+	Pros []*ProView
 	// Banned são adversários que levaram ban depois de jogar contra a matilha.
 	Banned []BannedOpp
 	// Boards são as partidas com os dois times.
@@ -322,6 +327,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
 	v.Feed = buildFeed(v)
+	v.Pros = buildPros(v, s, now)
 	v.Banned = buildBannedOpps(v, s)
 	v.Boards = s.Boards
 	v.Duos = buildDuos(v)

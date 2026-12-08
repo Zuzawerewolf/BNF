@@ -11,6 +11,7 @@
       </div>
       {{if .Ring}}<div class="winring">{{.Ring}}</div>{{end}}
     </div>
+    {{with $p.LikePro}}<p class="pro-like">Joga parecido com <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}){{if $p.AWPStyle}} · estilo AWP{{end}} · <a href="/pro#h-parecido">comparar com os pros</a></p>{{end}}
     <p class="links"><a class="vol" href="{{$p.LeetifyURL}}" rel="noopener">View on Leetify</a><a class="steam" href="{{$p.SteamURL}}" rel="noopener">Perfil na Steam</a></p>
   </div>
 </div>

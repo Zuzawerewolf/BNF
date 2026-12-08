@@ -128,6 +128,7 @@ type MatchPlayerStats struct {
 	TotalDamage        float64  `json:"total_damage"`
 	DPR                *float64 `json:"dpr"`
 	TotalHSKills       float64  `json:"total_hs_kills"`
+	ShotsFired         float64  `json:"shots_fired"`
 	RoundsCount        float64  `json:"rounds_count"`
 	RoundsWon          float64  `json:"rounds_won"`
 	RoundsLost         float64  `json:"rounds_lost"`

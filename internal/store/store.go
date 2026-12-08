@@ -18,6 +18,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/pros"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 )
 
@@ -82,6 +83,8 @@ type PlayerMatch struct {
 	TradedDeaths   int      `json:"traded_deaths,omitempty"`
 	// Opp são os adversários da partida, para vigiar ban depois.
 	Opp []Opp `json:"opp,omitempty"`
+	// Shots são os tiros disparados: poucos tiros por kill é estilo de AWP.
+	Shots int `json:"shots,omitempty"`
 }
 
 // Opp é um adversário de uma partida.
@@ -119,6 +122,11 @@ type Snapshot struct {
 	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
 	// Boards são partidas com os dois times. O /profile/matches só traz a linha de quem foi consultado.
 	Boards map[string]MatchBoard `json:"boards,omitempty"`
+	// Pros são os perfis do Leetify dos pros brasileiros, para o comparativo da aba Pro.
+	Pros map[string]*Entry `json:"pros,omitempty"`
+	// ProList é a lista de pros (time, apelido); vem de data/pros.json e não vai para o cache.
+	ProList []pros.Pro `json:"-"`
+	ProsAt  time.Time  `json:"pros_at,omitzero"`
 	// Faceit é o CS2 de cada um na FACEIT. Cada entrada vence pelo Cache-Control da resposta.
 	Faceit  map[string]faceit.Player `json:"faceit,omitempty"`
 	Clips   []allstar.Clip           `json:"clips,omitempty"`
@@ -192,6 +200,15 @@ type OppBan struct {
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
 func (s *Snapshot) Expire(now time.Time) {
+	if len(s.Pros) > 0 {
+		kept := make(map[string]*Entry, len(s.Pros))
+		for id, e := range s.Pros {
+			if e != nil && (e.Status != leetify.StatusOK || now.Sub(e.FetchedAt) <= MaxAge) {
+				kept[id] = e
+			}
+		}
+		s.Pros = kept
+	}
 	if len(s.Faceit) > 0 {
 		kept := make(map[string]faceit.Player, len(s.Faceit))
 		for id, p := range s.Faceit {
@@ -244,6 +261,8 @@ func Save(path string, s *Snapshot) error {
 }
 
 type Refresher struct {
+	// Pros são os pros brasileiros do comparativo; sem lista, não busca nada.
+	Pros []pros.Pro
 	// Faceit lê a FACEIT Data API; sem chave, nada é buscado.
 	Faceit *faceit.Client
 	// InventoryGap é a pausa entre dois inventários lidos na comunidade da Steam.
@@ -305,6 +324,8 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		OppBans:      prev.OppBans,
 		Boards:       cloneBoards(prev.Boards),
 		Faceit:       prev.Faceit,
+		Pros:         prev.Pros,
+		ProsAt:       prev.ProsAt,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
 		Week:         keepWeek(prev.Week, r.Friends),
@@ -390,6 +411,9 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 	}
 	wg.Wait()
 	r.fillBoards(ctx, next)
+	if len(r.Pros) > 0 && (now.Sub(prev.ProsAt) >= ProsEvery || len(prev.Pros) == 0) {
+		next.Pros, next.ProsAt = r.pullPros(ctx, prev.Pros, now), now
+	}
 	if steamDue {
 		next.OppBans = r.checkOppBans(ctx, next, prev.OppBans, now)
 	}
@@ -618,6 +642,22 @@ func applyBoard(s *Snapshot, b MatchBoard) {
 			}
 		}
 	}
+}
+
+// ProsEvery é o intervalo entre buscas dos pros no Leetify. Fica abaixo das 8 horas
+// que as diretrizes do Leetify permitem guardar.
+const ProsEvery = 6 * time.Hour
+
+// pullPros busca no Leetify perfil e partidas de cada pro, um de cada vez.
+func (r *Refresher) pullPros(ctx context.Context, prev map[string]*Entry, now time.Time) map[string]*Entry {
+	out := make(map[string]*Entry, len(r.Pros))
+	for _, p := range r.Pros {
+		if ctx.Err() != nil {
+			break
+		}
+		out[p.Steam] = r.fetchOne(ctx, p.Steam, prev[p.Steam], now)
+	}
+	return out
 }
 
 // FaceitEvery é o intervalo mínimo entre duas leituras da mesma pessoa na FACEIT.
@@ -1133,7 +1173,8 @@ func Trim(ms []leetify.Match, id string, outcomes map[string]string) []PlayerMat
 			ID: m.ID, FinishedAt: t, Map: m.MapName, DataSource: m.DataSource, Banned: m.HasBannedPlayer,
 			Kills: int(me.TotalKills), Deaths: int(me.TotalDeaths), Assists: int(me.TotalAssists),
 			HSKills: int(me.TotalHSKills), Rounds: int(me.RoundsCount), Damage: int(me.TotalDamage),
-			MVPs: int(me.MVPs), Multi1k: int(me.Multi1k), Multi2k: int(me.Multi2k), Multi3k: int(me.Multi3k), Multi4k: int(me.Multi4k), Multi5k: int(me.Multi5k),
+			Shots: int(me.ShotsFired),
+			MVPs:  int(me.MVPs), Multi1k: int(me.Multi1k), Multi2k: int(me.Multi2k), Multi3k: int(me.Multi3k), Multi4k: int(me.Multi4k), Multi5k: int(me.Multi5k),
 			Rating: me.LeetifyRating, DPR: me.DPR,
 			FlashThrown: int(me.FlashbangThrown), FlashFoe: int(me.FlashbangHitFoe), FlashFriend: int(me.FlashbangHitFriend),
 

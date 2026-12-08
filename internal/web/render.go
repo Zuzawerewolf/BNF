@@ -346,11 +346,22 @@ var funcs = template.FuncMap{
 	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
 	"mixside":   mixSideOf,
 	"milhar":    milhar,
-	"toint":     func(f float64) int { return int(f + 0.5) },
-	"iconurl":   steam.IconURL,
-	"since":     func(t time.Time) int { return t.Year() },
-	"hrs":       func(m int) string { return fmt.Sprintf("%.0f", float64(m)/60) },
-	"seasons":   seasonList,
+	"gapword": func(g *float64) string {
+		switch {
+		case g == nil:
+			return ""
+		case *g > 0.5:
+			return fmt.Sprintf("%.0f atrás", *g)
+		case *g < -0.5:
+			return fmt.Sprintf("%.0f na frente", -*g)
+		}
+		return "empatado"
+	},
+	"toint":   func(f float64) int { return int(f + 0.5) },
+	"iconurl": steam.IconURL,
+	"since":   func(t time.Time) int { return t.Year() },
+	"hrs":     func(m int) string { return fmt.Sprintf("%.0f", float64(m)/60) },
+	"seasons": seasonList,
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return one

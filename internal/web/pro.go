@@ -210,6 +210,7 @@ func (s *Site) renderPro(w http.ResponseWriter, r *http.Request, v *proView, sta
 		Path: "/pro", Nav: "pro", Title: "Nota numa partida de pro",
 		Desc: "A conta da partida na régua da Nota do Grupo, ou a fórmula da matilha num perfil público. Fica fora do ranking.",
 		Pro:  v,
+		V:    s.view.Load(),
 	}
 	body, err := s.render("pro", d)
 	if err != nil {

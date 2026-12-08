@@ -4705,3 +4705,12 @@ a.mp:hover span:last-child {
   margin: 0;
   padding-left: 1.1em;
 }
+
+.pro-like {
+  margin: var(--s2) 0 0;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.pros-table td small {
+  color: var(--ink-3);
+}

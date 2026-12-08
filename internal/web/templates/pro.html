@@ -10,6 +10,7 @@
   </label>
   <button type="submit" class="act strong">Ver a nota</button>
 </form>
+{{with .V}}{{if .Pros}}{{template "pros-br" .}}{{end}}{{end}}
 {{if eq .Pro.Kind "partida"}}
 <section>
   <h2>Conta da partida</h2>
@@ -55,3 +56,42 @@
 </section>
 {{end}}
 {{template "foot" .}}{{end}}
+
+{{define "pros-br"}}{{$v := .}}
+<section aria-labelledby="h-pros-br">
+  <div class="sec-head"><h2 id="h-pros-br">Pros do Brasil na régua da matilha</h2></div>
+  <p class="note">Os 5 times brasileiros mais bem colocados no ranking do HLTV de 07/12/2026, mais a paiN. A nota sai da mesma conta da Nota do Grupo, com o perfil público de cada um no Leetify. Estilo AWP é quem dá bem menos tiros por kill que os outros pros. Quem não tem perfil público no Leetify fica de fora.</p>
+  <div class="card table-wrap">
+  <table class="match-table pros-table">
+    <thead><tr><th scope="col">Jogador</th><th scope="col">Time</th><th scope="col">Nota</th><th scope="col">HLTV 1.0</th><th scope="col">Leetify</th><th scope="col">Tiros/kill</th><th scope="col">Estilo</th></tr></thead>
+    <tbody>
+      {{range .Pros}}
+      <tr>
+        <th scope="row">{{.Nick}}{{if .Probable}} <small class="tag" title="Conta FACEIT não verificada">provável</small>{{end}}</th>
+        <td>{{.Team}} <small>#{{.Rank}}</small></td>
+        <td><b>{{fmt .P.ScoreValue 0 1}}</b></td>
+        <td>{{num .P.HLTV1 2}}</td>
+        <td>{{signed .P.Profile.Ranks.Leetify 2}}</td>
+        <td>{{if .SPK}}{{printf "%.1f" .SPK}}{{else}}—{{end}}</td>
+        <td>{{if .AWP}}<span class="tag steam">AWP</span>{{else if .SPK}}rifle{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="h-parecido">
+  <div class="sec-head"><h2 id="h-parecido">Quem joga parecido com quem</h2></div>
+  <p class="note">Pro de estilo mais parecido com cada um da matilha, comparando Aim, Positioning, Utility, Clutch e Opening do Leetify, tiros por kill e HS%. AWP só é comparado com AWP. Do lado direito, quantos pontos de nota faltam para chegar no pro.</p>
+  <ul class="rows card">
+    {{range $v.Players}}{{$me := .}}{{with .LikePro}}
+    <li><a class="row" href="/player/{{$me.ID}}">
+      <span class="av sm" style="--h:{{hue $me.ID}}">{{template "avatar" $me}}</span>
+      <span class="who"><b>{{$me.Name}}</b><small>joga parecido com {{.Pro.Nick}} ({{.Pro.Team}}){{if $me.AWPStyle}} · AWP{{end}}</small></span>
+      <span class="val">{{fmt $me.ScoreValue 0 1}}<small>{{with .Gap}}{{gapword .}}{{end}}</small></span>
+    </a></li>
+    {{end}}{{end}}
+  </ul>
+</section>
+{{end}}
