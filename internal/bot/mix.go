@@ -66,6 +66,9 @@ func mixHead(m mix.Mix) string {
 		parts = append(parts, esc(web.MapName(m.Map)))
 	}
 	parts = append(parts, fmt.Sprintf("%dx%d", m.Size, m.Size))
+	if !m.At.IsZero() {
+		parts = append(parts, m.At.In(brt).Format("15:04"))
+	}
 	return strings.Join(parts, " · ")
 }
 
@@ -130,7 +133,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 			fmt.Fprintf(&sb, "\n\n<b>Lista</b> · %d pessoas\n", len(m.Players))
 		}
 		if len(m.Players) == 0 {
-			sb.WriteString("Ninguém ainda. Toca em pra entrar.\n")
+			sb.WriteString("Ninguém ainda. Toca em Tô dentro pra entrar.\n")
 		}
 		for i, p := range m.Players {
 			if i == playing && playing > 0 {
@@ -149,8 +152,16 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		default:
 			sb.WriteString("Lista fechada. Quem entrar agora fica na reserva.")
 		}
+		if m.Map == "" {
+			if line := voteLine(m); line != "" {
+				sb.WriteString("\n" + line)
+			}
+		}
 		kb := Keyboard{
 			{{Text: "Tô dentro", Data: "m:" + id + ":in"}, {Text: "Sair", Data: "m:" + id + ":out"}},
+		}
+		if m.Map == "" {
+			kb = append(kb, b.voteKB(m)...)
 		}
 		if len(m.Players) >= 2 {
 			kb = append(kb, []Button{{Text: "Sortear times", Data: "m:" + id + ":go"}})
@@ -211,6 +222,9 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		kb = append(kb, []Button{{Text: "Desfazer placar", Data: "m:" + id + ":undo"}})
 	}
 	row := []Button{site}
+	if champ >= 0 {
+		row = append(row, Button{Text: "Revanche", Data: "m:" + id + ":rematch"})
+	}
 	if champ >= 0 && b.Subs != nil {
 		row = append(row, Button{Text: "Mandar clipe", URL: b.deepLink("enviar")})
 	}
@@ -266,10 +280,11 @@ func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 func mixHelp() string {
 	return "<b>Mix</b>\n" +
 		"<code>/mix hoje 22h mirage</code> marca um mix aqui. Dá pra pôr 2x2, 3x3 ou 4x4; sem isso é 5x5.\n" +
+		"Com horário, eu marco a galera 15 minutos antes e na hora. Sem mapa, cada um vota nos botões e vale o mais votado.\n" +
 		"Cada um entra no botão Tô dentro. Quem não tem Telegram: <code>/mix add Nome</code>.\n" +
-		"No eu sorteio os times pela Nota do Grupo. Com gente pra 3 ou 4 times, vira mini torneio. Quem sobra fica na reserva.\n" +
+		"No Sortear times eu monto times equilibrados pela Nota do Grupo. Com gente pra 3 ou 4 times, vira mini torneio. Quem sobra fica na reserva.\n" +
 		"Placar: <code>/placar 13 9</code> ou o botão do time que ganhou. Se a partida aparecer no Leetify, eu anoto sozinha.\n" +
-		"Clipe mandado até 12 horas depois entra na página do mix."
+		"Clipe mandado até 12 horas depois entra na página do mix. No fim, o botão Revanche abre outro mix com a mesma galera."
 }
 
 // cmdMix trata /mix, /mix texto, /mix add nome e /mix tira nome.
@@ -334,7 +349,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 	}
 	if active {
 		if arg != "" {
-			b.send(ctx, m.Chat.ID, "Já tem um mix valendo aqui. Cancela no se quiser marcar outro.", m.MessageID)
+			b.send(ctx, m.Chat.ID, "Já tem um mix valendo aqui. Cancela no botão Cancelar se quiser marcar outro.", m.MessageID)
 		}
 		b.postMix(ctx, cur, 0)
 		return
@@ -449,6 +464,15 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 		case "undo":
 			toast = "Placar desfeito"
 			return x.Undo()
+		case "v":
+			if len(parts) < 3 {
+				return mix.ErrState
+			}
+			toast = "Voto em " + web.MapName(parts[2])
+			return x.Vote(q.From.ID, parts[2])
+		case "rematch":
+			toast = "rematch"
+			return nil
 		case "w":
 			if len(parts) < 4 {
 				return mix.ErrGame
@@ -469,6 +493,20 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 	})
 	if err != nil {
 		return mixErr(err)
+	}
+	if act == "rematch" {
+		if cur, ok := b.Mixes.Active(updated.Chat, now); ok {
+			b.postMix(ctx, cur, 0)
+			return "Já tem mix valendo aqui"
+		}
+		nm := mix.Rematch(updated, now)
+		nm.By, nm.ByName = q.From.ID, userName(q.From)
+		if err := b.Mixes.Add(nm); err != nil {
+			return "Não consegui abrir a revanche"
+		}
+		b.changedMix()
+		b.postMix(ctx, nm, 0)
+		return "Revanche aberta"
 	}
 	b.changedMix()
 	if updated.Msg != q.Message.MessageID {
@@ -535,4 +573,120 @@ func (b *Bot) clipMix(u *User) string {
 		return m.ID
 	}
 	return ""
+}
+
+// mapPool são os mapas para votar: os que a matilha mais joga, até seis.
+func (b *Bot) mapPool() []string {
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	var out []string
+	if v != nil {
+		for _, m := range v.Maps {
+			if len(out) == 6 {
+				break
+			}
+			if _, ok := mix.FindMap(m.Map); ok || strings.HasPrefix(m.Map, "de_") {
+				out = append(out, m.Map)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"de_mirage", "de_inferno", "de_nuke", "de_ancient", "de_anubis", "de_dust2"}
+	}
+	return out
+}
+
+// voteKB são os botões de voto de mapa, três por linha, com a contagem.
+func (b *Bot) voteKB(m mix.Mix) Keyboard {
+	count := m.VoteCount()
+	var kb Keyboard
+	var row []Button
+	for _, mp := range b.mapPool() {
+		label := web.MapName(mp)
+		if n := count[mp]; n > 0 {
+			label += fmt.Sprintf(" (%d)", n)
+		}
+		row = append(row, Button{Text: label, Data: "m:" + m.ID + ":v:" + mp})
+		if len(row) == 3 {
+			kb = append(kb, row)
+			row = nil
+		}
+	}
+	if len(row) > 0 {
+		kb = append(kb, row)
+	}
+	return kb
+}
+
+// voteLine resume os votos de mapa do cartão.
+func voteLine(m mix.Mix) string {
+	count := m.VoteCount()
+	if len(count) == 0 {
+		return "Vota no mapa nos botões. No sorteio vale o mais votado."
+	}
+	maps := make([]string, 0, len(count))
+	for mp := range count {
+		maps = append(maps, mp)
+	}
+	slices.SortFunc(maps, func(a, b string) int {
+		if count[a] != count[b] {
+			return count[b] - count[a]
+		}
+		return strings.Compare(a, b)
+	})
+	parts := make([]string, len(maps))
+	for i, mp := range maps {
+		parts[i] = fmt.Sprintf("%s %d", esc(web.MapName(mp)), count[mp])
+	}
+	return "Votos de mapa: " + strings.Join(parts, ", ") + "."
+}
+
+// mixMention marca alguém do Telegram pelo id, sem precisar de @.
+func mixMention(p mix.Player) string {
+	if p.TG == 0 {
+		return esc(p.Name)
+	}
+	return fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, p.TG, esc(p.Name))
+}
+
+// remindMixes manda o lembrete 15 minutos antes do horário do mix e o aviso na hora,
+// marcando quem está na lista.
+func (b *Bot) remindMixes(ctx context.Context, now time.Time) {
+	if b.Mixes == nil {
+		return
+	}
+	for _, m := range b.Mixes.List() {
+		if m.At.IsZero() || (m.State != mix.StateOpen && m.State != mix.StateClosed) || now.After(m.At.Add(30*time.Minute)) {
+			continue
+		}
+		var text string
+		updated, err := b.Mixes.Update(m.ID, func(x *mix.Mix) error {
+			switch {
+			case !x.Started && !now.Before(x.At):
+				x.Started, x.Reminded = true, true
+				text = "Hora do mix."
+			case !x.Reminded && !now.Before(x.At.Add(-15*time.Minute)):
+				x.Reminded = true
+				text = "Mix em 15 minutos."
+			default:
+				return mix.ErrState
+			}
+			return nil
+		})
+		if err != nil {
+			continue
+		}
+		names := make([]string, len(updated.Players))
+		for i, p := range updated.Players {
+			names[i] = mixMention(p)
+		}
+		if len(names) > 0 {
+			text += " " + strings.Join(names, ", ")
+		}
+		if updated.Need() > 0 {
+			text += fmt.Sprintf("\nAinda faltam %d pro %dx%d.", updated.Need(), updated.Size, updated.Size)
+		}
+		b.send(ctx, updated.Chat, text, updated.Msg)
+	}
 }

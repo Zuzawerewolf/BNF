@@ -261,6 +261,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 
 	b.refreshAtos(ctx, v)
 	b.checkMixes(ctx, v, now)
+	b.remindMixes(ctx, now)
 	for _, id := range callChats {
 		b.sendOut(ctx, id, b.mixCall(playing), 0)
 	}
@@ -680,7 +681,7 @@ func (b *Bot) handlePrivate(ctx context.Context, m *Message) {
 		}
 	}
 	if strings.TrimSpace(m.Text) != "" || m.HasMedia() {
-		o := Out{Text: "Oi Se for clipe, manda o vídeo ou cola o link que eu coloco no site. Pro resto, o menu tá aqui embaixo.", KB: b.menuKB()}
+		o := Out{Text: "Oi. Se for clipe, manda o vídeo ou cola o link que eu coloco no site. Pro resto, o menu tá aqui embaixo.", KB: b.menuKB()}
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 	}
 }
@@ -903,7 +904,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
 		b.saveState()
 		b.mu.Unlock()
-		return "Pronto Agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE ou emendar sequência, quando a matilha jogar em party, quando sair o clip da semana e quando der pra marcar mix. Pra parar: /parar"
+		return "Pronto. Agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE ou emendar sequência, quando a matilha jogar em party, quando sair o clip da semana e quando der pra marcar mix. Pra parar: /parar"
 	case "parar", "stop":
 		b.mu.Lock()
 		delete(b.state.Chats, chat.ID)
@@ -959,7 +960,7 @@ func helpText(site, username string) string {
 	}
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
-	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no e eu sorteio times equilibrados pela Nota do Grupo.\n")
+	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
 	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinha.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {

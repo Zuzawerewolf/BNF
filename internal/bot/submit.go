@@ -292,7 +292,7 @@ func (b *Bot) submitLink(ctx context.Context, m *Message, link, title string, v 
 	}
 	for _, c := range b.Subs.List() {
 		if c.Link == link {
-			b.send(ctx, m.Chat.ID, "Esse link já está no site "+b.Site+"/clips#m-"+c.ID, m.MessageID)
+			b.send(ctx, m.Chat.ID, "Esse link já está no site: "+b.Site+"/clips#m-"+c.ID, m.MessageID)
 			return
 		}
 	}
@@ -315,7 +315,7 @@ func (b *Bot) sendSubmitError(ctx context.Context, m *Message, err error) {
 	msg := "Deu ruim pra guardar o clipe. Tenta de novo daqui a pouco."
 	switch {
 	case errors.Is(err, subs.ErrTooMany):
-		msg = fmt.Sprintf("Você já mandou %d clipes nas últimas 24 horas. Segura um pouco", subs.PerDay)
+		msg = fmt.Sprintf("Você já mandou %d clipes nas últimas 24 horas. Segura um pouco.", subs.PerDay)
 	case errors.Is(err, subs.ErrNotVideo):
 		msg = "Isso não parece vídeo. Manda em MP4, MOV ou WebM."
 	case errors.Is(err, subs.ErrTooBig):

@@ -91,6 +91,8 @@ type pageData struct {
 
 	Playing []*stats.Player
 	Facts   []facts.Fact
+	// MixKings é quem mais ganhou mix, para a página /mix.
+	MixKings []mixKing
 	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
 	WeekClips []allstar.Clip
 	Match     *matchView
@@ -891,4 +893,34 @@ func proDetail(p *stats.ProView) string {
 		parts = append(parts, fmt.Sprintf("FACEIT %d", p.Faceit.Level))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// mixKing é alguém com vitórias em mix.
+type mixKing struct {
+	Name string
+	P    *stats.Player
+	Wins int
+}
+
+// mixKings ordena quem mais ganhou mix, até cinco.
+func mixKings(v *stats.View, list []mix.Mix) []mixKing {
+	var out []mixKing
+	for key, n := range mix.Wins(list) {
+		k := mixKing{Wins: n}
+		if name, ok := strings.CutPrefix(key, "nome:"); ok {
+			k.Name = name
+		} else if p := v.ByID[key]; p != nil {
+			k.Name, k.P = p.Name, p
+		} else {
+			continue
+		}
+		out = append(out, k)
+	}
+	slices.SortFunc(out, func(a, b mixKing) int {
+		if a.Wins != b.Wins {
+			return b.Wins - a.Wins
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out[:min(5, len(out))]
 }

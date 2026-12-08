@@ -299,6 +299,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 				mixes.Mixes = append(mixes.Mixes, m)
 			}
 		}
+		mixes.MixKings = mixKings(v, list)
 		if err := add("/mix", "mixes", mixes, 200); err != nil {
 			return err
 		}

@@ -2,9 +2,24 @@
 {{$d := .}}
 <div class="intro">
   <h1>Mix</h1>
-  <p class="note">O mix se marca no grupo com <code>/mix</code>. A Perfeitinha sorteia times equilibrados pela Nota do Grupo e anota o placar. Com gente pra 3 ou 4 times, vira mini torneio.</p>
+  <p class="note">O mix se marca no grupo com <code>/mix</code>. A Perfeitinha sorteia times equilibrados pela Nota do Grupo, anota o placar e, com horário marcado, chama a galera 15 minutos antes. Com gente pra 3 ou 4 times, vira mini torneio.</p>
   {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Como marcar</a></p>{{end}}
 </div>
+{{with .MixKings}}
+<section aria-labelledby="h-rei">
+  <div class="sec-head"><h2 id="h-rei">Rei do mix</h2></div>
+  <ol class="rows card">
+    {{range $i, $k := .}}
+    <li>{{if $k.P}}<a class="row" href="/player/{{$k.P.ID}}">{{else}}<div class="row">{{end}}
+      <span class="pos">{{pos $i}}</span>
+      {{if $k.P}}<span class="av sm" style="--h:{{hue $k.P.ID}}">{{template "avatar" $k.P}}</span>{{else}}<span class="av sm" style="--h:{{hue $k.Name}}">{{initials $k.Name}}</span>{{end}}
+      <span class="who"><b>{{$k.Name}}</b></span>
+      <span class="val">{{$k.Wins}}<small>{{if eq $k.Wins 1}}mix ganho{{else}}mixes ganhos{{end}}</small></span>
+    {{if $k.P}}</a>{{else}}</div>{{end}}</li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
 {{if .Mixes}}
 <ul class="rows card mix-list">
   {{range .Mixes}}

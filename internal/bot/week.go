@@ -175,7 +175,7 @@ func (b *Bot) weekCaption(v *stats.View, featured allstar.Clip, w *allstar.Week)
 	if day(w.From) == day(w.To) {
 		when = "em " + day(w.To)
 	}
-	return fmt.Sprintf("Clip da semana %s: %s.\nA jogada mais forte da matilha %s.%s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
+	return fmt.Sprintf("<b>Clip da semana</b>\n%s: %s.\nA jogada mais forte da matilha %s.%s\n<a href=\"%s/clips#c-%s\">ver no site</a>",
 		b.who(v, featured.SteamID), esc(allstar.CleanTitle(featured.Title)), when, weekHoursLine(v), site, featured.ID)
 }
 

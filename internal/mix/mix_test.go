@@ -170,3 +170,40 @@ func TestStore(t *testing.T) {
 		t.Fatal("clipe de quem não jogou entrou no mix")
 	}
 }
+
+func TestHourVotesRematchWins(t *testing.T) {
+	now := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC) // 12h em Brasília
+	m := New("hoje 22h", now)
+	if m.At.In(brt).Hour() != 22 || m.At.In(brt).Day() != 8 {
+		t.Fatalf("horário: %v", m.At.In(brt))
+	}
+	if n := New("amanhã 21:30", now); n.At.In(brt).Day() != 9 || n.At.In(brt).Minute() != 30 {
+		t.Fatalf("amanhã: %v", n.At.In(brt))
+	}
+	if n := New("5x5 mirage", now); !n.At.IsZero() {
+		t.Fatal("5x5 não é horário")
+	}
+	for i := 1; i <= 4; i++ {
+		m.Join(Player{Name: fmt.Sprint(i), TG: int64(i), Steam: fmt.Sprint("s", i)})
+	}
+	m.Vote(1, "de_nuke")
+	m.Vote(2, "de_nuke")
+	m.Vote(3, "de_mirage")
+	m.Vote(3, "de_nuke")
+	if m.VoteWinner() != "de_nuke" || m.VoteCount()["de_mirage"] != 0 {
+		t.Fatalf("votos: %v", m.VoteCount())
+	}
+	m.Draw(nil, now)
+	if m.Map != "de_nuke" {
+		t.Fatalf("o sorteio tinha que usar o mapa mais votado: %q", m.Map)
+	}
+	m.Result(0, 0, 13, 5, "", false, now)
+	r := Rematch(m, now)
+	if r.ID == m.ID || len(r.Players) != 4 || r.State != StateOpen || r.Map != "de_nuke" {
+		t.Fatalf("revanche: %+v", r)
+	}
+	w := Wins([]Mix{m})
+	if len(w) != 2 {
+		t.Fatalf("vitórias: %v", w)
+	}
+}

@@ -10,9 +10,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math"
 	mrand "math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -123,6 +125,34 @@ type Mix struct {
 	CreatedAt time.Time `json:"created_at"`
 	ClosedAt  time.Time `json:"closed_at,omitzero"`
 	DoneAt    time.Time `json:"done_at,omitzero"`
+
+	// At é o horário marcado (vem de "22h" ou "21:30" no comando); Reminded e Started
+	// dizem se o lembrete de 15 minutos e o aviso da hora já saíram.
+	At       time.Time `json:"at,omitzero"`
+	Reminded bool      `json:"reminded,omitempty"`
+	Started  bool      `json:"started,omitempty"`
+	// Votes é o voto de mapa de cada um, pelo id do Telegram.
+	Votes map[string]string `json:"votes,omitempty"`
+}
+
+var brt = time.FixedZone("BRT", -3*60*60)
+
+// parseHour lê "22h", "22h30", "21:30" ou "9h".
+func parseHour(w string) (int, int, bool) {
+	w = strings.ToLower(w)
+	var h, mi int
+	if n, _ := fmt.Sscanf(w, "%dh%d", &h, &mi); n >= 1 && strings.Contains(w, "h") {
+		if n == 1 {
+			mi = 0
+		}
+	} else if n, _ := fmt.Sscanf(w, "%d:%d", &h, &mi); n == 2 {
+	} else {
+		return 0, 0, false
+	}
+	if h < 0 || h > 23 || mi < 0 || mi > 59 {
+		return 0, 0, false
+	}
+	return h, mi, true
 }
 
 // TeamNames são os nomes dos times, na ordem do sorteio.
@@ -143,8 +173,16 @@ func Icon(i int) string {
 func New(text string, now time.Time) Mix {
 	m := Mix{ID: newID(), Size: 5, State: StateOpen, CreatedAt: now, Players: []Player{}}
 	var rest []string
+	tomorrow := false
+	hour, minute, hasHour := 0, 0, false
 	for _, w := range strings.Fields(text) {
 		lw := strings.ToLower(w)
+		if lw == "amanhã" || lw == "amanha" {
+			tomorrow = true
+		}
+		if h, mi, ok := parseHour(lw); ok && !hasHour {
+			hour, minute, hasHour = h, mi, true
+		}
 		switch {
 		case lw == "2x2" || lw == "wingman":
 			m.Size = 2
@@ -163,7 +201,73 @@ func New(text string, now time.Time) Mix {
 		}
 	}
 	m.Title = cut(strings.Join(rest, " "), MaxTitle)
+	if hasHour {
+		t := now.In(brt)
+		at := time.Date(t.Year(), t.Month(), t.Day(), hour, minute, 0, 0, brt)
+		if tomorrow || at.Before(t.Add(-time.Hour)) {
+			at = at.AddDate(0, 0, 1)
+		}
+		m.At = at.UTC()
+	}
 	return m
+}
+
+// Vote guarda o voto de mapa de alguém. Votar de novo troca o voto.
+func (m *Mix) Vote(tg int64, mapID string) error {
+	if m.State != StateOpen && !(m.State == StateClosed && !m.anyPlayed()) {
+		return ErrState
+	}
+	if m.Votes == nil {
+		m.Votes = map[string]string{}
+	}
+	m.Votes[strconv.FormatInt(tg, 10)] = mapID
+	return nil
+}
+
+// VoteCount conta os votos de cada mapa.
+func (m Mix) VoteCount() map[string]int {
+	out := map[string]int{}
+	for _, v := range m.Votes {
+		out[v]++
+	}
+	return out
+}
+
+// VoteWinner é o mapa mais votado; empate fica com o nome em ordem alfabética.
+func (m Mix) VoteWinner() string {
+	best, n := "", 0
+	for mp, c := range m.VoteCount() {
+		if c > n || (c == n && mp < best) {
+			best, n = mp, c
+		}
+	}
+	return best
+}
+
+// Rematch abre um mix novo com a mesma galera, para a revanche.
+func Rematch(old Mix, now time.Time) Mix {
+	m := Mix{ID: newID(), Size: old.Size, Map: old.Map, State: StateOpen, CreatedAt: now, Chat: old.Chat,
+		Title: "revanche", Players: slices.Clone(old.Players)}
+	return m
+}
+
+// Wins conta quantos mixes cada um ganhou (estava no time campeão), pelo steam64 ou pelo nome.
+func Wins(list []Mix) map[string]int {
+	out := map[string]int{}
+	for _, m := range list {
+		c := m.Champion()
+		if m.State != StateDone || c < 0 || c >= len(m.Teams) {
+			continue
+		}
+		for _, p := range m.Teams[c].Players {
+			key := p.Steam
+			if key == "" {
+				key = "nome:" + p.Name
+			}
+			out[key]++
+		}
+	}
+	return out
 }
 
 var maps = map[string]string{
@@ -279,6 +383,9 @@ func (m *Mix) Draw(rng *mrand.Rand, now time.Time) error {
 	k, per := Shape(len(m.Players), m.Size)
 	if k < 2 {
 		return ErrFew
+	}
+	if m.Map == "" {
+		m.Map = m.VoteWinner()
 	}
 	playing := slices.Clone(m.Players[:k*per])
 	m.Bench = slices.Clone(m.Players[k*per:])
