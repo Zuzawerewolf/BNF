@@ -77,6 +77,17 @@ func TestRefreshStatuses(t *testing.T) {
 	if !opp {
 		t.Error("a partida completa tinha que trazer quem estava do outro lado")
 	}
+	board := s.Boards["duo-0"]
+	if board.Ver < 2 {
+		t.Errorf("a partida completa ficou na versão %d", board.Ver)
+	}
+	flash := 0
+	for _, p := range board.Players {
+		flash += p.FlashFoe
+	}
+	if flash == 0 {
+		t.Error("a partida completa tinha que trazer flash dos dois lados")
+	}
 	if n := len(s.Inventory); n != 6 {
 		t.Errorf("lê no máximo 6 inventários por busca, leu %d", n)
 	}

@@ -1,12 +1,14 @@
 package web
 
 import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
 	"time"
 
-	"cmp"
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
-	"slices"
-
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
@@ -18,18 +20,52 @@ type matchSide struct {
 	MyScore    int
 	TheirScore int
 	Rows       []matchLine
+	Tot        matchTot
+}
+
+// matchTot é a soma do time, para o rodapé da tabela.
+type matchTot struct {
+	Show        bool
+	K, D, A     int
+	ADR, HS, KD string
+	Rating      string
 }
 
 // matchLine é a linha de alguém na partida. Name é o nome da matilha quando a pessoa
 // está no grupo; senão, o nome que veio na partida. Não usamos o nome atual da Steam.
 type matchLine struct {
-	P      *stats.Player
-	ID     string
-	Name   string
-	Banned bool
-	M      store.PlayerMatch
-	ADR    float64
-	HS     float64
+	P        *stats.Player
+	ID       string
+	Name     string
+	Banned   bool
+	M        store.PlayerMatch
+	ADR      float64
+	HS       float64
+	CT       *float64
+	T        *float64
+	FlashFoe int
+	TradeK   int
+	TradeN   int
+	Accuracy *float64
+	Preaim   *float64
+	Reaction *float64
+}
+
+// matchBar compara um número da matilha com o do outro time.
+type matchBar struct {
+	Label  string
+	Said   string
+	Ours   string
+	Theirs string
+	Share  int
+	Lead   string
+}
+
+// matchStar é quem mais puxou aquele número em cada time.
+type matchStar struct {
+	Label  string
+	Ours   string
+	Theirs string
 }
 
 // matchOpp é um adversário, com a marca de ban quando levou depois.
@@ -48,6 +84,9 @@ type matchView struct {
 	Opps  []matchOpp
 	OT    bool
 	Full  bool
+	Lead  string
+	Bars  []matchBar
+	Stars []matchStar
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
@@ -133,11 +172,14 @@ func buildMatchBoard(v *stats.View, b store.MatchBoard) *matchView {
 		if known != nil && known.Name != "" {
 			name = known.Name
 		}
-		l := matchLine{P: known, ID: pl.ID, Name: name, Banned: banned[pl.ID] && known == nil, M: store.PlayerMatch{
-			Kills: pl.Kills, Deaths: pl.Deaths, Assists: pl.Assists, HSKills: pl.HSKills,
-			Rounds: pl.Rounds, Damage: pl.Damage, Multi3k: pl.Multi3k, Multi4k: pl.Multi4k, Multi5k: pl.Multi5k,
-			Rating: pl.Rating,
-		}}
+		l := matchLine{P: known, ID: pl.ID, Name: name, Banned: banned[pl.ID] && known == nil,
+			CT: pl.CTRating, T: pl.TRating, FlashFoe: pl.FlashFoe, TradeK: pl.TradeKills, TradeN: pl.TradeOpp,
+			Accuracy: pl.Accuracy, Preaim: pl.Preaim, Reaction: pl.Reaction,
+			M: store.PlayerMatch{
+				Kills: pl.Kills, Deaths: pl.Deaths, Assists: pl.Assists, HSKills: pl.HSKills,
+				Rounds: pl.Rounds, Damage: pl.Damage, Multi3k: pl.Multi3k, Multi4k: pl.Multi4k, Multi5k: pl.Multi5k,
+				Rating: pl.Rating,
+			}}
 		if pl.Rounds > 0 {
 			l.ADR = float64(pl.Damage) / float64(pl.Rounds)
 		}
@@ -193,7 +235,260 @@ func buildMatchBoard(v *stats.View, b store.MatchBoard) *matchView {
 	mv.First = store.PlayerMatch{ID: b.ID, Map: b.Map, DataSource: b.DataSource, FinishedAt: b.FinishedAt,
 		Outcome: first.Outcome, MyScore: first.MyScore, TheirScore: first.TheirScore}
 	mv.OT = first.MyScore+first.TheirScore > 24
+	if len(mv.Sides) == 2 {
+		compareSides(mv)
+	}
 	return mv
+}
+
+// compareSides monta o lado a lado e quem puxou cada número. Só com os dois times.
+func compareSides(mv *matchView) {
+	a, b := roll(mv.Sides[0].Rows), roll(mv.Sides[1].Rows)
+	mv.Sides[0].Tot, mv.Sides[1].Tot = a.tot(), b.tot()
+	add := func(label, said string, ours, theirs float64, ok bool, higher bool, eps float64, oursText, theirsText string) {
+		if !ok || (ours == 0 && theirs == 0) {
+			return
+		}
+		mv.Bars = append(mv.Bars, matchBar{
+			Label: label, Said: said, Ours: oursText, Theirs: theirsText,
+			Share: shareOf(ours, theirs, higher), Lead: whoLead(ours, theirs, eps, higher),
+		})
+	}
+	add("Abates", "abates", float64(a.k), float64(b.k), true, true, 0, fmt.Sprint(a.k), fmt.Sprint(b.k))
+	add("Mortes", "menos mortes", float64(a.d), float64(b.d), true, false, 0, fmt.Sprint(a.d), fmt.Sprint(b.d))
+	add("Assistências", "assistências", float64(a.a), float64(b.a), true, true, 0, fmt.Sprint(a.a), fmt.Sprint(b.a))
+	akd, aok := a.kd()
+	bkd, bok := b.kd()
+	add("K/D", "K/D", akd, bkd, aok && bok, true, 0.01, fixed(akd, 2), fixed(bkd, 2))
+	aadr, aok := a.adr.mean()
+	badr, bok := b.adr.mean()
+	add("ADR", "ADR", aadr, badr, aok && bok, true, 0.5, fmt.Sprintf("%.0f", aadr), fmt.Sprintf("%.0f", badr))
+	ahs, aok := a.hsPct()
+	bhs, bok := b.hsPct()
+	add("HS%", "HS%", ahs, bhs, aok && bok, true, 0.5, fmt.Sprintf("%.0f%%", ahs), fmt.Sprintf("%.0f%%", bhs))
+	ar, aok := a.rating.mean()
+	br, bok := b.rating.mean()
+	add("Rating", "rating", ar, br, aok && bok, true, 0.005, FormatValue(ar, stats.UnitSigned, 2), FormatValue(br, stats.UnitSigned, 2))
+	act, aok := a.ct.mean()
+	bct, bok := b.ct.mean()
+	add("Rating no CT", "rating no CT", act, bct, aok && bok, true, 0.005, FormatValue(act, stats.UnitSigned, 2), FormatValue(bct, stats.UnitSigned, 2))
+	at, aok := a.t.mean()
+	bt, bok := b.t.mean()
+	add("Rating no T", "rating no T", at, bt, aok && bok, true, 0.005, FormatValue(at, stats.UnitSigned, 2), FormatValue(bt, stats.UnitSigned, 2))
+	atr, aok := a.trades()
+	btr, bok := b.trades()
+	add("Trades", "trades", atr, btr, aok && bok, true, 0.5, a.tradeText(), b.tradeText())
+	add("Flash no inimigo", "flash no inimigo", float64(a.flash), float64(b.flash), a.flash+b.flash > 0, true, 0, fmt.Sprint(a.flash), fmt.Sprint(b.flash))
+	aacc, aok := a.acc.mean()
+	bacc, bok := b.acc.mean()
+	add("Accuracy (Enemy Spotted)", "Accuracy (Enemy Spotted)", aacc, bacc, aok && bok, true, 0.005, fmt.Sprintf("%.0f%%", aacc*100), fmt.Sprintf("%.0f%%", bacc*100))
+	ap, aok := a.preaim.mean()
+	bp, bok := b.preaim.mean()
+	add("Preaim", "Preaim", ap, bp, aok && bok, false, 0.05, fmt.Sprintf("%.1f°", ap), fmt.Sprintf("%.1f°", bp))
+	art, aok := a.react.mean()
+	brt, bok := b.react.mean()
+	add("Reaction Time", "Reaction Time", art, brt, aok && bok, false, 0.005, fmt.Sprintf("%.0f ms", art*1000), fmt.Sprintf("%.0f ms", brt*1000))
+	mv.Lead = matchLead(mv.Bars)
+	star := func(label string, score func(matchLine) (float64, bool), text func(matchLine) string) {
+		ours, okA := bestLine(mv.Sides[0].Rows, score, text)
+		theirs, okB := bestLine(mv.Sides[1].Rows, score, text)
+		if okA && okB {
+			mv.Stars = append(mv.Stars, matchStar{Label: label, Ours: ours, Theirs: theirs})
+		}
+	}
+	star("Rating", func(l matchLine) (float64, bool) {
+		if l.M.Rating == nil {
+			return 0, false
+		}
+		return *l.M.Rating, true
+	}, func(l matchLine) string { return l.Name + " · " + FormatPtr(l.M.Rating, stats.UnitSigned, 2) })
+	star("Abates", func(l matchLine) (float64, bool) { return float64(l.M.Kills), l.M.Kills > 0 }, func(l matchLine) string {
+		return fmt.Sprintf("%s · %d", l.Name, l.M.Kills)
+	})
+	star("ADR", func(l matchLine) (float64, bool) { return l.ADR, l.M.Rounds > 0 }, func(l matchLine) string {
+		return fmt.Sprintf("%s · %.0f", l.Name, l.ADR)
+	})
+	star("Assistências", func(l matchLine) (float64, bool) { return float64(l.M.Assists), l.M.Assists > 0 }, func(l matchLine) string {
+		return fmt.Sprintf("%s · %d", l.Name, l.M.Assists)
+	})
+}
+
+type meanAcc struct {
+	sum float64
+	n   int
+}
+
+func (a *meanAcc) add(v *float64) {
+	if v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) {
+		a.sum += *v
+		a.n++
+	}
+}
+
+func (a meanAcc) mean() (float64, bool) {
+	if a.n == 0 {
+		return 0, false
+	}
+	return a.sum / float64(a.n), true
+}
+
+type rolled struct {
+	k, d, a, head, flash int
+	tradeK, tradeN       int
+	adr, rating          meanAcc
+	ct, t, acc           meanAcc
+	preaim, react        meanAcc
+}
+
+func roll(rows []matchLine) rolled {
+	var r rolled
+	for _, row := range rows {
+		r.k += row.M.Kills
+		r.d += row.M.Deaths
+		r.a += row.M.Assists
+		r.head += row.M.HSKills
+		r.flash += row.FlashFoe
+		r.tradeK += row.TradeK
+		r.tradeN += row.TradeN
+		if row.M.Rounds > 0 {
+			adr := row.ADR
+			r.adr.add(&adr)
+		}
+		r.rating.add(row.M.Rating)
+		r.ct.add(row.CT)
+		r.t.add(row.T)
+		r.acc.add(row.Accuracy)
+		r.preaim.add(row.Preaim)
+		r.react.add(row.Reaction)
+	}
+	return r
+}
+
+func (r rolled) kd() (float64, bool) {
+	if r.k == 0 && r.d == 0 {
+		return 0, false
+	}
+	if r.d == 0 {
+		return float64(r.k), true
+	}
+	return float64(r.k) / float64(r.d), true
+}
+
+func (r rolled) hsPct() (float64, bool) {
+	if r.k == 0 {
+		return 0, false
+	}
+	return 100 * float64(r.head) / float64(r.k), true
+}
+
+func (r rolled) trades() (float64, bool) {
+	if r.tradeN == 0 {
+		return 0, false
+	}
+	return 100 * float64(r.tradeK) / float64(r.tradeN), true
+}
+
+func (r rolled) tradeText() string {
+	return fmt.Sprintf("%d/%d", r.tradeK, r.tradeN)
+}
+
+func (r rolled) tot() matchTot {
+	t := matchTot{Show: true, K: r.k, D: r.d, A: r.a, KD: matchKD(r.k, r.d), Rating: "—"}
+	if v, ok := r.adr.mean(); ok {
+		t.ADR = fmt.Sprintf("%.0f", v)
+	}
+	if v, ok := r.hsPct(); ok {
+		t.HS = fmt.Sprintf("%.0f%%", v)
+	}
+	if v, ok := r.rating.mean(); ok {
+		t.Rating = FormatValue(v, stats.UnitSigned, 2)
+	}
+	return t
+}
+
+func matchKD(k, d int) string {
+	if d == 0 {
+		return fmt.Sprint(k)
+	}
+	return fixed(float64(k)/float64(d), 2)
+}
+
+func shareOf(ours, theirs float64, higher bool) int {
+	left, right := ours, theirs
+	if !higher {
+		left, right = -ours, -theirs
+	}
+	den := math.Abs(left) + math.Abs(right)
+	if den < 1e-9 {
+		return 50
+	}
+	pct := 50 + 42*(left-right)/den
+	return int(math.Round(math.Max(8, math.Min(92, pct))))
+}
+
+func whoLead(ours, theirs, eps float64, higher bool) string {
+	d := ours - theirs
+	if !higher {
+		d = -d
+	}
+	switch {
+	case d > eps:
+		return "ours"
+	case d < -eps:
+		return "theirs"
+	default:
+		return "tie"
+	}
+}
+
+func matchLead(bars []matchBar) string {
+	var ours, theirs []string
+	for _, b := range bars {
+		switch b.Lead {
+		case "ours":
+			ours = append(ours, b.Said)
+		case "theirs":
+			theirs = append(theirs, b.Said)
+		}
+	}
+	var parts []string
+	if len(ours) > 0 {
+		parts = append(parts, "A matilha ficou na frente em "+joinPT(ours)+".")
+	}
+	if len(theirs) > 0 {
+		parts = append(parts, "Do outro lado, em "+joinPT(theirs)+".")
+	}
+	return strings.Join(parts, " ")
+}
+
+func joinPT(xs []string) string {
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	case 2:
+		return xs[0] + " e " + xs[1]
+	default:
+		return strings.Join(xs[:len(xs)-1], ", ") + " e " + xs[len(xs)-1]
+	}
+}
+
+func bestLine(rows []matchLine, score func(matchLine) (float64, bool), text func(matchLine) string) (string, bool) {
+	ok := false
+	var best matchLine
+	var bestV float64
+	for _, row := range rows {
+		v, yes := score(row)
+		if !yes || (ok && v <= bestV) {
+			continue
+		}
+		ok, best, bestV = true, row, v
+	}
+	if !ok {
+		return "", false
+	}
+	return text(best), true
 }
 
 // weekClips escolhe os melhores clips dos últimos 7 dias: o clip da semana na frente,

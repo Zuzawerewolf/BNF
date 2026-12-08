@@ -151,6 +151,15 @@ type BoardPlayer struct {
 	Multi4k int      `json:"multi4k,omitempty"`
 	Multi5k int      `json:"multi5k,omitempty"`
 	Rating  *float64 `json:"rating,omitempty"`
+	// O resto serve para comparar os dois times. Precisão em fração 0–1, reação em segundos, preaim em graus.
+	CTRating   *float64 `json:"ct_rating,omitempty"`
+	TRating    *float64 `json:"t_rating,omitempty"`
+	FlashFoe   int      `json:"flash_foe,omitempty"`
+	TradeKills int      `json:"trade_kills,omitempty"`
+	TradeOpp   int      `json:"trade_opp,omitempty"`
+	Accuracy   *float64 `json:"accuracy,omitempty"`
+	Preaim     *float64 `json:"preaim,omitempty"`
+	Reaction   *float64 `json:"reaction,omitempty"`
 }
 
 // MatchBoard é a partida inteira, os dois times.
@@ -162,6 +171,8 @@ type MatchBoard struct {
 	Banned     bool          `json:"banned,omitempty"`
 	Scores     []BoardScore  `json:"scores,omitempty"`
 	Players    []BoardPlayer `json:"players,omitempty"`
+	// Ver diz até onde a partida foi lida. Placar antigo, sem o detalhe dos dois lados, volta a ser buscado.
+	Ver int `json:"ver,omitempty"`
 }
 
 // DayMinutes são os minutos totais de CS2 no fim de um dia (horário de Brasília).
@@ -484,6 +495,9 @@ func recordPlaytime(prev map[string][]DayMinutes, stats map[string]steam.CS2, no
 // boardCap é quantas partidas completas buscamos por ciclo. O resto fica para o próximo.
 const boardCap = 8
 
+// boardVer sobe quando a partida completa passa a guardar mais coisa para a comparação.
+const boardVer = 2
+
 func cloneBoards(in map[string]MatchBoard) map[string]MatchBoard {
 	out := make(map[string]MatchBoard, len(in))
 	for k, v := range in {
@@ -525,7 +539,10 @@ func (r *Refresher) fillBoards(ctx context.Context, s *Snapshot) {
 		return
 	}
 	for id, at := range seen {
-		if _, ok := s.Boards[id]; ok || !MatchIDPattern.MatchString(id) {
+		if !MatchIDPattern.MatchString(id) {
+			continue
+		}
+		if old, ok := s.Boards[id]; ok && old.Ver >= boardVer {
 			continue
 		}
 		list = append(list, cand{id, at})
@@ -553,7 +570,7 @@ func (r *Refresher) fillBoards(ctx context.Context, s *Snapshot) {
 
 func boardFrom(m leetify.Match) MatchBoard {
 	t, _ := time.Parse(time.RFC3339, m.FinishedAt)
-	b := MatchBoard{ID: m.ID, Map: m.MapName, DataSource: m.DataSource, FinishedAt: t, Banned: m.HasBannedPlayer}
+	b := MatchBoard{ID: m.ID, Map: m.MapName, DataSource: m.DataSource, FinishedAt: t, Banned: m.HasBannedPlayer, Ver: boardVer}
 	for _, ts := range m.TeamScores {
 		b.Scores = append(b.Scores, BoardScore{Team: int(ts.TeamNumber), Score: int(ts.Score)})
 	}
@@ -566,6 +583,9 @@ func boardFrom(m leetify.Match) MatchBoard {
 			Kills: int(s.TotalKills), Deaths: int(s.TotalDeaths), Assists: int(s.TotalAssists),
 			HSKills: int(s.TotalHSKills), Rounds: int(s.RoundsCount), Damage: int(s.TotalDamage),
 			Multi3k: int(s.Multi3k), Multi4k: int(s.Multi4k), Multi5k: int(s.Multi5k), Rating: s.LeetifyRating,
+			CTRating: s.CTLeetifyRating, TRating: s.TLeetifyRating, FlashFoe: int(s.FlashbangHitFoe),
+			TradeKills: int(s.TradeKillsSucceed), TradeOpp: int(s.TradeKillOpportunities),
+			Accuracy: s.AccuracyEnemySpotted, Preaim: s.Preaim, Reaction: s.ReactionTime,
 		})
 	}
 	return b
