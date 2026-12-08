@@ -245,5 +245,19 @@ func Daily(list []Fact, now time.Time, n int) []Fact {
 		return h.Sum32()
 	}
 	slices.SortStableFunc(ranked, func(a, b Fact) int { return cmp.Compare(key(a), key(b)) })
-	return ranked[:min(n, len(ranked))]
+	// Um fato de cada tipo primeiro ("outro:fulano" e "outro:ciclano" são o mesmo tipo),
+	// para os três do dia não saírem com a mesma frase.
+	kind := func(f Fact) string { k, _, _ := strings.Cut(f.Key, ":"); return k }
+	var out, rest []Fact
+	seen := map[string]bool{}
+	for _, f := range ranked {
+		if !seen[kind(f)] {
+			seen[kind(f)] = true
+			out = append(out, f)
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	out = append(out, rest...)
+	return out[:min(n, len(out))]
 }

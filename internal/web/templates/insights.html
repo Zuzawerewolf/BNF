@@ -12,7 +12,7 @@
 {{define "insights"}}{{with .Ix}}{{$d := $}}
 <div class="ix" id="analises" data-ix>
   <div class="sec-head"><h2 id="h-ix">Análises do perfil</h2></div>
-  <p class="ix-note card">Rating, Premier, Aim e as demais métricas do perfil vêm prontas do Leetify e não dá para tirar uma partida marcada como cheater delas; só as contas nossas (K/D, forma, sequência, mapas, duplas, Nota do Grupo) descontam.</p>
+  <p class="ix-note card">Partida marcada como cheater sai do K/D, da forma, da sequência, dos mapas, das duplas e da Nota do Grupo. Rating, Premier, Aim e as outras métricas vêm prontas do Leetify, então não dá para tirar.</p>
 
   <div class="ix-layout">
     {{with .Trend}}
@@ -69,7 +69,7 @@
       <div class="card">
         <div class="card-head"><h2 id="h-ix-aim">Aim</h2><span class="meta">tudo do perfil do Leetify</span></div>
         <ul class="ix-tiles">{{range .Aim}}{{template "ix-tile" .}}{{end}}</ul>
-        <p class="note">Na tendência lá em cima dá para ver cada uma dessas por partida.</p>
+        <p class="note">O gráfico de tendência mostra cada uma por partida.</p>
       </div>
     </section>
     {{end}}
@@ -139,7 +139,7 @@
       <div class="card">
         <div class="card-head"><h2 id="h-ix-heat">Quando joga</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Heat}}</div>
-        <p class="note">Dia da semana e faixa de horário, no horário de Brasília. Quanto mais forte a cor, mais partidas (ou mais longe de 50% e de zero).</p>
+        <p class="note">Dia da semana e faixa de horário, no horário de Brasília. Quanto mais forte a cor, mais partidas. Nos gráficos de aproveitamento e de saldo, cor forte é longe de 50% e de zero.</p>
       </div>
     </section>
     {{end}}
@@ -173,7 +173,7 @@
     <section class="ix-wide" aria-labelledby="h-ix-ban">
       <div class="card ix-ban">
         <div class="card-head"><h2 id="h-ix-ban">Partidas com banido</h2><span class="tag">marca do Leetify</span></div>
-        <p class="ix-bannote">A API do Leetify só informa que a partida teve algum jogador banido, não quem foi nem de que time. Essa marca é do próprio Leetify; a matilha também pode marcar outras partidas à parte, e isso não entra nestas contas.</p>
+        <p class="ix-bannote">O Leetify só avisa que a partida teve alguém banido. Não diz quem nem de que time. As partidas que a matilha marca como cheater não entram nesta conta.</p>
         {{if .Total}}
           {{if .Count}}
           <div class="ix-kpis">
@@ -200,7 +200,7 @@
             <div class="table-wrap"><table><tbody>{{range .More}}<tr><td>{{.Date}}</td><td>{{.Map}}</td><td>{{.Source}}</td><td class="out-{{.Outcome}}">{{.Score}}</td><td>{{.KD}}</td><td>{{.Rating}}</td></tr>{{end}}</tbody></table></div>
           </details>{{end}}
           {{else}}
-          <div class="ix-clean"><svg aria-hidden="true"><use href="#paw"/></svg><p>{{if eq .Total 1}}A única partida do histórico não teve jogador banido.{{else}}Nenhuma das {{.Total}} partidas do histórico teve jogador banido.{{end}} Tudo limpinho por aqui.</p></div>
+          <div class="ix-clean"><svg aria-hidden="true"><use href="#paw"/></svg><p>{{if eq .Total 1}}A única partida do histórico não teve jogador banido.{{else}}Nenhuma das {{.Total}} partidas do histórico teve jogador banido.{{end}}</p></div>
           {{end}}
         {{end}}
         <div class="ix-block">

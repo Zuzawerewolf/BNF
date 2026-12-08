@@ -61,7 +61,7 @@ func prof(get func(*Player) *float64) func(*Player) *float64 {
 
 var Rankings = []RankingDef{
 	{ID: "nota", Title: "Nota do Grupo", Ours: true, Field: "nota", Desc: true, Unit: UnitPlain, Digits: 1,
-		Note: "A nossa nota de 10 a 100, juntando Premier, HLTV, Leetify e outros números, cada um com seu peso.", Get: func(p *Player) *float64 { return p.ScoreValue() }},
+		Note: "Nota de 10 a 100 que junta Premier, HLTV, Leetify e outros números, cada um com seu peso.", Get: func(p *Player) *float64 { return p.ScoreValue() }},
 	{ID: "premier", Title: "Premier", Field: "ranks.premier", Desc: true, Unit: UnitPremier,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Premier })},
 	{ID: "leetify", Title: "Leetify Rating", Field: "ranks.leetify", Desc: true, Unit: UnitSigned, Digits: 2,
@@ -88,7 +88,7 @@ var Rankings = []RankingDef{
 	{ID: "winrate", Title: "Winrate", Field: "winrate", Desc: true, Unit: UnitFraction, Digits: 1,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Winrate })},
 	{ID: "kd", Title: "K/D", Ours: true, Field: "Σ kills ÷ Σ deaths (/matches)", Desc: true, Unit: UnitPlain, Digits: 2,
-		Note: "Somado das partidas recentes que o Leetify devolve.", Get: func(p *Player) *float64 { return p.KD }},
+		Note: "Soma das partidas recentes do Leetify.", Get: func(p *Player) *float64 { return p.KD }},
 	{ID: "flash_thrown", Title: "Flashbangs Thrown", Field: "stats.flashbang_thrown", Desc: true, Unit: UnitPlain, Digits: 2,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangThrown })},
 	{ID: "flash_foe", Title: "Enemies Flashed per Flashbang", Field: "stats.flashbang_hit_foe_per_flashbang", Desc: true, Unit: UnitPlain, Digits: 2,
@@ -96,7 +96,7 @@ var Rankings = []RankingDef{
 	{ID: "flash_kill", Title: "Flashbangs Leading to Kill", Field: "stats.flashbang_leading_to_kill", Desc: true, Unit: UnitPlain, Digits: 2,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangLeadingToKill })},
 	{ID: "flash_friend", Title: "Teammates Flashed per Flashbang", Field: "stats.flashbang_hit_friend_per_flashbang", Desc: true, Unit: UnitPlain, Digits: 2,
-		Note: "Aqui o primeiro lugar não é motivo de orgulho. Óculos escuros pro time.",
+		Note: "Quem está em primeiro aqui é quem mais cega o próprio time.",
 		Get:  prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFriendPerFlashbang })},
 	{ID: "trades", Title: "Trade Kill Success", Field: "stats.trade_kills_success_percentage", Desc: true, Unit: UnitPercent, Digits: 1,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
@@ -107,7 +107,7 @@ var Rankings = []RankingDef{
 		Note: "Dano médio por round nas partidas recentes.",
 		Get:  func(p *Player) *float64 { return p.ADR }},
 	{ID: "aces", Title: "Aces", Ours: true, Field: "Σ multi5k (/matches)", Desc: true, Unit: UnitInt,
-		Note: "Contados nas partidas recentes que o Leetify devolve.", Get: func(p *Player) *float64 {
+		Note: "Soma das partidas recentes do Leetify.", Get: func(p *Player) *float64 {
 			if p.Profile == nil || len(p.Matches) == 0 {
 				return nil
 			}

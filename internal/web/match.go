@@ -498,12 +498,17 @@ func matchLead(bars []matchBar) string {
 			theirs = append(theirs, b.Said)
 		}
 	}
+	// Só as três primeiras de cada lado: a tabela já mostra o resto.
+	top := func(xs []string) string { return joinPT(xs[:min(3, len(xs))]) }
 	var parts []string
-	if len(ours) > 0 {
-		parts = append(parts, "A matilha ficou na frente em "+joinPT(ours)+".")
+	switch total := len(ours) + len(theirs); {
+	case len(ours) > 0 && len(theirs) == 0:
+		parts = append(parts, "A matilha foi melhor em tudo, de "+top(ours)+" pra baixo.")
+	case len(ours) > 0:
+		parts = append(parts, fmt.Sprintf("A matilha foi melhor em %d de %d números, como %s.", len(ours), total, top(ours)))
 	}
 	if len(theirs) > 0 {
-		parts = append(parts, "Do outro lado, em "+joinPT(theirs)+".")
+		parts = append(parts, "O outro lado levou "+top(theirs)+".")
 	}
 	return strings.Join(parts, " ")
 }

@@ -274,7 +274,7 @@ func barDelta(all []*stats.Player, p *stats.Player, get func(*stats.Player) *flo
 	}
 	diff = fmtDiff(math.Round(*v)-math.Round(*avg), stats.UnitInt, 0)
 	if diff == "0" {
-		diff = "igual à média"
+		diff = "na média"
 	}
 	if r, of := rankOf(all, p, get, true); r > 0 && of > 1 {
 		rank = ordinal(r, of)

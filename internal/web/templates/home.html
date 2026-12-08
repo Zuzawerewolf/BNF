@@ -4,7 +4,7 @@
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
   {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{if $p.Lobby}} <a class="lobby" href="/lobby/{{$p.ID}}?l={{$p.Lobby}}" title="Entrar no lobby pela Steam">entrar no lobby</a>{{end}}{{end}}</span></p>{{end}}
-  {{with .Facts}}<div class="card fact"><span class="k">💡 Fun facts do dia</span><ul>{{range .}}<li>{{range .Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+  {{with .Facts}}<div class="card fact"><span class="k">Fun facts do dia</span><ul>{{range .}}<li>{{range .Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
     {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}
@@ -117,7 +117,7 @@
       </a></li>
       {{end}}
     </ul>
-    <p class="note">Para entrar na Nota do Grupo, a pessoa entra uma vez em leetify.com com a Steam e deixa o perfil público. Até lá, o perfil mostra os números da Steam.</p>
+    <p class="note">Para entrar na Nota do Grupo, basta logar uma vez em leetify.com com a Steam e deixar o perfil público. Até lá, o perfil mostra os números da Steam.</p>
   </details>
   {{end}}
 </section>

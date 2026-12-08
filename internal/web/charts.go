@@ -1176,7 +1176,7 @@ func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 			Rank: rk(func(q *leetify.Profile) *float64 { return q.Ranks.Premier }, true)})
 	}
 	if p.Faceit != nil {
-		out = append(out, ixRank{Label: "FACEIT", Value: template.HTML(esc(fmt.Sprintf("%d Elo", p.Faceit.Elo))), Sub: fmt.Sprintf("Level %d", p.Faceit.Level),
+		out = append(out, ixRank{Label: "FACEIT", Value: template.HTML(esc(fmt.Sprintf("%d Elo", p.Faceit.Elo))), Sub: fmt.Sprintf("Nível %d", p.Faceit.Level),
 			Rank: rkp(all, p, func(q *stats.Player) *float64 {
 				if q.Faceit == nil {
 					return nil
@@ -1190,7 +1190,7 @@ func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 			v = FormatValue(*r.FaceitElo, stats.UnitPremier, 0) + " Elo"
 		}
 		if valid(r.Faceit) {
-			sub = "Level " + FormatValue(*r.Faceit, stats.UnitInt, 0)
+			sub = "Nível " + FormatValue(*r.Faceit, stats.UnitInt, 0)
 		}
 		out = append(out, ixRank{Label: "FACEIT", Value: template.HTML(esc(v)), Sub: sub, Rank: rk(func(q *leetify.Profile) *float64 { return q.Ranks.FaceitElo }, true)})
 	}

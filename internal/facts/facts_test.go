@@ -42,3 +42,16 @@ func TestFactsComeFromData(t *testing.T) {
 		t.Errorf("num = %s", num(1234567.5, 1))
 	}
 }
+
+func TestDailyMixesKinds(t *testing.T) {
+	list := []Fact{{Key: "outro:a"}, {Key: "outro:b"}, {Key: "outro:c"}, {Key: "seq:a"}, {Key: "flash"}}
+	got := Daily(list, time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC), 3)
+	kinds := map[string]bool{}
+	for _, f := range got {
+		k, _, _ := strings.Cut(f.Key, ":")
+		kinds[k] = true
+	}
+	if len(kinds) != 3 {
+		t.Fatalf("os três do dia têm que ser de tipos diferentes: %+v", got)
+	}
+}

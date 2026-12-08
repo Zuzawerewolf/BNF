@@ -353,8 +353,8 @@ func TestInsightsSectionAndBans(t *testing.T) {
 	s := site(t)
 	one := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
 	for _, want := range []string{`data-ix`, `Partida a partida`, `data-metric="rating"`, `Rating por área`, `CT vs T`,
-		"média da matilha", "Partidas com banido", "só informa que a partida teve algum jogador banido", "Multi-kills", "Quando joga", "Sequência de resultados",
-		"não dá para tirar uma partida marcada como cheater delas", `<span class="tag ours">BNF 1.0</span>`} {
+		"média da matilha", "Partidas com banido", "só avisa que a partida teve alguém banido", "Multi-kills", "Quando joga", "Sequência de resultados",
+		"então não dá para tirar", `<span class="tag ours">BNF 1.0</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("perfil sem %q", want)
 		}
@@ -533,7 +533,7 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 	}
 	body := get(s, "GET", "/partida/"+mid).Body.String()
 	for _, want := range []string{"A matilha", "Do outro lado", "Alfa", "Bravo", "Delta", "steam_fora",
-		"Lado a lado", "ficou na frente", "Quem carregou", "Alfa fez 28. Nem Noé.", "Jogada da partida", "AWP 4K on a Force Buy", "https://media2.allstar.gg/clips/jogada.mp4", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
+		"Lado a lado", "foi melhor em", "Quem carregou", "Alfa fez 28. Nem Noé.", "Jogada da partida", "AWP 4K on a Force Buy", "https://media2.allstar.gg/clips/jogada.mp4", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("faltou %q", want)
 		}

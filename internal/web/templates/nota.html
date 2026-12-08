@@ -1,7 +1,7 @@
 {{define "nota"}}{{template "head" .}}
 <div class="intro">
   <h1>Como a Nota do Grupo funciona</h1>
-  <p>A Nota do Grupo é uma conta do BNF, não do Leetify. Ela vai de 10 a 100 e junta Premier, HLTV Rating, Leetify Rating e outros números, cada um com o seu peso. Cada número tem uma régua fixa, então a sua nota não muda porque outra pessoa jogou.</p>
+  <p>A Nota do Grupo é calculada pelo BNF com números do Leetify. Ela vai de 10 a 100 e junta Premier, HLTV Rating, Leetify Rating e outros números, cada um com o seu peso. Cada número tem uma régua fixa, então a sua nota não muda porque outra pessoa jogou.</p>
 </div>
 <section class="card">
   <div class="table-wrap">
@@ -21,14 +21,14 @@
     <p><b>3. Partidas.</b> Quem tem mais partidas no Leetify ganha um bônus pequeno: <code>6 × partidas ÷ (partidas + 250)</code>. Com 250 partidas são 3 pontos, com 1.000 são 4,8, e o bônus nunca passa de 6. Com o resto igual, quem joga mais fica na frente, sem abrir muita distância.</p>
     <p><b>4. Sem Premier.</b> Quem aparece como "sem Premier" perde 30 pontos.</p>
     <p><b>5. Limites.</b> A nota fica entre 10 e 100. Ninguém fica com zero.</p>
-    <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
+    <p>Com menos de 10 partidas no Leetify, a nota aparece como instável.</p>
     <h2>O que é BNF 1.0</h2>
     <p><b>Premier Peak</b> é o maior Premier que a API mostra: o atual e o de cada partida Premier entre as recentes. O pico de todos os tempos não vem da API, e o site não guarda histórico, então o pico fica limitado a essas partidas. <b>Premier (temporada atual)</b> é o Premier de agora, como o Leetify entrega.</p>
-    <p><b>HLTV Rating 1.0</b> não vem do Leetify. Ele é calculado com a fórmula pública do HLTV 1.0, somando as partidas recentes: kills por round, rounds em que o jogador sobreviveu e rounds com várias kills. Uma média de 1.00 é o jogador médio.</p>
+    <p>O <b>HLTV Rating 1.0</b> é calculado aqui, com a fórmula pública do HLTV 1.0, somando as partidas recentes: kills por round, rounds em que o jogador sobreviveu e rounds com várias kills. 1.00 é o jogador médio.</p>
     <p><b>Multikills</b> conta, nas partidas recentes, quantos rounds o jogador fechou com 3 kills ou mais, a cada 100 rounds jogados. 8 ou mais a cada 100 vale 100.</p>
     <p><b>Win Streak</b> é a sequência atual nas partidas recentes. Vitórias contam para cima e derrotas para baixo, então cinco derrotas seguidas valem 0 e cinco vitórias valem 100.</p>
     <p>Partida marcada como "tinha cheater" sai de tudo isso: do HLTV, dos multikills, da sequência e do Premier das partidas. Os números que o Leetify manda prontos, como Leetify Rating e Aim, continuam como vieram.</p>
-    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, fica esse. Partida, mapa ou companheiro que só uma chave viu também entra. O nome da métrica continua o da API.</p>
+    <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, vale o dela. Partida, mapa ou companheiro que só uma chave viu também entra.</p>
     <p>A mesma régua numa partida de pro, de major ou de campeonato está em <a href="/pro">Pro</a>. Cola o link do Leetify, ou um Steam64 com o perfil público. O número é daquela partida ou do perfil, e fica fora do ranking da matilha.</p>
   </div>
 </section>

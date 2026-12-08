@@ -299,7 +299,7 @@ func (b *Bot) SendTeamInvite(ctx context.Context) {
 	b.saveState()
 	b.mu.Unlock()
 	o := Out{
-		Text: "Time da matilha no Allstar 🐾\nO time tem conta paga. Quem entra usa a logo e os outros benefícios dela.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
+		Text: "Time da matilha no Allstar 🐾\nA matilha tem um time no Allstar com plano pago. Quem entra ganha a logo e os outros benefícios do plano.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
 		KB: Keyboard{{
 			{Text: "🎮 Entrar no time", URL: teamInviteURL},
 			{Text: "🌐 Ver os clips", URL: b.Site + "/clips"},
