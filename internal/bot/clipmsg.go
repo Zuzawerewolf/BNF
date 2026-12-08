@@ -221,7 +221,7 @@ func (b *Bot) allowClip(user int64, now time.Time) bool {
 
 // clipCaption é a legenda do vídeo, já em texto. Sem %3A e sem + no lugar de espaço.
 func clipCaption(v *stats.View, c allstar.Clip) string {
-	return "🎬 <b>" + esc(clipName(v, c.SteamID)) + "</b> · " + esc(allstar.CleanTitle(c.Title))
+	return "<b>" + esc(clipName(v, c.SteamID)) + "</b> · " + esc(allstar.CleanTitle(c.Title))
 }
 
 func clipByKey(v *stats.View, key string) (allstar.Clip, bool) {

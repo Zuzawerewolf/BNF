@@ -4720,7 +4720,12 @@ a.mp:hover span:last-child {
 @media (max-width: 759px) {
   .nav a {
     min-height: 54px;
-    font-size: 0.66rem;
+    min-width: 0;
+    padding: 0 2px;
+    font-size: clamp(0.56rem, 2.7vw, 0.7rem);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .nav a svg {
     width: 20px;
@@ -4769,4 +4774,14 @@ a.mp:hover span:last-child {
 .tag.ban {
   background: color-mix(in oklab, var(--loss) 18%, transparent);
   color: var(--loss);
+}
+
+.tdot {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: var(--team);
+  vertical-align: 0.05em;
 }

@@ -84,7 +84,7 @@ func TestDiffEventsAndDedupe(t *testing.T) {
 		t.Errorf("o botão da party tinha que abrir a partida, veio %q", party.URL)
 	}
 	kb := eventsKeyboard("https://x", evs)
-	if kb[0][0].Text != "📊 Ver a partida" || kb[0][0].URL != "https://x/partida/nova-party" {
+	if kb[0][0].Text != "Ver a partida" || kb[0][0].URL != "https://x/partida/nova-party" {
 		t.Errorf("botão: %+v", kb[0][0])
 	}
 }
@@ -127,7 +127,7 @@ func TestReplies(t *testing.T) {
 	b.Init()
 	cases := map[string][]string{
 		"ajuda":           {"Perfeitinha", "/assinar", "@BadNewsFursapp"},
-		"top":             {"Nota do Grupo", "Alfa", "🥇"},
+		"top":             {"Nota do Grupo", "Alfa", "1."},
 		"rank aim":        {"Aim", "Alfa"},
 		"rank reaction":   {"menor é melhor", "Eco"},
 		"rank xyz":        {"Não conheço"},
@@ -624,7 +624,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	rawURL := "https://media2.allstar.gg/661071a66db2683b4c7944cc/clips/6b175ccccaac6c525ea0e36d.mp4"
 	id := "6b175ccccaac6c525ea0e36d"
 	title := "Allstar Autocapture: M4A4 4K"
-	want := "🎬 <b>GW</b> · M4A4 4K"
+	want := "<b>GW</b> · M4A4 4K"
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)
 	defer srv.Close()
@@ -701,7 +701,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	defer ft.mu.Unlock()
 	found := false
 	for _, m := range ft.sent {
-		if m["_video"] == true && m["caption"] == "🎬 <b>GW</b> · 100% no eco" {
+		if m["_video"] == true && m["caption"] == "<b>GW</b> · 100% no eco" {
 			found = true
 			if strings.Contains(fmt.Sprint(m["caption"]), "%25") {
 				t.Fatalf("porcento escapado: %v", m["caption"])

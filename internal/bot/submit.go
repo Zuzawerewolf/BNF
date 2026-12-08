@@ -182,7 +182,7 @@ func (b *Bot) cmdEnviar(ctx context.Context, m *Message, arg string, v *stats.Vi
 	if m.Chat.Type != "private" {
 		o := Out{Text: "Pra mandar um clipe pro site:\n• aqui no grupo, responde o vídeo ou o link com <b>mande a perfeitinha</b>\n• ou me chama no privado e manda lá"}
 		if dl := b.deepLink("enviar"); dl != "" {
-			o.KB = Keyboard{{{Text: "📤 Mandar no privado", URL: dl}}}
+			o.KB = Keyboard{{{Text: "Mandar no privado", URL: dl}}}
 		}
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 		return
@@ -191,7 +191,7 @@ func (b *Bot) cmdEnviar(ctx context.Context, m *Message, arg string, v *stats.Vi
 		b.send(ctx, m.Chat.ID, denyText, m.MessageID)
 		return
 	}
-	text := "<b>Manda o clipe aqui mesmo</b> 📤\n\n" +
+	text := "<b>Manda o clipe aqui mesmo</b>\n\n" +
 		"• <b>Vídeo:</b> arrasta o arquivo pra cá (até 20 MB). A legenda vira o título.\n" +
 		"• <b>Link:</b> cola o link do " + esc(subs.LinkHosts()) + ".\n" +
 		"• <b>Vídeo maior:</b> usa o formulário do site no botão abaixo. O link vale 2 horas e é só seu.\n\n" +
@@ -199,7 +199,7 @@ func (b *Bot) cmdEnviar(ctx context.Context, m *Message, arg string, v *stats.Vi
 	if b.linkedSteam(m.From, v) == "" {
 		text += "\n\nDica: manda /eusou seunick e o clipe já sai no seu nome."
 	}
-	o := Out{Text: text, KB: Keyboard{{{Text: "🌐 Mandar pelo site", URL: b.formURL(m.From)}}, {{Text: "🐾 Menu", Data: "c:menu"}}}}
+	o := Out{Text: text, KB: Keyboard{{{Text: "Mandar pelo site", URL: b.formURL(m.From)}}, {{Text: "Menu", Data: "c:menu"}}}}
 	b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 }
 
@@ -247,7 +247,7 @@ func (b *Bot) submitVideo(ctx context.Context, m, src *Message, title string, v 
 	if f.FileSize > tgDownloadMax {
 		o := Out{Text: "Esse vídeo passa de 20 MB, que é o máximo que o Telegram deixa uma bot baixar. Manda pelo formulário do site, que aceita até 90 MB."}
 		if u := b.formURL(m.From); u != "" && m.Chat.Type == "private" {
-			o.KB = Keyboard{{{Text: "🌐 Mandar pelo site", URL: u}}}
+			o.KB = Keyboard{{{Text: "Mandar pelo site", URL: u}}}
 		}
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 		return
@@ -292,7 +292,7 @@ func (b *Bot) submitLink(ctx context.Context, m *Message, link, title string, v 
 	}
 	for _, c := range b.Subs.List() {
 		if c.Link == link {
-			b.send(ctx, m.Chat.ID, "Esse link já está no site 🐾 "+b.Site+"/clips#m-"+c.ID, m.MessageID)
+			b.send(ctx, m.Chat.ID, "Esse link já está no site "+b.Site+"/clips#m-"+c.ID, m.MessageID)
 			return
 		}
 	}
@@ -315,7 +315,7 @@ func (b *Bot) sendSubmitError(ctx context.Context, m *Message, err error) {
 	msg := "Deu ruim pra guardar o clipe. Tenta de novo daqui a pouco."
 	switch {
 	case errors.Is(err, subs.ErrTooMany):
-		msg = fmt.Sprintf("Você já mandou %d clipes nas últimas 24 horas. Segura um pouco 🐾", subs.PerDay)
+		msg = fmt.Sprintf("Você já mandou %d clipes nas últimas 24 horas. Segura um pouco", subs.PerDay)
 	case errors.Is(err, subs.ErrNotVideo):
 		msg = "Isso não parece vídeo. Manda em MP4, MOV ou WebM."
 	case errors.Is(err, subs.ErrTooBig):
@@ -353,25 +353,25 @@ func (b *Bot) subCard(c subs.Clip, v *stats.View, private bool) Out {
 		title = "Sem título"
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Recebi ✅ <b>%s</b>\nJá está no site: %s/clips#m-%s", esc(title), b.Site, c.ID)
+	fmt.Fprintf(&sb, "Recebi <b>%s</b>\nJá está no site: %s/clips#m-%s", esc(title), b.Site, c.ID)
 	if c.SteamID != "" && v != nil && v.ByID[c.SteamID] != nil {
 		fmt.Fprintf(&sb, "\nJogada de <b>%s</b>.", esc(v.ByID[c.SteamID].Name))
 	}
 	if c.MixID != "" {
-		sb.WriteString("\n🎯 Entrou na página do mix: " + b.Site + "/mix/" + c.MixID)
+		sb.WriteString("\nEntrou na página do mix: " + b.Site + "/mix/" + c.MixID)
 	}
 	if private && c.Title == "" {
 		sb.WriteString("\n\nQuer dar um nome? É só escrever agora.")
 	}
 	var kb Keyboard
 	if c.SteamID == "" && v != nil {
-		sb.WriteString("\n\nDe quem é a jogada? 👇")
+		sb.WriteString("\n\nDe quem é a jogada?")
 		kb = append(kb, ownerKB(v, "w:"+c.ID+":")...)
 	}
 	if c.MixID != "" {
 		kb = append(kb, []Button{{Text: "Não é do mix", Data: "u:" + c.ID}})
 	}
-	kb = append(kb, []Button{{Text: "🌐 Ver no site", URL: b.Site + "/clips#m-" + c.ID}, {Text: "🗑 Apagar", Data: "x:" + c.ID}})
+	kb = append(kb, []Button{{Text: "Ver no site", URL: b.Site + "/clips#m-" + c.ID}, {Text: "Apagar", Data: "x:" + c.ID}})
 	return Out{Text: sb.String(), KB: kb}
 }
 
@@ -413,7 +413,7 @@ func (b *Bot) maybeTitle(ctx context.Context, m *Message, v *stats.View) bool {
 	if b.OnSubs != nil {
 		b.OnSubs()
 	}
-	b.send(ctx, m.Chat.ID, "Nome salvo ✅ <b>"+esc(c.Title)+"</b>", m.MessageID)
+	b.send(ctx, m.Chat.ID, "Nome salvo: <b>"+esc(c.Title)+"</b>", m.MessageID)
 	return true
 }
 
@@ -461,7 +461,7 @@ func (b *Bot) subCallback(ctx context.Context, q *CallbackQuery, kind, arg strin
 		if b.OnSubs != nil {
 			b.OnSubs()
 		}
-		b.replace(ctx, q.Message, Out{Text: "Clipe apagado 🗑"})
+		b.replace(ctx, q.Message, Out{Text: "Clipe apagado"})
 		return "Apagado"
 	}
 	return ""
@@ -476,7 +476,7 @@ func (b *Bot) cmdEuSou(ctx context.Context, chat Chat, from *User, arg string, v
 		return ""
 	}
 	if strings.TrimSpace(arg) == "" {
-		o := Out{Text: "Quem é você na matilha? 👇", KB: ownerKB(v, "e:")}
+		o := Out{Text: "Quem é você na matilha?", KB: ownerKB(v, "e:")}
 		if edit != nil {
 			b.replace(ctx, edit, o)
 		} else {
@@ -512,7 +512,7 @@ func (b *Bot) cmdEuSou(ctx context.Context, chat Chat, from *User, arg string, v
 	delete(b.members, from.ID)
 	b.saveState()
 	b.mu.Unlock()
-	text := "Fechado, você é <b>" + esc(p.Name) + "</b> 🐾\nAgora eu te marco nos clipes, e o que você mandar já sai no seu nome."
+	text := "Fechado, você é <b>" + esc(p.Name) + "</b>\nAgora eu te marco nos clipes, e o que você mandar já sai no seu nome."
 	if edit != nil {
 		b.replace(ctx, edit, Out{Text: text})
 		return ""

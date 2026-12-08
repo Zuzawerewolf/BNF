@@ -163,7 +163,9 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 				}{g.Name, g.Minutes2W}
 			}
 		}
-		if other != nil && other.min >= 5*60 && other.min > 2*cs {
+		if other != nil && other.min >= 10*60 && other.min > 2*cs && strings.Contains(strings.ToLower(other.name), "vrchat") {
+			add("vrchat:"+p.ID, nb().p(p.ID).t(" passou %s h no VRChat nas últimas duas semanas e %s h no CS2. Tá goonando demais.", num(float64(other.min)/60, 0), num(float64(cs)/60, 0)))
+		} else if other != nil && other.min >= 5*60 && other.min > 2*cs {
 			add("outro:"+p.ID, nb().p(p.ID).t(" jogou %s h de %s e %s h de CS2 nas últimas duas semanas.", num(float64(other.min)/60, 0), other.name, num(float64(cs)/60, 0)))
 		}
 	}

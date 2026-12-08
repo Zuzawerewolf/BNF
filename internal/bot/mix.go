@@ -58,7 +58,7 @@ func (b *Bot) mixPlayer(u *User, v *stats.View) mix.Player {
 }
 
 func mixHead(m mix.Mix) string {
-	parts := []string{"🎯 <b>MIX</b>"}
+	parts := []string{"<b>MIX</b>"}
 	if m.Title != "" {
 		parts = append(parts, esc(m.Title))
 	}
@@ -78,19 +78,19 @@ func playerLabel(p mix.Player) string {
 
 func teamName(m mix.Mix, i int) string {
 	if i < 0 || i >= len(m.Teams) {
-		return "⏳ a definir"
+		return "a definir"
 	}
-	return mix.Icon(i) + " " + m.Teams[i].Name
+	return m.Teams[i].Name
 }
 
 func gameLine(m mix.Mix, i int) string {
 	g := m.Games[i]
 	a, b := teamName(m, g.A), teamName(m, g.B)
 	if g.A < 0 && g.FromA >= 0 {
-		a = "⏳ quem ganhar " + strings.ToLower(m.GameLabel(g.FromA))
+		a = "quem ganhar " + strings.ToLower(m.GameLabel(g.FromA))
 	}
 	if g.B < 0 && g.FromB >= 0 {
-		b = "⏳ quem ganhar " + strings.ToLower(m.GameLabel(g.FromB))
+		b = "quem ganhar " + strings.ToLower(m.GameLabel(g.FromB))
 	}
 	switch {
 	case g.Played() && g.Scored():
@@ -102,7 +102,7 @@ func gameLine(m mix.Mix, i int) string {
 		}
 		return fmt.Sprintf("%s: %s × %s, venceu %s", m.GameLabel(i), a, b, w)
 	case g.Ready():
-		return fmt.Sprintf("%s: %s × %s ⬅️ agora", m.GameLabel(i), a, b)
+		return fmt.Sprintf("%s: %s × %s (agora)", m.GameLabel(i), a, b)
 	}
 	return fmt.Sprintf("%s: %s × %s", m.GameLabel(i), a, b)
 }
@@ -112,7 +112,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 	var sb strings.Builder
 	sb.WriteString(mixHead(m))
 	id := m.ID
-	site := Button{Text: "🌐 No site", URL: b.Site + "/mix/" + id}
+	site := Button{Text: "No site", URL: b.Site + "/mix/" + id}
 	switch m.State {
 	case mix.StateCanceled:
 		sb.WriteString("\n\nCancelado.")
@@ -130,11 +130,11 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 			fmt.Fprintf(&sb, "\n\n<b>Lista</b> · %d pessoas\n", len(m.Players))
 		}
 		if len(m.Players) == 0 {
-			sb.WriteString("Ninguém ainda. Toca em ✋ pra entrar.\n")
+			sb.WriteString("Ninguém ainda. Toca em pra entrar.\n")
 		}
 		for i, p := range m.Players {
 			if i == playing && playing > 0 {
-				sb.WriteString("\n🪑 <b>Reserva</b>\n")
+				sb.WriteString("\n<b>Reserva</b>\n")
 			}
 			fmt.Fprintf(&sb, "%d. %s\n", i+1, playerLabel(p))
 		}
@@ -150,12 +150,12 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 			sb.WriteString("Lista fechada. Quem entrar agora fica na reserva.")
 		}
 		kb := Keyboard{
-			{{Text: "✋ Tô dentro", Data: "m:" + id + ":in"}, {Text: "🚪 Sair", Data: "m:" + id + ":out"}},
+			{{Text: "Tô dentro", Data: "m:" + id + ":in"}, {Text: "Sair", Data: "m:" + id + ":out"}},
 		}
 		if len(m.Players) >= 2 {
-			kb = append(kb, []Button{{Text: "🎲 Sortear times", Data: "m:" + id + ":go"}})
+			kb = append(kb, []Button{{Text: "Sortear times", Data: "m:" + id + ":go"}})
 		}
-		kb = append(kb, []Button{site, {Text: "✖️ Cancelar", Data: "m:" + id + ":x"}})
+		kb = append(kb, []Button{site, {Text: "Cancelar", Data: "m:" + id + ":x"}})
 		return Out{Text: sb.String(), KB: kb}
 	}
 
@@ -166,7 +166,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		for i, p := range t.Players {
 			names[i] = esc(p.Name)
 		}
-		fmt.Fprintf(&sb, "\n\n🏆 <b>%s campeão!</b>\n%s\n", teamName(m, champ), strings.Join(names, ", "))
+		fmt.Fprintf(&sb, "\n\n<b>%s campeão!</b>\n%s\n", teamName(m, champ), strings.Join(names, ", "))
 	}
 	sb.WriteString("\n")
 	for i, t := range m.Teams {
@@ -181,7 +181,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		for i, p := range m.Bench {
 			names[i] = playerLabel(p)
 		}
-		fmt.Fprintf(&sb, "\n🪑 <b>Reserva:</b> %s\n", strings.Join(names, ", "))
+		fmt.Fprintf(&sb, "\n<b>Reserva:</b> %s\n", strings.Join(names, ", "))
 	}
 	sb.WriteString("\n<b>Jogos</b>\n")
 	for i := range m.Games {
@@ -192,7 +192,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		if clips == 1 {
 			word = "clipe"
 		}
-		fmt.Fprintf(&sb, "\n🎬 %d %s do mix no site.", clips, word)
+		fmt.Fprintf(&sb, "\n%d %s do mix no site.", clips, word)
 	}
 
 	var kb Keyboard
@@ -200,19 +200,19 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		g := m.Games[next]
 		sb.WriteString("\nPra anotar o placar: <code>/placar 13 9</code>, na ordem do jogo. Se a partida aparecer no Leetify, eu anoto sozinha.")
 		kb = append(kb, []Button{
-			{Text: "🏆 " + m.Teams[g.A].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:0", id, next)},
-			{Text: "🏆 " + m.Teams[g.B].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:1", id, next)},
+			{Text: "" + m.Teams[g.A].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:0", id, next)},
+			{Text: "" + m.Teams[g.B].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:1", id, next)},
 		})
 	}
 	played := slices.ContainsFunc(m.Games, mix.Game.Played)
 	if !played {
-		kb = append(kb, []Button{{Text: "🔁 Sortear de novo", Data: "m:" + id + ":go"}, {Text: "📝 Voltar pra lista", Data: "m:" + id + ":open"}})
+		kb = append(kb, []Button{{Text: "Sortear de novo", Data: "m:" + id + ":go"}, {Text: "Voltar pra lista", Data: "m:" + id + ":open"}})
 	} else {
-		kb = append(kb, []Button{{Text: "↩️ Desfazer placar", Data: "m:" + id + ":undo"}})
+		kb = append(kb, []Button{{Text: "Desfazer placar", Data: "m:" + id + ":undo"}})
 	}
 	row := []Button{site}
 	if champ >= 0 && b.Subs != nil {
-		row = append(row, Button{Text: "🎬 Mandar clipe", URL: b.deepLink("enviar")})
+		row = append(row, Button{Text: "Mandar clipe", URL: b.deepLink("enviar")})
 	}
 	kb = append(kb, row)
 	return Out{Text: sb.String(), KB: kb}
@@ -264,10 +264,10 @@ func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 }
 
 func mixHelp() string {
-	return "🎯 <b>Mix</b>\n" +
+	return "<b>Mix</b>\n" +
 		"<code>/mix hoje 22h mirage</code> marca um mix aqui. Dá pra pôr 2x2, 3x3 ou 4x4; sem isso é 5x5.\n" +
-		"Cada um entra no ✋. Quem não tem Telegram: <code>/mix add Nome</code>.\n" +
-		"No 🎲 eu sorteio os times pela Nota do Grupo. Com gente pra 3 ou 4 times, vira mini torneio. Quem sobra fica na reserva.\n" +
+		"Cada um entra no botão Tô dentro. Quem não tem Telegram: <code>/mix add Nome</code>.\n" +
+		"No eu sorteio os times pela Nota do Grupo. Com gente pra 3 ou 4 times, vira mini torneio. Quem sobra fica na reserva.\n" +
 		"Placar: <code>/placar 13 9</code> ou o botão do time que ganhou. Se a partida aparecer no Leetify, eu anoto sozinha.\n" +
 		"Clipe mandado até 12 horas depois entra na página do mix."
 }
@@ -334,7 +334,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 	}
 	if active {
 		if arg != "" {
-			b.send(ctx, m.Chat.ID, "Já tem um mix valendo aqui. Cancela no ✖️ se quiser marcar outro.", m.MessageID)
+			b.send(ctx, m.Chat.ID, "Já tem um mix valendo aqui. Cancela no se quiser marcar outro.", m.MessageID)
 		}
 		b.postMix(ctx, cur, 0)
 		return
@@ -432,13 +432,13 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 	updated, err := b.Mixes.Update(id, func(x *mix.Mix) error {
 		switch act {
 		case "in":
-			toast = "Tá dentro ✋"
+			toast = "Tá dentro"
 			return x.Join(b.mixPlayer(q.From, v))
 		case "out":
 			toast = "Saiu da lista"
 			return x.Leave(q.From.ID, "")
 		case "go":
-			toast = "Times sorteados 🎲"
+			toast = "Times sorteados"
 			return x.Draw(mrand.New(mrand.NewPCG(uint64(now.UnixNano()), uint64(q.From.ID))), now)
 		case "open":
 			toast = "Lista aberta de novo"
@@ -518,9 +518,9 @@ func (b *Bot) checkMixes(ctx context.Context, v *stats.View, now time.Time) {
 		}
 		b.changedMix()
 		b.editMix(ctx, updated)
-		text := "📊 Peguei no Leetify:\n" + strings.Join(lines, "\n")
+		text := "Peguei no Leetify:\n" + strings.Join(lines, "\n")
 		if c := updated.Champion(); c >= 0 {
-			text += fmt.Sprintf("\n\n🏆 %s campeão!", teamName(updated, c))
+			text += fmt.Sprintf("\n\n%s campeão!", teamName(updated, c))
 		}
 		b.send(ctx, updated.Chat, text, updated.Msg)
 	}

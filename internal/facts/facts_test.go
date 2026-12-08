@@ -24,7 +24,7 @@ func TestFactsComeFromData(t *testing.T) {
 			t.Errorf("texto quebrado: %q", txt)
 		}
 	}
-	for _, k := range []string{"horas2w", "outro"} {
+	for _, k := range []string{"horas2w", "vrchat"} {
 		if !keys[k] {
 			t.Errorf("faltou o fato %q", k)
 		}

@@ -157,7 +157,7 @@ func scopedCommands(drop ...string) []Command {
 }
 
 const (
-	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs 🐾\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
+	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
 	botShort       = "Ranking de CS2 e clipes da matilha Bad News Furs. Manda seu clipe aqui que ele vai pro site."
 )
 
@@ -250,6 +250,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	events := DiffCom(v, b.state, now, b.Site, party.Load(b.avisoPath()))
 	weeks := b.claimWeek(v, now)
 	callChats, playing := b.claimMixCall(v, now)
+	mStart, mEnd, monthly := b.claimMonthly(now)
 	bans := b.claimBans(v, now)
 	chats := make([]int64, 0, len(b.state.Chats))
 	for id := range b.state.Chats {
@@ -269,6 +270,14 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	for _, text := range bans {
 		for _, id := range chats {
 			b.send(ctx, id, text, 0)
+		}
+	}
+	if monthly {
+		text := monthlyText(v, mStart, mEnd, b.Site)
+		for _, id := range chats {
+			if id < 0 {
+				b.send(ctx, id, text, 0)
+			}
 		}
 	}
 	if len(events) > 0 {
@@ -299,10 +308,10 @@ func (b *Bot) SendTeamInvite(ctx context.Context) {
 	b.saveState()
 	b.mu.Unlock()
 	o := Out{
-		Text: "Time da matilha no Allstar 🐾\nA matilha tem um time no Allstar com plano pago. Quem entra ganha a logo e os outros benefícios do plano.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
+		Text: "Time da matilha no Allstar\nA matilha tem um time no Allstar com plano pago. Quem entra ganha a logo e os outros benefícios do plano.\n<a href=\"" + teamInviteURL + "\">Entrar no time</a>",
 		KB: Keyboard{{
-			{Text: "🎮 Entrar no time", URL: teamInviteURL},
-			{Text: "🌐 Ver os clips", URL: b.Site + "/clips"},
+			{Text: "Entrar no time", URL: teamInviteURL},
+			{Text: "Ver os clips", URL: b.Site + "/clips"},
 		}},
 	}
 	for _, id := range chats {
@@ -386,10 +395,10 @@ func eventsKeyboard(site string, events []Event) Keyboard {
 	shown := order[:min(maxEventsPerMessage, len(order))]
 	for _, e := range shown {
 		if strings.HasPrefix(e.Key, "party:") && e.URL != "" {
-			return Keyboard{{{Text: "📊 Ver a partida", URL: e.URL}, {Text: "🐾 Menu", Data: "c:menu"}}}
+			return Keyboard{{{Text: "Ver a partida", URL: e.URL}, {Text: "Menu", Data: "c:menu"}}}
 		}
 	}
-	return Keyboard{{{Text: "🌐 Abrir o site", URL: site}, {Text: "🐾 Menu", Data: "c:menu"}}}
+	return Keyboard{{{Text: "Abrir o site", URL: site}, {Text: "Menu", Data: "c:menu"}}}
 }
 
 func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
@@ -617,6 +626,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	case "mix":
 		b.cmdMix(ctx, m, arg, v)
 		return
+	case "mensal":
+		b.cmdMensal(ctx, m, arg, v)
+		return
 	case "placar":
 		b.cmdPlacar(ctx, m, arg)
 		return
@@ -668,7 +680,7 @@ func (b *Bot) handlePrivate(ctx context.Context, m *Message) {
 		}
 	}
 	if strings.TrimSpace(m.Text) != "" || m.HasMedia() {
-		o := Out{Text: "Oi 🐾 Se for clipe, manda o vídeo ou cola o link que eu coloco no site. Pro resto, o menu tá aqui embaixo.", KB: b.menuKB()}
+		o := Out{Text: "Oi Se for clipe, manda o vídeo ou cola o link que eu coloco no site. Pro resto, o menu tá aqui embaixo.", KB: b.menuKB()}
 		b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 	}
 }
@@ -775,7 +787,7 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		b.replace(ctx, q.Message, b.browse(v, "", 0))
 		return
 	case "mix":
-		b.replace(ctx, q.Message, Out{Text: mixHelp(), KB: Keyboard{{{Text: "↩️ Menu", Data: "c:menu"}}}})
+		b.replace(ctx, q.Message, Out{Text: mixHelp(), KB: Keyboard{{{Text: "Menu", Data: "c:menu"}}}})
 		return
 	case "enviar":
 		if q.Message.Chat.Type == "private" {
@@ -806,62 +818,62 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 	if o.Text == "" || v == nil {
 		return o
 	}
-	back := []Button{{Text: "🐾 Menu", Data: "c:menu"}}
+	back := []Button{{Text: "Menu", Data: "c:menu"}}
 	switch cmd {
 	case "top":
 		if r := v.Ranking("nota"); r != nil && len(r.Entries) > 0 {
 			lead := v.ByID[r.Entries[0].ID]
 			o.Photo = lead.AvatarFull
-			o.KB = Keyboard{{{Text: "👑 Ficha do alfa", Data: "p:" + lead.ID}, {Text: "📊 Outros ranks", Data: "c:ranks"}}, back}
+			o.KB = Keyboard{{{Text: "Ficha do alfa", Data: "p:" + lead.ID}, {Text: "Outros ranks", Data: "c:ranks"}}, back}
 		}
 	case "rank", "ranks":
 		id := findRanking(arg)
 		if arg == "" || id == "" {
-			o.Text = "Escolhe um rank 👇"
+			o.Text = "Escolhe um rank:"
 			o.KB = append(rankKB(), back)
 			return o
 		}
 		if r := v.Ranking(id); r != nil && len(r.Entries) > 0 {
 			o.Photo = v.ByID[r.Entries[0].ID].AvatarFull
 		}
-		o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/ranks#" + id}, {Text: "📊 Outros ranks", Data: "c:ranks"}}, back}
+		o.KB = Keyboard{{{Text: "Ver no site", URL: b.Site + "/ranks#" + id}, {Text: "Outros ranks", Data: "c:ranks"}}, back}
 	case "jogador", "player", "perfil":
 		if p := v.FindPlayer(arg); arg != "" && p != nil {
 			o.Photo = p.AvatarFull
-			o.KB = Keyboard{{{Text: "🌐 Ficha no site", URL: b.Site + "/player/" + p.ID}, {Text: "View on Leetify", URL: p.LeetifyURL}}, back}
+			o.KB = Keyboard{{{Text: "Ficha no site", URL: b.Site + "/player/" + p.ID}, {Text: "View on Leetify", URL: p.LeetifyURL}}, back}
 		}
 	case "clip":
 		if v.Week != nil {
 			o.Video = v.Week.Clip.URL
-			o.KB = Keyboard{{{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, {{Text: "🎬 Mais clipes", Data: "c:clips"}}, back}
+			o.KB = Keyboard{{{Text: "Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, {{Text: "Mais clipes", Data: "c:clips"}}, back}
 		}
 	case "partidas", "mapas", "dupla", "duplas":
-		o.KB = Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}}, back}
+		o.KB = Keyboard{{{Text: "Abrir o site", URL: b.Site}}, back}
 	case "fato", "meme", "funfact", "curiosidade":
-		o.KB = Keyboard{{{Text: "🎲 Outro fato", Data: "c:fato"}}, back}
+		o.KB = Keyboard{{{Text: "Outro fato", Data: "c:fato"}}, back}
 	}
 	return o
 }
 
 func menuText() string {
-	return "<b>Perfeitinha da matilha</b> 🐾\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
+	return "<b>Perfeitinha da matilha</b>\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
 }
 
 func (b *Bot) menuKB() Keyboard {
 	kb := Keyboard{
-		{{Text: "🎬 Clipes", Data: "c:clips"}, {Text: "🏅 Clip da semana", Data: "c:clip"}},
+		{{Text: "Clipes", Data: "c:clips"}, {Text: "Clip da semana", Data: "c:clip"}},
 	}
 	if b.Mixes != nil {
-		kb = append(kb, []Button{{Text: "🎯 Mix", Data: "c:mix"}})
+		kb = append(kb, []Button{{Text: "Mix", Data: "c:mix"}})
 	}
 	if b.Subs != nil {
-		kb = append(kb, []Button{{Text: "📤 Mandar clipe", Data: "c:enviar"}})
+		kb = append(kb, []Button{{Text: "Mandar clipe", Data: "c:enviar"}})
 	}
 	return append(kb,
-		[]Button{{Text: "🏆 Top 5", Data: "c:top"}, {Text: "📊 Ranks", Data: "c:ranks"}},
-		[]Button{{Text: "🎮 Partidas", Data: "c:partidas"}, {Text: "🗺️ Mapas", Data: "c:mapas"}},
-		[]Button{{Text: "🤝 Duplas", Data: "c:dupla"}, {Text: "💡 Fun fact", Data: "c:fato"}},
-		[]Button{{Text: "🌐 Abrir o site", URL: b.Site}},
+		[]Button{{Text: "Top 5", Data: "c:top"}, {Text: "Ranks", Data: "c:ranks"}},
+		[]Button{{Text: "Partidas", Data: "c:partidas"}, {Text: "Mapas", Data: "c:mapas"}},
+		[]Button{{Text: "Duplas", Data: "c:dupla"}, {Text: "Fun fact", Data: "c:fato"}},
+		[]Button{{Text: "Abrir o site", URL: b.Site}},
 	)
 }
 
@@ -891,7 +903,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
 		b.saveState()
 		b.mu.Unlock()
-		return "Pronto 🐾 Agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE ou emendar sequência, quando a matilha jogar em party, quando sair o clip da semana e quando der pra marcar mix. Pra parar: /parar"
+		return "Pronto Agora eu aviso aqui quando alguém virar o topo da matilha, fizer ACE ou emendar sequência, quando a matilha jogar em party, quando sair o clip da semana e quando der pra marcar mix. Pra parar: /parar"
 	case "parar", "stop":
 		b.mu.Lock()
 		delete(b.state.Chats, chat.ID)
@@ -938,7 +950,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 
 func helpText(site, username string) string {
 	var sb strings.Builder
-	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha 🐾\n\n")
+	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
 	sb.WriteString("• Escreve <b>mande a perfeitinha</b> e depois envia o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
@@ -947,7 +959,7 @@ func helpText(site, username string) string {
 	}
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
-	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no ✋ e eu sorteio times equilibrados pela Nota do Grupo.\n")
+	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no e eu sorteio times equilibrados pela Nota do Grupo.\n")
 	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinha.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {
@@ -986,7 +998,7 @@ func findRanking(q string) string {
 }
 
 func medal(i int) string {
-	return [...]string{"🥇", "🥈", "🥉"}[min(i, 2)]
+	return fmt.Sprintf("%d.", i+1)
 }
 
 func rankText(v *stats.View, id string, n int, site string) string {
@@ -1052,7 +1064,7 @@ func playerText(v *stats.View, p *stats.Player, site string) string {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "<b>%s</b>", esc(p.Name))
 		if p.Playing {
-			sb.WriteString(" · 🟢 no CS2 agora")
+			sb.WriteString(" · no CS2 agora")
 		}
 		if lines := steamLines(p); lines != "" {
 			fmt.Fprintf(&sb, "\n%s<i>Pela Steam, porque %s %s.</i>\n", lines, esc(p.Name), reason)
@@ -1069,7 +1081,7 @@ func playerText(v *stats.View, p *stats.Player, site string) string {
 		fmt.Fprintf(&sb, " · %dº na Nota do Grupo", p.Position)
 	}
 	if p.Playing {
-		sb.WriteString(" · 🟢 no CS2 agora")
+		sb.WriteString(" · no CS2 agora")
 	}
 	fmt.Fprintf(&sb, "\nNota do Grupo: %s\n", web.FormatPtr(p.ScoreValue(), stats.UnitPlain, 1))
 	fmt.Fprintf(&sb, "Premier: %s · Leetify Rating: %s\n", web.FormatPtr(pr.Ranks.Premier, stats.UnitPremier, 0), web.FormatPtr(pr.Ranks.Leetify, stats.UnitSigned, 2))
@@ -1081,9 +1093,9 @@ func playerText(v *stats.View, p *stats.Player, site string) string {
 	if len(p.Form) > 0 {
 		var f strings.Builder
 		for _, o := range p.Form {
-			f.WriteString(map[string]string{"win": "🟢", "loss": "🔴"}[o])
+			f.WriteString(map[string]string{"win": "V", "loss": "D"}[o])
 			if o != "win" && o != "loss" {
-				f.WriteString("⚪")
+				f.WriteString("E")
 			}
 		}
 		fmt.Fprintf(&sb, "Últimas: %s\n", f.String())
@@ -1104,9 +1116,9 @@ func feedText(v *stats.View, n int) string {
 		for _, fp := range it.Players {
 			names = append(names, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
 		}
-		icon := map[string]string{"win": "🟢", "loss": "🔴"}[it.Outcome]
+		icon := map[string]string{"win": "V", "loss": "D"}[it.Outcome]
 		if icon == "" {
-			icon = "⚪"
+			icon = "E"
 		}
 		fmt.Fprintf(&sb, "%s %s %d–%d · %s\n", icon, esc(web.MapName(it.Map)), it.MyScore, it.TheirScore, strings.Join(names, ", "))
 	}

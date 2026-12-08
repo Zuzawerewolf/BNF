@@ -25,14 +25,14 @@ func (b *Bot) mixCall(playing []*stats.Player) Out {
 		names[i] = "<b>" + esc(p.Name) + "</b>"
 	}
 	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
-	o := Out{Text: fmt.Sprintf("🎮 %d da matilha no CS2 agora: %s.\nBora um mix?", len(playing), who)}
-	o.KB = Keyboard{{{Text: "🎯 Marcar mix", Data: "M:new"}}}
+	o := Out{Text: fmt.Sprintf("%d da matilha no CS2 agora: %s.\nBora um mix?", len(playing), who)}
+	o.KB = Keyboard{{{Text: "Marcar mix", Data: "M:new"}}}
 	var row []Button
 	for _, p := range playing {
 		if p.Lobby == "" {
 			continue
 		}
-		row = append(row, Button{Text: "🚪 Lobby do " + p.Name, URL: b.lobbyURL(p)})
+		row = append(row, Button{Text: "Lobby do " + p.Name, URL: b.lobbyURL(p)})
 		if len(row) == 2 {
 			o.KB = append(o.KB, row)
 			row = nil
@@ -95,7 +95,7 @@ func (b *Bot) mixFromCall(ctx context.Context, q *CallbackQuery, v *stats.View) 
 	}
 	b.changedMix()
 	b.replace(ctx, q.Message, b.mixCard(nm, 0))
-	return "Mix marcado 🎯"
+	return "Mix marcado"
 }
 
 // claimBans separa os bans de adversário que ainda não saíram. Precisa de b.mu travado.
@@ -134,7 +134,7 @@ func banText(v *stats.View, ban stats.BannedOpp) string {
 	m := ban.Match
 	score := fmt.Sprintf("%d a %d", m.MyScore, m.TheirScore)
 	result := map[string]string{"win": "a matilha ganhou " + score, "loss": "a matilha perdeu " + score, "tie": "empate " + score}[m.Outcome]
-	return fmt.Sprintf("🔨 <b>%s</b> levou %s. Jogou contra %s na %s em %s (%s).",
+	return fmt.Sprintf("<b>%s</b> levou %s. Jogou contra %s na %s em %s (%s).",
 		esc(ban.Name), kind, with, esc(web.MapName(m.Map)), m.FinishedAt.In(brt).Format("02/01"), result)
 }
 
@@ -149,5 +149,5 @@ func weekHoursLine(v *stats.View) string {
 	if best == nil || *best.Hours7 < 3 {
 		return ""
 	}
-	return fmt.Sprintf("\n⏱️ Mais horas de CS2 na semana: <b>%s</b>, %.0f h.", esc(best.Name), *best.Hours7)
+	return fmt.Sprintf("\nMais horas de CS2 na semana: <b>%s</b>, %.0f h.", esc(best.Name), *best.Hours7)
 }

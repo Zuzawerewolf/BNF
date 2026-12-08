@@ -12,7 +12,7 @@
     <span class="mix-dot st-{{.State}}" aria-hidden="true"></span>
     <span class="who"><b>{{if .Title}}{{.Title}}{{else}}Mix{{end}}{{with .Map}} · {{mapname .}}{{end}}</b>
       <small>{{dt .CreatedAt}} · {{.Size}}x{{.Size}} · {{len .Players}} {{if eq (len .Players) 1}}pessoa{{else}}pessoas{{end}}</small></span>
-    <span class="val">{{$c := .Champion}}{{if ge $c 0}}{{teamicon $c}} {{(index .Teams $c).Name}}{{else}}<small>{{mixstate .State}}</small>{{end}}</span>
+    <span class="val">{{$c := .Champion}}{{if ge $c 0}}<i class="tdot team-{{$c}}" aria-hidden="true"></i>{{(index .Teams $c).Name}}{{else}}<small>{{mixstate .State}}</small>{{end}}</span>
   </a></li>
   {{end}}
 </ul>
@@ -42,7 +42,7 @@
 {{$champ := $m.Champion}}
 {{if ge $champ 0}}{{$t := index $m.Teams $champ}}
 <div class="card mix-champ team-{{$champ}}">
-  <div><span class="k">Campeão</span><b>{{teamicon $champ}} {{$t.Name}}</b>
+  <div><span class="k">Campeão</span><b><i class="tdot team-{{$champ}}" aria-hidden="true"></i>{{$t.Name}}</b>
   <span class="names">{{range $i, $p := $t.Players}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</span></div>
 </div>
 {{end}}
@@ -69,7 +69,7 @@
   <div class="teams">
     {{range $i, $t := $m.Teams}}
     <div class="card team team-{{$i}}">
-      <div class="team-head"><b>{{teamicon $i}} {{$t.Name}}</b><span class="score-pill">{{printf "%.0f" $t.Rating}}</span></div>
+      <div class="team-head"><b><i class="tdot team-{{$i}}" aria-hidden="true"></i>{{$t.Name}}</b><span class="score-pill">{{printf "%.0f" $t.Rating}}</span></div>
       <ul>{{range $t.Players}}<li>{{template "mix-player" (mixp . $d)}}</li>{{end}}</ul>
     </div>
     {{end}}
@@ -97,7 +97,7 @@
 
 {{define "mix-side"}}
 <div class="gside{{if .Won}} won{{end}}{{if .Lost}} lost{{end}}">
-  {{if .Known}}<span class="name">{{teamicon .I}} {{.Name}}</span>{{else}}<span class="name tbd">a definir</span>{{end}}
+  {{if .Known}}<span class="name"><i class="tdot team-{{.I}}" aria-hidden="true"></i>{{.Name}}</span>{{else}}<span class="name tbd">a definir</span>{{end}}
   {{if .ShowScore}}<span class="pts">{{.Score}}</span>{{else if .Won}}<span class="pts">✓</span>{{end}}
 </div>
 {{end}}

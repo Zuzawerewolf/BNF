@@ -15,10 +15,10 @@ var (
 	}
 	memeWinStreak = []string{
 		"{n} está com {x} vitórias seguidas.",
-		"{x} vitórias seguidas de {n} 🐾",
+		"{x} vitórias seguidas de {n}",
 	}
 	memeAce = []string{
-		"ACE do {n} na {m} 🐾",
+		"ACE do {n} na {m}",
 		"{n} fez ACE na {m}.",
 	}
 	memeBomb = []string{
@@ -27,7 +27,7 @@ var (
 	}
 	memePremierUp = []string{
 		"{n} passou de {x} no Premier.",
-		"{n} chegou aos {x} no Premier 🐾",
+		"{n} chegou aos {x} no Premier",
 	}
 	// Avisos de party. {who} são os nomes, {map} o mapa, {score} o placar e {top} quem carregou.
 	partyWin = []string{
@@ -44,7 +44,7 @@ var (
 		"Que isso! {who} venceram no OT da {map}, {score}. {top} decidiu.",
 	}
 	partyLoss = []string{
-		"{who} jogaram juntos e perderam na {map}, {score}. Faz parte, bora pra próxima 🐾",
+		"{who} jogaram juntos e perderam na {map}, {score}. Faz parte, bora pra próxima",
 		"Não deu na {map}: {who} perderam {score}. GG, a próxima é nossa.",
 		"Derrota na {map}, {score}. {who}, respira e volta pra fila.",
 		"{who} caíram na {map}, {score}. Rapaz… acontece. GG.",
@@ -60,7 +60,7 @@ var (
 		"Empate na {map}, {score}. {who} vão tirar a dúvida na próxima.",
 	}
 	memePodium = []string{
-		"🏅 {n} entrou no pódio da Nota do Grupo.",
+		"{n} entrou no pódio da Nota do Grupo.",
 	}
 )
 

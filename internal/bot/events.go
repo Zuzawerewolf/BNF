@@ -25,6 +25,9 @@ type State struct {
 	WeekSeen   []string          `json:"week_seen,omitempty"`
 	ClipVideos bool              `json:"clip_videos,omitempty"`
 	TeamInvite bool              `json:"team_invite,omitempty"`
+	// MonthlyOn liga o fechamento do mês; MonthlyKey é o último mês em que ele saiu.
+	MonthlyOn  bool   `json:"monthly_on,omitempty"`
+	MonthlyKey string `json:"monthly_key,omitempty"`
 	// Links liga o id do Telegram (em texto) ao steam64 de quem mandou /eusou.
 	Links map[string]string `json:"links,omitempty"`
 	// Atos é o id do Telegram de quem a bot já viu no grupo, por steam64.
@@ -138,13 +141,13 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 		lb, pb := "<b>"+esc(lead.Name)+"</b>", "<b>"+esc(v.ByID[prev].Name)+"</b>"
 		switch id {
 		case "nota":
-			text = fmt.Sprintf("🐺 Mudança de alfa: %s passou %s e assumiu o topo da Nota do Grupo.", lb, pb)
+			text = fmt.Sprintf("Mudança de alfa: %s passou %s e assumiu o topo da Nota do Grupo.", lb, pb)
 		case "aim":
-			text = fmt.Sprintf("🎯 %s passou %s e agora tem o maior Aim da matilha.", lb, pb)
+			text = fmt.Sprintf("%s passou %s e agora tem o maior Aim da matilha.", lb, pb)
 		case "premier":
-			text = fmt.Sprintf("📈 %s passou %s e tem o Premier mais alto da matilha (%s).", lb, pb, web.FormatValue(r.Entries[0].Value, stats.UnitPremier, 0))
+			text = fmt.Sprintf("%s passou %s e tem o Premier mais alto da matilha (%s).", lb, pb, web.FormatValue(r.Entries[0].Value, stats.UnitPremier, 0))
 		case "flash_friend":
-			text = fmt.Sprintf("🔦 %s passou %s em Teammates Flashed per Flashbang. Avisa antes de soltar a flash.", lb, pb)
+			text = fmt.Sprintf("%s passou %s em Teammates Flashed per Flashbang.", lb, pb)
 		default:
 			def := stats.RankingByID(id)
 			text = fmt.Sprintf("Novo topo em %s: %s passou %s.", esc(def.Title), lb, pb)
@@ -272,7 +275,7 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 	}
 	line += "\n" + strings.Join(kd, " · ")
 	if it.MatchID != "" {
-		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
+		line += fmt.Sprintf("\n<a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}
 	return line
 }

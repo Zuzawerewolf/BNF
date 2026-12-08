@@ -92,13 +92,13 @@ func (b *Bot) reels(v *stats.View, steam string) []reel {
 // browse monta a página i dos clipes, com setas para navegar editando a mesma mensagem.
 func (b *Bot) browse(v *stats.View, steam string, i int) Out {
 	list := b.reels(v, steam)
-	back := []Button{{Text: "🐾 Menu", Data: "c:menu"}}
+	back := []Button{{Text: "Menu", Data: "c:menu"}}
 	if len(list) == 0 {
 		text := "Ainda não tem clipe da matilha por aqui."
 		if steam != "" {
 			text = "Essa pessoa ainda não tem clipe."
 		}
-		return Out{Text: text + " Manda um com /enviar 📤", KB: Keyboard{{{Text: "📤 Mandar clipe", Data: "c:enviar"}}, back}}
+		return Out{Text: text + " Manda um com /enviar", KB: Keyboard{{{Text: "Mandar clipe", Data: "c:enviar"}}, back}}
 	}
 	n := len(list)
 	i = ((i % n) + n) % n
@@ -119,17 +119,17 @@ func (b *Bot) browse(v *stats.View, steam string, i int) Out {
 	nav := func(j int) string { return "n:" + strconv.Itoa(((j%n)+n)%n) + ":" + steam }
 	kb := Keyboard{}
 	if n > 1 {
-		kb = append(kb, []Button{{Text: "◀", Data: nav(i - 1)}, {Text: "🎲", Data: "n:r:" + steam}, {Text: "▶", Data: nav(i + 1)}})
+		kb = append(kb, []Button{{Text: "◀", Data: nav(i - 1)}, {Text: "Aleatório", Data: "n:r:" + steam}, {Text: "▶", Data: nav(i + 1)}})
 	}
-	links := []Button{{Text: "🌐 No site", URL: b.Site + "/clips#" + r.anchor}}
+	links := []Button{{Text: "No site", URL: b.Site + "/clips#" + r.anchor}}
 	if r.allstar != "" {
-		links = append(links, Button{Text: "▶ Allstar", URL: "https://allstar.gg/clip?clip=" + r.allstar})
+		links = append(links, Button{Text: "Allstar", URL: "https://allstar.gg/clip?clip=" + r.allstar})
 	}
 	kb = append(kb, links)
 	if steam == "" && r.steam != "" {
-		kb = append(kb, []Button{{Text: "👤 Só de " + clipName(v, r.steam), Data: "n:0:" + r.steam}})
+		kb = append(kb, []Button{{Text: "Só de " + clipName(v, r.steam), Data: "n:0:" + r.steam}})
 	} else if steam != "" {
-		kb = append(kb, []Button{{Text: "👥 Todos os clipes", Data: "n:0:"}})
+		kb = append(kb, []Button{{Text: "Todos os clipes", Data: "n:0:"}})
 	}
 	kb = append(kb, back)
 	return Out{Text: text, Video: r.video, VideoFile: r.videoFile, KB: kb}
@@ -191,7 +191,7 @@ func (b *Bot) handleInline(ctx context.Context, q *InlineQuery) {
 	}
 	var button map[string]any
 	if b.Subs != nil {
-		button = map[string]any{"text": "📤 Mandar um clipe", "start_parameter": "enviar"}
+		button = map[string]any{"text": "Mandar um clipe", "start_parameter": "enviar"}
 	}
 	if err := b.TG.AnswerInline(ctx, q.ID, results, button); err != nil {
 		b.Log.Warn("answerInlineQuery falhou", "err", err)
