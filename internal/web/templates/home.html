@@ -132,7 +132,7 @@
     {{range .Feed}}
     <li class="card match">
       <span class="map">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
-      <span class="what"><b>{{mapName .Map}}</b><small>{{source .DataSource}} · {{$d.Ago .At}}</small></span>
+      <span class="what"><a class="mlink" href="/partida/{{.MatchID}}"><b>{{mapName .Map}}</b></a><small>{{source .DataSource}} · {{$d.Ago .At}} · <a href="/partida/{{.MatchID}}">ver partida</a></small></span>
       <span class="res {{.Outcome}}">{{.MyScore}}–{{.TheirScore}}<small>{{outcome .Outcome}}</small></span>
       <span class="who">
         {{range .Players}}{{$p := $d.Player .ID}}

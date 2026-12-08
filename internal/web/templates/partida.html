@@ -1,0 +1,46 @@
+{{define "partida"}}{{template "head" .}}
+{{$d := .}}{{$m := .Match}}
+<div class="intro">
+  <p class="crumb"><a href="/">Início</a></p>
+  <h1>{{mapName $m.First.Map}}{{with index $m.Sides 0}} · {{.MyScore}}–{{.TheirScore}}{{end}}</h1>
+  <p class="mix-meta">
+    {{with index $m.Sides 0}}<span class="tag res-{{.Outcome}}">{{outcome .Outcome}}</span>{{end}}
+    {{if $m.OT}}<span class="tag">prorrogação</span>{{end}}
+    <span>{{source $m.First.DataSource}}</span>
+    <span>{{dt $m.First.FinishedAt}}</span>
+    <a href="https://leetify.com/app/match-details/{{$m.ID}}" rel="noopener">View on Leetify</a>
+  </p>
+</div>
+
+{{range $m.Sides}}
+<section class="card match-side">
+  {{if gt (len $m.Sides) 1}}<div class="card-head"><h2>{{outcome .Outcome}} · {{.MyScore}}–{{.TheirScore}}</h2></div>{{end}}
+  <div class="table-wrap">
+  <table class="match-table">
+    <thead><tr><th scope="col">Jogador</th><th scope="col">K</th><th scope="col">D</th><th scope="col">A</th><th scope="col">ADR</th><th scope="col">HS%</th><th scope="col">Rating</th><th scope="col">Multi</th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <th scope="row"><a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.P.Name}}</span></a></th>
+        <td>{{.M.Kills}}</td><td>{{.M.Deaths}}</td><td>{{.M.Assists}}</td>
+        <td>{{printf "%.0f" .ADR}}</td><td>{{printf "%.0f" .HS}}%</td>
+        <td>{{signed .M.Rating 2}}</td>
+        <td>{{if gt .M.Multi5k 0}}<span class="badge">ACE</span> {{end}}{{if gt .M.Multi4k 0}}{{.M.Multi4k}}×4K {{end}}{{if gt .M.Multi3k 0}}{{.M.Multi3k}}×3K{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+
+{{if $m.Opps}}
+<section aria-labelledby="h-opp">
+  <div class="sec-head"><h2 id="h-opp">Do outro lado</h2></div>
+  <ul class="chips opp-list">
+    {{range $m.Opps}}<li>{{if .Friend}}<a class="chip" href="/player/{{.Friend.ID}}">{{.Friend.Name}}</a>{{else}}<a class="chip{{if .Banned}} banned{{end}}" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow">{{.Name}}{{if .Banned}} 🔨{{end}}</a>{{end}}</li>{{end}}
+  </ul>
+  <p class="note">🔨 levou ban da Steam depois da partida.</p>
+</section>
+{{end}}
+{{template "foot" .}}{{end}}

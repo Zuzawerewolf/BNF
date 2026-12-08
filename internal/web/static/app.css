@@ -4549,3 +4549,65 @@ a.mp:hover span:last-child {
   color: var(--ink-2);
   font-weight: 600;
 }
+
+/* Partida */
+.match-side {
+  margin-top: var(--s4);
+  padding-bottom: var(--s2);
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.match-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.match-table th,
+.match-table td {
+  padding: 8px var(--s3);
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.match-table th[scope="row"],
+.match-table thead th:first-child {
+  text-align: left;
+}
+.match-table thead th {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.match-table tr:last-child th,
+.match-table tr:last-child td {
+  border-bottom: 0;
+}
+.tag.res-win {
+  background: color-mix(in oklab, var(--win) 18%, transparent);
+  color: var(--win);
+}
+.tag.res-loss {
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--loss);
+}
+.opp-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: 0;
+  list-style: none;
+}
+.chip.banned {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
+.mlink {
+  color: inherit;
+  text-decoration: none;
+}
+.mlink:hover b {
+  text-decoration: underline;
+}

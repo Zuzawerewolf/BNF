@@ -91,6 +91,7 @@ type pageData struct {
 
 	Playing []*stats.Player
 	Fact    *facts.Fact
+	Match   *matchView
 	Banned  []stats.BannedOpp
 
 	Mixes    []mix.Mix

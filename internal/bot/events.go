@@ -174,7 +174,7 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 		if len(it.Players) >= 3 {
 			who = v.ByID[it.Players[0].ID]
 			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
-			emit(key, 2, partyText(v, it), 0)
+			emit(key, 2, partyText(v, it, site), 0)
 		}
 	}
 
@@ -183,27 +183,38 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 	return out
 }
 
-func partyText(v *stats.View, it stats.FeedItem) string {
+func partyText(v *stats.View, it stats.FeedItem, site string) string {
 	names := make([]string, 0, len(it.Players))
 	for _, fp := range it.Players {
 		names = append(names, "<b>"+esc(v.ByID[fp.ID].Name)+"</b>")
 	}
 	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
-	verb := map[string]string{"win": "ganharam", "loss": "perderam", "tie": "empataram"}[it.Outcome]
 	top := v.ByID[it.Players[0].ID]
-	line := fmt.Sprintf("%s jogaram juntos e %s na %s, %d a %d.", who, verb, esc(web.MapName(it.Map)), it.MyScore, it.TheirScore)
-	if it.Outcome == "win" {
-		line += fmt.Sprintf(" Quem carregou: <b>%s</b> (%d/%d).", esc(top.Name), it.Players[0].Kills, it.Players[0].Deaths)
-	} else if it.Outcome == "loss" {
-		line += " Faz parte, bora pra próxima 🐾"
+	ot := it.MyScore+it.TheirScore > 24
+	list := partyTie
+	switch {
+	case it.Outcome == "win" && ot:
+		list = partyWinOT
+	case it.Outcome == "win":
+		list = partyWin
+	case it.Outcome == "loss" && ot:
+		list = partyLossOT
+	case it.Outcome == "loss":
+		list = partyLoss
 	}
+	line := strings.NewReplacer(
+		"{who}", who,
+		"{map}", esc(web.MapName(it.Map)),
+		"{score}", fmt.Sprintf("%d a %d", it.MyScore, it.TheirScore),
+		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.Name), it.Players[0].Kills, it.Players[0].Deaths),
+	).Replace(pick(list, it.MatchID))
 	kd := make([]string, 0, len(it.Players))
 	for _, fp := range it.Players {
 		kd = append(kd, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
 	}
 	line += "\n" + strings.Join(kd, " · ")
 	if it.MatchID != "" {
-		line += fmt.Sprintf("\n📊 <a href=\"https://leetify.com/app/match-details/%s\">Ver a partida no Leetify</a>", url.PathEscape(it.MatchID))
+		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}
 	return line
 }

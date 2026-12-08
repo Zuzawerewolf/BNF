@@ -42,6 +42,8 @@ const (
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
 
+var matchPath = regexp.MustCompile(`^[A-Za-z0-9-]{6,80}$`)
+
 type asset struct {
 	body   []byte
 	gz     []byte
@@ -305,6 +307,24 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 			if err := add(d.Path, "mix", d, 200); err != nil {
 				return err
 			}
+		}
+	}
+
+	seen := map[string]bool{}
+	for _, it := range v.Feed {
+		if seen[it.MatchID] || !matchPath.MatchString(it.MatchID) {
+			continue
+		}
+		seen[it.MatchID] = true
+		mv := buildMatch(v, it.MatchID)
+		if mv == nil {
+			continue
+		}
+		d := base
+		d.Path, d.Title, d.Match = "/partida/"+it.MatchID, MapName(it.Map), mv
+		d.Desc = fmt.Sprintf("Partida da matilha em %s, %d a %d.", MapName(it.Map), it.MyScore, it.TheirScore)
+		if err := add(d.Path, "partida", d, 200); err != nil {
+			return err
 		}
 	}
 
