@@ -3,6 +3,7 @@ package bot
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"strings"
 	"time"
 
@@ -195,6 +196,14 @@ func partyText(v *stats.View, it stats.FeedItem) string {
 		line += fmt.Sprintf(" Quem carregou: <b>%s</b> (%d/%d).", esc(top.Name), it.Players[0].Kills, it.Players[0].Deaths)
 	} else if it.Outcome == "loss" {
 		line += " Faz parte, bora pra próxima 🐾"
+	}
+	kd := make([]string, 0, len(it.Players))
+	for _, fp := range it.Players {
+		kd = append(kd, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
+	}
+	line += "\n" + strings.Join(kd, " · ")
+	if it.MatchID != "" {
+		line += fmt.Sprintf("\n📊 <a href=\"https://leetify.com/app/match-details/%s\">Ver a partida no Leetify</a>", url.PathEscape(it.MatchID))
 	}
 	return line
 }
