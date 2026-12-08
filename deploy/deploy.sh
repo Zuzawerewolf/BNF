@@ -39,68 +39,6 @@ fi
 exec 9>"$BNF_HOME/deploy.lock"
 flock -n 9 || { echo "outro deploy em andamento"; exit 0; }
 
-git -C "$SRC" fetch -q origin "$BNF_BRANCH"
-remote=$(git -C "$SRC" rev-parse "origin/$BNF_BRANCH")
-running=$(docker ps --filter label=bnf.app=1 --format '{{.Label "bnf.rev"}}' | head -1)
-tag="bnf-site:${remote:0:12}"
-if [ "${1:-}" != "--force" ] && [ "$remote" = "$running" ]; then
-  aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
-  exit 0
-fi
-git -C "$SRC" checkout -q --detach "$remote"
-echo "construindo $tag"
-docker build -q -t "$tag" "$SRC" >/dev/null
-
-if [ "$(docker inspect -f '{{.State.Running}}' bnf-net 2>/dev/null)" != true ]; then
-  docker rm -f bnf-net >/dev/null 2>&1 || true
-  docker tag "$tag" bnf-site:net
-  docker network inspect bnf >/dev/null 2>&1 || docker network create bnf >/dev/null
-  # A rede pode ter sido recriada: reaplica o firewall dela (cópia instalada, nunca a do repo).
-  if [ -x /usr/local/sbin/bnf-egress ]; then sudo -n /usr/local/sbin/bnf-egress >/dev/null || echo "aviso: bnf-egress falhou" >&2; fi
-  docker run -d --name bnf-net --network bnf -p "$BNF_PUBLISH" "${HARDEN[@]}" \
-    --memory 16m --pids-limit 16 --no-healthcheck bnf-site:net -pause >/dev/null
-fi
-
-old=$(docker ps -a --filter label=bnf.app=1 --format '{{.Names}}')
-new=bnf-a health=127.0.0.1:8191
-if echo "$old" | grep -qx bnf-a; then new=bnf-b health=127.0.0.1:8192; fi
-docker rm -f "$new" >/dev/null 2>&1 || true
-
-mkdir -p "$STATE"
-docker run -d --name "$new" \
-  --label bnf.app=1 --label "bnf.rev=$remote" \
-  --network container:bnf-net "${HARDEN[@]}" \
-  --memory 256m --pids-limit 256 \
-  --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data \
-  -v "$STATE:/data" \
-  "$tag" >/dev/null
-
-status=starting
-for _ in $(seq 1 90); do
-  status=$(docker inspect -f '{{.State.Health.Status}}' "$new" 2>/dev/null || echo gone)
-  [ "$status" = healthy ] && break
-  if [ "$status" = gone ] || [ "$(docker inspect -f '{{.State.Running}}' "$new")" != true ]; then
-    break
-  fi
-  sleep 1
-done
-if [ "$status" != healthy ]; then
-  echo "versão nova não ficou saudável ($status); mantendo a anterior" >&2
-  docker logs --tail 30 "$new" >&2 || true
-  docker rm -f "$new" >/dev/null
-  exit 1
-fi
-
-for c in $old; do
-  [ "$c" = "$new" ] && continue
-  docker stop -t 20 "$c" >/dev/null && docker rm "$c" >/dev/null
-done
-echo "no ar: $new (${remote:0:12})"
-aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
-
-# Guarda as 3 imagens mais novas para rollback rápido; bnf-site:net fica.
-docker images bnf-site --format '{{.Tag}}' | grep -vx net | tail -n +4 | sed 's/^/bnf-site:/' | xargs -r docker rmi >/dev/null 2>&1 || true
-
 # aviso_ip é o endereço da VPN da casa, ou o da interface WireGuard wg*.
 # wt0 e tailscale ficam de fora: é por ali que o site público sai.
 aviso_ip() {
@@ -173,3 +111,65 @@ aviso_sobe() {
   fi
   echo "aviso na VPN ${ip}:8791"
 }
+
+git -C "$SRC" fetch -q origin "$BNF_BRANCH"
+remote=$(git -C "$SRC" rev-parse "origin/$BNF_BRANCH")
+running=$(docker ps --filter label=bnf.app=1 --format '{{.Label "bnf.rev"}}' | head -1)
+tag="bnf-site:${remote:0:12}"
+if [ "${1:-}" != "--force" ] && [ "$remote" = "$running" ]; then
+  aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
+  exit 0
+fi
+git -C "$SRC" checkout -q --detach "$remote"
+echo "construindo $tag"
+docker build -q -t "$tag" "$SRC" >/dev/null
+
+if [ "$(docker inspect -f '{{.State.Running}}' bnf-net 2>/dev/null)" != true ]; then
+  docker rm -f bnf-net >/dev/null 2>&1 || true
+  docker tag "$tag" bnf-site:net
+  docker network inspect bnf >/dev/null 2>&1 || docker network create bnf >/dev/null
+  # A rede pode ter sido recriada: reaplica o firewall dela (cópia instalada, nunca a do repo).
+  if [ -x /usr/local/sbin/bnf-egress ]; then sudo -n /usr/local/sbin/bnf-egress >/dev/null || echo "aviso: bnf-egress falhou" >&2; fi
+  docker run -d --name bnf-net --network bnf -p "$BNF_PUBLISH" "${HARDEN[@]}" \
+    --memory 16m --pids-limit 16 --no-healthcheck bnf-site:net -pause >/dev/null
+fi
+
+old=$(docker ps -a --filter label=bnf.app=1 --format '{{.Names}}')
+new=bnf-a health=127.0.0.1:8191
+if echo "$old" | grep -qx bnf-a; then new=bnf-b health=127.0.0.1:8192; fi
+docker rm -f "$new" >/dev/null 2>&1 || true
+
+mkdir -p "$STATE"
+docker run -d --name "$new" \
+  --label bnf.app=1 --label "bnf.rev=$remote" \
+  --network container:bnf-net "${HARDEN[@]}" \
+  --memory 256m --pids-limit 256 \
+  --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data \
+  -v "$STATE:/data" \
+  "$tag" >/dev/null
+
+status=starting
+for _ in $(seq 1 90); do
+  status=$(docker inspect -f '{{.State.Health.Status}}' "$new" 2>/dev/null || echo gone)
+  [ "$status" = healthy ] && break
+  if [ "$status" = gone ] || [ "$(docker inspect -f '{{.State.Running}}' "$new")" != true ]; then
+    break
+  fi
+  sleep 1
+done
+if [ "$status" != healthy ]; then
+  echo "versão nova não ficou saudável ($status); mantendo a anterior" >&2
+  docker logs --tail 30 "$new" >&2 || true
+  docker rm -f "$new" >/dev/null
+  exit 1
+fi
+
+for c in $old; do
+  [ "$c" = "$new" ] && continue
+  docker stop -t 20 "$c" >/dev/null && docker rm "$c" >/dev/null
+done
+echo "no ar: $new (${remote:0:12})"
+aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
+
+# Guarda as 3 imagens mais novas para rollback rápido; bnf-site:net fica.
+docker images bnf-site --format '{{.Tag}}' | grep -vx net | tail -n +4 | sed 's/^/bnf-site:/' | xargs -r docker rmi >/dev/null 2>&1 || true
