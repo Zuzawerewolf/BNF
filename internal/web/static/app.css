@@ -4730,3 +4730,38 @@ a.mp:hover span:last-child {
 .pro-grid .rank-card h2 {
   font-size: 1.1rem;
 }
+
+/* Fun fact: um por vez. */
+.fact .fact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fact-n {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.fact .fact-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fact .fact-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+.fact-emoji {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.fact [data-fact-next] {
+  justify-self: start;
+  margin-top: var(--s2);
+}
+.fact .fact-list li[hidden] {
+  display: none;
+}

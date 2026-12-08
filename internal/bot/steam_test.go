@@ -79,7 +79,7 @@ func TestFactTextIsNotForced(t *testing.T) {
 	ft := &fakeTelegram{}
 	b, _, _ := subBot(t, ft)
 	got := b.factText(b.view)
-	if !strings.HasPrefix(got, "💡 <b>Fun fact</b>") {
+	if !strings.Contains(got, " <b>Fun fact</b>\n") {
 		t.Fatalf("fato: %s", got)
 	}
 	if b.factText(b.view) == got && len(facts.All(b.view, time.Now(), func(s string) string { return s })) > 1 {

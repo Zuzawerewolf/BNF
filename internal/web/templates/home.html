@@ -4,7 +4,11 @@
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
   {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{if $p.Lobby}} <a class="lobby" href="/lobby/{{$p.ID}}?l={{$p.Lobby}}" title="Entrar no lobby pela Steam">entrar no lobby</a>{{end}}{{end}}</span></p>{{end}}
-  {{with .Facts}}<div class="card fact"><span class="k">Fun facts do dia</span><ul>{{range .}}<li>{{range .Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+  {{with .Facts}}<div class="card fact" data-facts>
+    <div class="fact-head"><span class="k">Fun fact</span>{{if gt (len .) 1}}<span class="fact-n" data-fact-n hidden>1 de {{len .}}</span>{{end}}</div>
+    <ul class="fact-list">{{range $i, $f := .}}<li data-fact{{if $i}} hidden{{end}}><span class="fact-emoji" aria-hidden="true">{{$f.Emoji}}</span><span>{{range $f.Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></li>{{end}}</ul>
+    {{if gt (len .) 1}}<button type="button" class="act" data-fact-next hidden>🎲 Outro fato</button>{{end}}
+  </div>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
     {{if gt (len .V.Players) 14}}<span class="av more">+{{sub (len .V.Players) 14}}</span>{{end}}

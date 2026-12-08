@@ -438,3 +438,22 @@
   reveal();
   window.addEventListener("hashchange", reveal);
 })();
+
+// Fun facts da home: um por vez, o botão passa para o próximo e volta ao primeiro no fim.
+(function () {
+  var box = document.querySelector("[data-facts]");
+  if (!box) return;
+  var items = Array.prototype.slice.call(box.querySelectorAll("[data-fact]"));
+  var next = box.querySelector("[data-fact-next]");
+  var count = box.querySelector("[data-fact-n]");
+  if (!next || items.length < 2) return;
+  var at = 0;
+  next.hidden = false;
+  if (count) count.hidden = false;
+  next.addEventListener("click", function () {
+    items[at].hidden = true;
+    at = (at + 1) % items.length;
+    items[at].hidden = false;
+    if (count) count.textContent = at + 1 + " de " + items.length;
+  });
+})();
