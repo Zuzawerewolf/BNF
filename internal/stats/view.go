@@ -286,6 +286,12 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	for id, sc := range ComputeScores(scored) {
 		v.ByID[id].Score = sc
 	}
+	for _, p := range v.Players {
+		p.HLTV1, p.ADR = hltv1(p.Matches)
+	}
+	for _, p := range v.Companions {
+		p.HLTV1, p.ADR = hltv1(p.Matches)
+	}
 	v.Rankings = append(BuildRankings(v.Available()), BuildSteamRankings(v.Players)...)
 	if r := v.Ranking("nota"); r != nil {
 		for i, e := range r.Entries {
@@ -306,12 +312,6 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		}
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
-	for _, p := range v.Players {
-		p.HLTV1, p.ADR = hltv1(p.Matches)
-	}
-	for _, p := range v.Companions {
-		p.HLTV1, p.ADR = hltv1(p.Matches)
-	}
 	v.Feed = buildFeed(v)
 	v.Banned = buildBannedOpps(v, s)
 	v.Duos = buildDuos(v)

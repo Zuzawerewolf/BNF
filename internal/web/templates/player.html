@@ -29,7 +29,7 @@
 {{$pr := $p.Profile}}
 <section aria-label="Ranks">
   <div class="kpis">
-    <div class="card kpi"><span class="k">Nota do Grupo <span class="tag ours">nossa</span></span><span class="v">{{fmt $p.ScoreValue 0 1}}</span>{{if lowdata $p}}<small>poucas partidas, nota instável</small>{{end}}</div>
+    <div class="card kpi"><span class="k">Nota do Grupo <span class="tag ours">BNF 1.0</span></span><span class="v">{{fmt $p.ScoreValue 0 1}}</span>{{if lowdata $p}}<small>poucas partidas, nota instável</small>{{end}}</div>
     <div class="card kpi"><span class="k">Premier</span><span class="v">{{template "prem" $pr.Ranks.Premier}}</span></div>
     <div class="card kpi"><span class="k">Leetify Rating</span><span class="v">{{signed $pr.Ranks.Leetify 2}}</span></div>
     <div class="card kpi"><span class="k">FACEIT Elo</span><span class="v">{{int $pr.Ranks.FaceitElo}}</span></div>
@@ -66,7 +66,7 @@
 {{if .Ours}}
 <section aria-labelledby="h-ours">
   <div class="card">
-    <div class="card-head"><h2 id="h-ours">Nas partidas recentes</h2><span class="tag ours">nossa conta</span></div>
+    <div class="card-head"><h2 id="h-ours">Nas partidas recentes</h2><span class="tag ours">BNF 1.0</span></div>
     <div class="grid-stats">
       {{range .Ours}}<div><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>{{if eq .Cmp "up"}}<small class="cmp up">melhor que a média</small>{{else if eq .Cmp "down"}}<small class="cmp down">pior que a média</small>{{end}}</div>{{end}}
       <div><span class="k">Sequência</span><span class="v">{{streak $p.Streak}}</span></div>

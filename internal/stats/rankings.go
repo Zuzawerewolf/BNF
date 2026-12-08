@@ -96,7 +96,7 @@ var Rankings = []RankingDef{
 	{ID: "trades", Title: "Trade Kill Success", Field: "stats.trade_kills_success_percentage", Desc: true, Unit: UnitPercent, Digits: 1,
 		Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
 	{ID: "hltv1", Title: "HLTV Rating 1.0", Ours: true, Field: "fórmula pública do HLTV 1.0 (/matches)", Desc: true, Unit: UnitPlain, Digits: 2,
-		Note: "Conta nossa com a fórmula aberta do HLTV 1.0 nas partidas recentes. O 2.0 tem fórmula fechada.",
+		Note: "Conta do BNF com a fórmula aberta do HLTV 1.0 nas partidas recentes. O 2.0 tem fórmula fechada.",
 		Get:  func(p *Player) *float64 { return p.HLTV1 }},
 	{ID: "adr", Title: "ADR", Ours: true, Field: "Σ dano ÷ Σ rounds (/matches)", Desc: true, Unit: UnitPlain, Digits: 1,
 		Note: "Dano médio por round nas partidas recentes.",

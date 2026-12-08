@@ -98,18 +98,19 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 		}
 		key := "lead:" + id + ":" + lead.ID
 		var text string
+		lb, pb := "<b>"+esc(lead.Name)+"</b>", "<b>"+esc(v.ByID[prev].Name)+"</b>"
 		switch id {
 		case "nota":
-			text = fill(pick(memeLeader, key), lead.Name, "", "") + fmt.Sprintf(" Passou %s na Nota do Grupo.", "<b>"+esc(v.ByID[prev].Name)+"</b>")
+			text = fmt.Sprintf("🐺 Mudança de alfa: %s passou %s e assumiu o topo da Nota do Grupo.", lb, pb)
 		case "aim":
-			text = fill(pick(memeLeaderAim, key), lead.Name, "", "")
+			text = fmt.Sprintf("🎯 %s passou %s e agora tem o maior Aim da matilha.", lb, pb)
 		case "premier":
-			text = fill(pick(memeLeaderPremier, key), lead.Name, "", "") + " (" + web.FormatValue(r.Entries[0].Value, stats.UnitPremier, 0) + ")"
+			text = fmt.Sprintf("📈 %s passou %s e tem o Premier mais alto da matilha (%s).", lb, pb, web.FormatValue(r.Entries[0].Value, stats.UnitPremier, 0))
 		case "flash_friend":
-			text = fill(pick(memeLeaderFlashFriend, key), lead.Name, "", "")
+			text = fmt.Sprintf("🔦 %s passou %s em Teammates Flashed per Flashbang. Avisa antes de soltar a flash.", lb, pb)
 		default:
 			def := stats.RankingByID(id)
-			text = fmt.Sprintf("Novo primeiro lugar em %s: <b>%s</b>.", esc(def.Title), esc(lead.Name))
+			text = fmt.Sprintf("Novo topo em %s: %s passou %s.", esc(def.Title), lb, pb)
 		}
 		who = lead
 		emit(key, 2, text+link(lead), leaderCooldown)

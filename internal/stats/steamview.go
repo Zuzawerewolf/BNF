@@ -119,31 +119,22 @@ func buildBannedOpps(v *View, s *store.Snapshot) []BannedOpp {
 	return out
 }
 
-// hltv1 é o HLTV Rating 1.0, que tem fórmula pública, somando as partidas recentes.
-// O 2.0 usa KAST e impacto com pesos que a HLTV não publica, então fica de fora.
+// hltv1 devolve o HLTV Rating 1.0 (o mesmo da Nota do Grupo, função HLTV) e o ADR
+// das partidas recentes. ADR só com 5 partidas ou mais.
 func hltv1(ms []store.PlayerMatch) (rating, adr *float64) {
-	const avgKPR, avgSPR, avgRMK = 0.679, 0.317, 1.277
-	var kills, deaths, rounds, dmg, mk int
-	n := 0
+	rating = HLTV(ms)
+	var rounds, dmg, n int
 	for _, m := range ms {
 		if m.Rounds <= 0 {
 			continue
 		}
 		n++
-		kills += m.Kills
-		deaths += m.Deaths
 		rounds += m.Rounds
 		dmg += m.Damage
-		mk += m.Multi1k + 4*m.Multi2k + 9*m.Multi3k + 16*m.Multi4k + 25*m.Multi5k
 	}
-	if n < 5 || rounds == 0 {
-		return nil, nil
+	if n >= 5 && rounds > 0 {
+		a := float64(dmg) / float64(rounds)
+		adr = &a
 	}
-	r := float64(rounds)
-	kr := float64(kills) / r / avgKPR
-	sr := float64(rounds-deaths) / r / avgSPR
-	mr := float64(mk) / r / avgRMK
-	h := (kr + 0.7*sr + mr) / 2.7
-	a := float64(dmg) / r
-	return &h, &a
+	return rating, adr
 }

@@ -19,7 +19,7 @@ A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF
 
 - O logo "Data provided by Leetify" leva para leetify.com, na versão preta no tema claro e na branca no escuro, sem alterações.
 - Toda página de jogador tem o link **View on Leetify**.
-- As métricas do Leetify aparecem com o nome em inglês e o valor como a API entrega, sem reescalar nem recalcular. O que é conta nossa (Nota do Grupo, K/D recente, aces, mapas, duplas) leva a marca `nossa`.
+- As métricas do Leetify aparecem com o nome em inglês e o valor como a API entrega, sem reescalar nem recalcular. O que é conta nossa (Nota do Grupo, HLTV Rating 1.0, ADR, K/D recente, aces, mapas, duplas) leva a marca `BNF 1.0`. O que vem da Steam leva a marca `Steam`.
 - O cache dura no máximo 8 horas. Perfil que fica privado ou some da API é apagado na busca seguinte, e não guardamos histórico.
 
 ## Nota do Grupo

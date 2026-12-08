@@ -34,7 +34,7 @@
         </div>
         {{range .Metrics}}
         <div class="ix-panel" data-panel="{{.ID}}"{{if not .On}} hidden{{end}}>
-          <h3 class="ix-ph">{{.Label}}{{if .Ours}} <span class="tag ours">nossa</span>{{end}}</h3>
+          <h3 class="ix-ph">{{.Label}}{{if .Ours}} <span class="tag ours">BNF 1.0</span>{{end}}</h3>
           <div class="ix-scroll">{{.Svg}}</div>
           {{range .Sums}}{{if .Items}}<dl class="ix-sums" data-sum="{{.N}}"{{if not .On}} hidden{{end}}>{{range .Items}}<div><dt>{{.K}}</dt><dd class="{{.Cls}}">{{.V}}</dd><small>{{.Sub}}</small></div>{{end}}</dl>{{end}}{{end}}
         </div>
@@ -59,7 +59,7 @@
       <div class="card">
         <div class="card-head"><h2 id="h-ix-ct">CT vs T</h2></div>
         {{if .CT}}<div class="ix-block"><h3>Leetify Rating no perfil</h3>{{.CT}}<p class="ix-cap2">traço = média da matilha</p></div>{{end}}
-        {{if .CTOurs}}<div class="ix-block"><h3>Nas partidas <span class="tag ours">nossa</span></h3>{{.CTOurs}}<p class="ix-cap2">média do rating de cada lado nas partidas do /matches</p></div>{{end}}
+        {{if .CTOurs}}<div class="ix-block"><h3>Nas partidas <span class="tag ours">BNF 1.0</span></h3>{{.CTOurs}}<p class="ix-cap2">média do rating de cada lado nas partidas do /matches</p></div>{{end}}
       </div>
     </section>
     {{end}}
@@ -79,7 +79,7 @@
       <div class="card">
         <div class="card-head"><h2 id="h-ix-util">Utility</h2><span class="meta">tudo do perfil do Leetify</span></div>
         {{if .Util}}<ul class="ix-tiles">{{range .Util}}{{template "ix-tile" .}}{{end}}</ul>{{end}}
-        {{if .Nades}}<div class="ix-block"><h3>Granadas por partida <span class="tag ours">nossa</span></h3>{{.Nades}}</div>{{end}}
+        {{if .Nades}}<div class="ix-block"><h3>Granadas por partida <span class="tag ours">BNF 1.0</span></h3>{{.Nades}}</div>{{end}}
       </div>
     </section>
     {{end}}
@@ -108,7 +108,7 @@
     {{if .Multi}}
     <section aria-labelledby="h-ix-multi">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-multi">Multi-kills</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-multi">Multi-kills</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Multi}}</div>
         <p class="note">Quantos rounds terminaram com 1, 2, 3, 4 ou 5 kills do jogador, somando as partidas.</p>
       </div>
@@ -118,7 +118,7 @@
     {{if .Maps}}
     <section aria-labelledby="h-ix-maps">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-maps">Mapas</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-maps">Mapas</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Maps}}</div>
         <p class="note">Até os 8 mapas com mais partidas. No aproveitamento, a linha no meio marca 50%.</p>
       </div>
@@ -128,7 +128,7 @@
     {{if .Modes}}
     <section aria-labelledby="h-ix-modes">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-modes">Por modo de jogo</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-modes">Por modo de jogo</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Modes}}</div>
       </div>
     </section>
@@ -137,7 +137,7 @@
     {{if .Heat}}
     <section aria-labelledby="h-ix-heat">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-heat">Quando joga</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-heat">Quando joga</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Heat}}</div>
         <p class="note">Dia da semana e faixa de horário, no horário de Brasília. Quanto mais forte a cor, mais partidas (ou mais longe de 50% e de zero).</p>
       </div>
@@ -147,7 +147,7 @@
     {{if .Mates}}
     <section aria-labelledby="h-ix-mates">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-mates">Duplas</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-mates">Duplas</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{template "ix-tabs" .Mates}}</div>
       </div>
     </section>
@@ -156,7 +156,7 @@
     {{if .Seq}}
     <section aria-labelledby="h-ix-seq">
       <div class="card">
-        <div class="card-head"><h2 id="h-ix-seq">Sequência de resultados</h2><span class="tag ours">nossa conta</span></div>
+        <div class="card-head"><h2 id="h-ix-seq">Sequência de resultados</h2><span class="tag ours">BNF 1.0</span></div>
         <div class="ix-body">{{.Seq}}
           <p class="ix-cap2"><i class="sw w"></i>vitória <i class="sw l"></i>derrota <i class="sw t"></i>empate · da mais antiga (canto de cima) para a mais nova</p>
         </div>
@@ -183,7 +183,7 @@
           {{if .Few}}<p class="note">Foram só {{.Count}} {{plural .Count "partida" "partidas"}}, então não dá para concluir muita coisa dessas comparações.</p>{{end}}
           <div class="table-wrap ix-cmp">
             <table>
-              <caption class="ix-cap2">Com banido contra sem banido, nas partidas do jogador <span class="tag ours">nossa conta</span></caption>
+              <caption class="ix-cap2">Com banido contra sem banido, nas partidas do jogador <span class="tag ours">BNF 1.0</span></caption>
               <thead><tr><th scope="col"></th><th scope="col">Com banido</th><th scope="col">Sem banido</th></tr></thead>
               <tbody>{{range .Cmp}}<tr><th scope="row">{{.Label}}</th><td{{if eq .Better "with"}} class="ix-good"{{end}}>{{.With}}</td><td{{if eq .Better "without"}} class="ix-good"{{end}}>{{.Without}}</td></tr>{{end}}</tbody>
             </table>

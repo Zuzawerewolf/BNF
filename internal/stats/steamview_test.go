@@ -40,3 +40,22 @@ func TestBannedOpps(t *testing.T) {
 		t.Fatalf("banidos: %+v", got)
 	}
 }
+
+func TestHLTVAndADRRanked(t *testing.T) {
+	var ms []store.PlayerMatch
+	for range 5 {
+		ms = append(ms, store.PlayerMatch{Kills: 20, Deaths: 15, Rounds: 24, Damage: 2400, Multi1k: 8, Multi2k: 4, Multi3k: 1})
+	}
+	h, a := hltv1(ms)
+	if h == nil || a == nil || *a != 100 || *h != *HLTV(ms) {
+		t.Fatalf("hltv %v adr %v", h, a)
+	}
+	p := &Player{ID: "a", Name: "A", Matches: ms}
+	p.HLTV1, p.ADR = hltv1(ms)
+	r := BuildRankings([]*Player{p})
+	for _, x := range r {
+		if (x.Def.ID == "hltv1" || x.Def.ID == "adr") && len(x.Entries) != 1 {
+			t.Fatalf("rank %s vazio", x.Def.ID)
+		}
+	}
+}

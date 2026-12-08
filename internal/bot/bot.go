@@ -772,7 +772,7 @@ func rankText(v *stats.View, id string, n int, site string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "<b>%s</b>", esc(r.Def.Title))
 	if r.Def.Ours {
-		sb.WriteString(" (conta nossa)")
+		sb.WriteString(" (BNF 1.0)")
 	}
 	if r.Def.Steam {
 		sb.WriteString(" (Steam)")

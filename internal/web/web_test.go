@@ -353,7 +353,7 @@ func TestInsightsSectionAndBans(t *testing.T) {
 	one := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
 	for _, want := range []string{`data-ix`, `Partida a partida`, `data-metric="rating"`, `Rating por área`, `CT vs T`,
 		"média da matilha", "Partidas com banido", "só informa que a partida teve algum jogador banido", "Multi-kills", "Quando joga", "Sequência de resultados",
-		"não dá para tirar uma partida marcada como cheater delas", `<span class="tag ours">nossa</span>`} {
+		"não dá para tirar uma partida marcada como cheater delas", `<span class="tag ours">BNF 1.0</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("perfil sem %q", want)
 		}
@@ -468,5 +468,14 @@ func TestLobbyRedirect(t *testing.T) {
 	}
 	if !strings.Contains(get(s, "GET", "/").Body.String(), "Fun fact do dia") {
 		t.Error("home sem o fun fact do dia")
+	}
+}
+
+func TestRanksPageHasHLTVAndADR(t *testing.T) {
+	body := get(site(t), "GET", "/ranks").Body.String()
+	for _, id := range []string{`id="hltv1"`, `id="adr"`, `id="horas2w"`} {
+		if !strings.Contains(body, id) {
+			t.Errorf("página de ranks sem %s", id)
+		}
 	}
 }

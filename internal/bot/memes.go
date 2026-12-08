@@ -9,22 +9,6 @@ import (
 // Métrica do Leetify aparece sempre com o nome original.
 
 var (
-	memeLeader = []string{
-		"{n} é o novo primeiro da Nota do Grupo 🐾",
-		"Troca no topo: {n} assumiu o primeiro lugar da Nota do Grupo.",
-	}
-	memeLeaderAim = []string{
-		"{n} agora tem o maior Aim da matilha.",
-		"Novo primeiro em Aim na matilha: {n}.",
-	}
-	memeLeaderPremier = []string{
-		"{n} tem agora o Premier mais alto da matilha.",
-		"Premier mais alto da matilha mudou de dono: {n}.",
-	}
-	memeLeaderFlashFriend = []string{
-		"{n} passou a liderar Teammates Flashed per Flashbang. Avisa antes de soltar a flash.",
-		"Novo primeiro em Teammates Flashed per Flashbang: {n}.",
-	}
 	memeLossStreak = []string{
 		"{n} vem de {x} derrotas seguidas.",
 		"{x} derrotas seguidas pro {n}. A próxima vira.",
@@ -46,7 +30,7 @@ var (
 		"{n} chegou aos {x} no Premier 🐾",
 	}
 	memePodium = []string{
-		"{n} entrou no pódio da Nota do Grupo.",
+		"🏅 {n} entrou no pódio da Nota do Grupo.",
 	}
 )
 

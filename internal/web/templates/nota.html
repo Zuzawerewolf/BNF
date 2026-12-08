@@ -8,7 +8,7 @@
     <table class="formula">
       <thead><tr><th scope="col">Componente e de onde vem</th><th scope="col">Peso</th><th scope="col">Vale 0</th><th scope="col">Vale 100</th></tr></thead>
       <tbody>
-        {{range .Components}}<tr><td><b>{{.Label}}</b>{{if .Ours}} <span class="tag ours">nossa</span>{{end}}<small class="src"><code>{{.Field}}</code></small></td><td>{{printf "%g" .Weight}}×</td><td>{{printf "%g" .Lo}}</td><td>{{printf "%g" .Hi}}</td></tr>{{end}}
+        {{range .Components}}<tr><td><b>{{.Label}}</b>{{if .Ours}} <span class="tag ours">BNF 1.0</span>{{end}}<small class="src"><code>{{.Field}}</code></small></td><td>{{printf "%g" .Weight}}×</td><td>{{printf "%g" .Lo}}</td><td>{{printf "%g" .Hi}}</td></tr>{{end}}
       </tbody>
     </table>
   </div>
@@ -22,7 +22,7 @@
     <p><b>4. Sem Premier.</b> Quem aparece como "sem Premier" perde 30 pontos.</p>
     <p><b>5. Limites.</b> A nota fica entre 10 e 100. Ninguém fica com zero.</p>
     <p>Com menos de 10 partidas no Leetify a nota aparece marcada como instável.</p>
-    <h2>O que é conta nossa</h2>
+    <h2>O que é BNF 1.0</h2>
     <p><b>Premier Peak</b> é o maior Premier que a API mostra: o atual e o de cada partida Premier entre as recentes. O pico de todos os tempos não vem da API, e o site não guarda histórico, então o pico fica limitado a essas partidas. <b>Premier (temporada atual)</b> é o Premier de agora, como o Leetify entrega.</p>
     <p><b>HLTV Rating 1.0</b> não vem do Leetify. Ele é calculado com a fórmula pública do HLTV 1.0, somando as partidas recentes: kills por round, rounds em que o jogador sobreviveu e rounds com várias kills. Uma média de 1.00 é o jogador médio.</p>
     <p><b>Multikills</b> conta, nas partidas recentes, quantos rounds o jogador fechou com 3 kills ou mais, a cada 100 rounds jogados. 8 ou mais a cada 100 vale 100.</p>

@@ -131,7 +131,7 @@ func TestFifaPage(t *testing.T) {
 		}
 		card := body[strings.Index(body, `<figure class="fifa-wrap w-`):]
 		card = card[:strings.Index(card, "</figure>")]
-		for _, want := range []string{`role="img"`, `aria-label="Carta de `, `<span class="tag ours">nossa</span>`, `<dl class="fifa-at">`, `<dt>AIM</dt>`} {
+		for _, want := range []string{`role="img"`, `aria-label="Carta de `, `<span class="tag ours">BNF 1.0</span>`, `<dl class="fifa-at">`, `<dt>AIM</dt>`} {
 			if !strings.Contains(card, want) {
 				t.Errorf("jogador %d: carta sem %q", i, want)
 			}
