@@ -10,7 +10,7 @@ import (
 
 // Tipos de etiqueta nos passos do guia.
 const (
-	PillButton = iota // botão da Perfeitinha
+	PillButton = iota // botão do bot
 	PillCode          // comando para digitar
 	PillTag           // como aparece na mensagem
 )

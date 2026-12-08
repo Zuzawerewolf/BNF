@@ -11,7 +11,7 @@ import (
 func mixGuide(site string) card.Guide {
 	return card.Guide{
 		Title:    "Como marcar um mix",
-		Subtitle: "Tudo é feito pelos botões da Perfeitinha, no grupo.",
+		Subtitle: "Tudo é feito pelos botões do Bad News Furs Bot, no grupo.",
 		Steps: []card.Step{
 			{Title: "Marque o mix", Body: "Horário e mapa são opcionais. Também dá para jogar 2x2, 3x3 ou 4x4.",
 				Pills: []card.Pill{{Text: "/mix hoje 22h", Kind: card.PillCode}, {Text: "/mix 3x3 mirage", Kind: card.PillCode}}},
@@ -32,7 +32,7 @@ func mixGuide(site string) card.Guide {
 func mixNewsGuide(site string) card.Guide {
 	return card.Guide{
 		Title:    "Novidades do mix",
-		Subtitle: "O que mudou na Perfeitinha.",
+		Subtitle: "O que mudou no Bad News Furs Bot.",
 		Steps: []card.Step{
 			{Title: "Capitães escolhem", Body: "Os dois com a maior nota montam os times, escolhendo um por vez.",
 				Pills: []card.Pill{{Text: "Vez de Toberal", Kind: card.PillTag}, {Text: "Kiwa", Kind: card.PillButton}, {Text: "Lucky", Kind: card.PillButton}, {Text: "Dot", Kind: card.PillButton}}},

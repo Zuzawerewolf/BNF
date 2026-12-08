@@ -1,4 +1,4 @@
-// Package card desenha as imagens que a Perfeitinha manda no Telegram, com as cores
+// Package card desenha as imagens que o bot manda no Telegram, com as cores
 // e o jeito dos cards do site. Tudo em PNG, sem navegador: fontes embutidas e
 // formas desenhadas com anti-aliasing pelo golang.org/x/image/vector.
 package card

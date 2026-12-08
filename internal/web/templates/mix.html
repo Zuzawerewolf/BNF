@@ -2,7 +2,7 @@
 {{$d := .}}
 <div class="intro">
   <h1>Mix</h1>
-  <p class="note">O mix se marca no grupo com <code>/mix</code>. A Perfeitinha sorteia times equilibrados pela Nota do Grupo, anota o placar e, com horário marcado, chama a galera 15 minutos antes. Com gente pra 3 ou 4 times, vira mini torneio.</p>
+  <p class="note">O mix se marca no grupo com <code>/mix</code>. O Bad News Furs Bot sorteia times equilibrados pela Nota do Grupo, anota o placar e, com horário marcado, chama a galera 15 minutos antes. Com gente pra 3 ou 4 times, vira mini torneio.</p>
   {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Como marcar</a></p>{{end}}
 </div>
 {{with .MixKings}}
@@ -121,7 +121,7 @@
   {{if .MixClips}}
   <div class="clips">{{range .MixClips}}{{template "sub-card" (dictsub . $d)}}{{end}}</div>
   {{else}}
-  <p class="note">Nenhum ainda. Quem jogou e mandar clipe pra Perfeitinha em até 12 horas depois do sorteio aparece aqui.</p>
+  <p class="note">Nenhum ainda. Quem jogou e mandar clipe pro Bad News Furs Bot em até 12 horas depois do sorteio aparece aqui.</p>
   {{end}}
 </section>
 {{template "foot" .}}{{end}}

@@ -245,7 +245,7 @@ func (b *Bot) submitVideo(ctx context.Context, m, src *Message, title string, v 
 		return
 	}
 	if f.FileSize > tgDownloadMax {
-		o := Out{Text: "Esse vídeo passa de 20 MB, que é o máximo que o Telegram deixa uma bot baixar. Manda pelo formulário do site, que aceita até 90 MB."}
+		o := Out{Text: "Esse vídeo passa de 20 MB, que é o máximo que o Telegram deixa um bot baixar. Manda pelo formulário do site, que aceita até 90 MB."}
 		if u := b.formURL(m.From); u != "" && m.Chat.Type == "private" {
 			o.KB = Keyboard{{{Text: "Mandar pelo site", URL: u}}}
 		}

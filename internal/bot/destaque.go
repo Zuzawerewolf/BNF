@@ -465,7 +465,7 @@ func acharDupla(v *stats.View, arg string, now time.Time) (stats.FeedItem, strin
 			return stats.FeedItem{}, "Uma pessoa só não é dupla, então eu não posto."
 		default:
 			if len(it.Players) >= 3 {
-				return stats.FeedItem{}, "Com 3 ou mais eu posto sozinha quando a partida fecha."
+				return stats.FeedItem{}, "Com 3 ou mais eu posto sozinho quando a partida fecha."
 			}
 		}
 	}

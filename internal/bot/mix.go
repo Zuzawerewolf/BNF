@@ -245,7 +245,7 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 	var kb Keyboard
 	if next := m.Next(); next >= 0 {
 		g := m.Games[next]
-		sb.WriteString("\nPra anotar o placar: <code>/placar 13 9</code>, na ordem do jogo. Se a partida aparecer no Leetify, eu anoto sozinha.")
+		sb.WriteString("\nPra anotar o placar: <code>/placar 13 9</code>, na ordem do jogo. Se a partida aparecer no Leetify, eu anoto sozinho.")
 		kb = append(kb, []Button{
 			{Text: "" + m.Teams[g.A].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:0", id, next)},
 			{Text: "" + m.Teams[g.B].Name + " ganhou", Data: fmt.Sprintf("m:%s:w:%d:1", id, next)},

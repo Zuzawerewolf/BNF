@@ -30,10 +30,10 @@
 {{else}}
 <div class="card empty">
   <svg aria-hidden="true"><use href="#paw"/></svg>
-  {{if $f.Expired}}<h2>Esse link venceu</h2><p>Os links de envio valem 2 horas. Pede outro pra Perfeitinha.</p>
-  {{else}}<h2>Pega seu link com a Perfeitinha</h2><p>O formulário só abre pelo link que a Perfeitinha manda pra quem está no grupo. Assim ninguém de fora posta aqui.</p>{{end}}
-  <p>O jeito mais rápido é mandar o vídeo direto pra ela no Telegram.</p>
-  {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">Abrir a Perfeitinha</a>{{end}}
+  {{if $f.Expired}}<h2>Esse link venceu</h2><p>Os links de envio valem 2 horas. Pede outro pro Bad News Furs Bot.</p>
+  {{else}}<h2>Pega seu link com o Bad News Furs Bot</h2><p>O formulário só abre pelo link que o bot manda pra quem está no grupo. Assim ninguém de fora posta aqui.</p>{{end}}
+  <p>O jeito mais rápido é mandar o vídeo direto pro bot no Telegram.</p>
+  {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">Abrir o Bad News Furs Bot</a>{{end}}
 </div>
 {{end}}
 {{template "foot" .}}{{end}}

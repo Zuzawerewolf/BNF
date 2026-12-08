@@ -203,7 +203,7 @@
   <span>{{with mapIcon $m.Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
   <span class="what"><a class="mlink" href="/partida/{{$m.ID}}"><b>{{mapName $m.Map}}</b></a>{{if .Marked}}<span class="badge cheat">cheater</span>{{end}}{{if gt $m.Multi5k 0}}<span class="badge">ACE</span>{{else if gt $m.Multi4k 0}}<span class="badge">4K</span>{{end}}<small>{{source $m.DataSource}} · {{dt $m.FinishedAt}}</small><span class="line2">{{$m.Kills}}/{{$m.Deaths}}/{{$m.Assists}} · K/D {{kdOf $m.Kills $m.Deaths}} · DPR {{num $m.DPR 1}} · Rating {{signed $m.Rating 3}}</span></span>
   <span class="r out-{{$m.Outcome}}">{{$m.MyScore}}–{{$m.TheirScore}}</span>
-  {{if .Link}}<span class="mact">{{if .Marked}}<small>Marcada por {{.By}}.</small> <a href="{{.Link}}" rel="noopener">Desmarcar</a>{{else}}<a href="{{.Link}}" rel="noopener" title="Abre a Perfeitinha no Telegram para confirmar">Tinha cheater?</a>{{end}}</span>{{end}}
+  {{if .Link}}<span class="mact">{{if .Marked}}<small>Marcada por {{.By}}.</small> <a href="{{.Link}}" rel="noopener">Desmarcar</a>{{else}}<a href="{{.Link}}" rel="noopener" title="Abre o Bad News Furs Bot no Telegram para confirmar">Tinha cheater?</a>{{end}}</span>{{end}}
 </li>
 {{end}}
 

@@ -141,7 +141,7 @@
         {{range .Players}}{{$p := $d.Player .ID}}
         <a class="chip{{fx $p}}" href="/player/{{.ID}}"><span class="av" style="--h:{{hue .ID}}">{{template "avatar" $p}}</span>{{$p.Name}} <em>{{.Kills}}/{{.Deaths}}</em>{{if gt .Multi5k 0}} <span class="big">ACE</span>{{else if gt .Multi4k 0}} <span class="big">4K</span>{{end}}{{template "fxchip" $p}}</a>
         {{end}}
-        {{$l := cheatlink $d .MatchID}}{{if $l}}<a class="cheat-link" href="{{$l}}" rel="noopener" title="Abre a Perfeitinha no Telegram para confirmar">Tinha cheater?</a>{{end}}
+        {{$l := cheatlink $d .MatchID}}{{if $l}}<a class="cheat-link" href="{{$l}}" rel="noopener" title="Abre o Bad News Furs Bot no Telegram para confirmar">Tinha cheater?</a>{{end}}
       </span>
     </li>
     {{end}}

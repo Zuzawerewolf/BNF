@@ -157,7 +157,7 @@ func scopedCommands(drop ...string) []Command {
 }
 
 const (
-	botDescription = "Oi! Eu sou a Perfeitinha, a bot da matilha Bad News Furs\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
+	botDescription = "Oi! Eu sou o Bad News Furs Bot, o bot da matilha\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
 	botShort       = "Ranking de CS2 e clipes da matilha Bad News Furs. Manda seu clipe aqui que ele vai pro site."
 )
 
@@ -859,7 +859,7 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 }
 
 func menuText() string {
-	return "<b>Perfeitinha da matilha</b>\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
+	return "<b>Bad News Furs Bot</b>\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
 }
 
 func (b *Bot) menuKB() Keyboard {
@@ -953,7 +953,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 
 func helpText(site, username string) string {
 	var sb strings.Builder
-	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha\n\n")
+	sb.WriteString("Oi! Eu sou o Bad News Furs Bot, o bot da matilha\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
 	sb.WriteString("• Escreve <b>mande a perfeitinha</b> e depois envia o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
@@ -963,7 +963,7 @@ func helpText(site, username string) string {
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
-	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinha.\n\n")
+	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Command, esc(c.Description))

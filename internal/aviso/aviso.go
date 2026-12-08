@@ -143,7 +143,7 @@ func (s *srv) pagina(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = "Salvei. Na próxima partida a bot já lê, e o /postar vale na hora."
+		msg = "Salvei. Na próxima partida o bot já lê, e o /postar vale na hora."
 	}
 	s.escreve(w, pagina(party.Load(s.path), msg), http.StatusOK)
 }
@@ -188,7 +188,7 @@ func pagina(c party.Config, msg string) string {
 	}
 	return moldura("Aviso da partida", aviso+`
 <form method="post" action="/salvar">
-  <label>Quantos da matilha pra avisar sozinha
+  <label>Quantos da matilha pra avisar sozinho
     <select name="min">`+opts+`</select>
   </label>
   <p class="note">De fábrica são 3. Um sozinho não avisa. Dupla continua no /postar, mesmo quando o automático está em 3.</p>

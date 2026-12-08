@@ -126,7 +126,7 @@ func TestReplies(t *testing.T) {
 	b := &Bot{Site: "https://x", username: "BadNewsFursapp", StatePath: filepath.Join(t.TempDir(), "bot.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	b.Init()
 	cases := map[string][]string{
-		"ajuda":           {"Perfeitinha", "/assinar", "@BadNewsFursapp"},
+		"ajuda":           {"Bad News Furs Bot", "/assinar", "@BadNewsFursapp"},
 		"top":             {"Nota do Grupo", "Alfa", "1."},
 		"rank aim":        {"Aim", "Alfa"},
 		"rank reaction":   {"menor é melhor", "Eco"},
@@ -328,7 +328,7 @@ func TestMenuButtonsAndPhotos(t *testing.T) {
 	if len(sent) != 3 {
 		t.Fatalf("queria menu, top e rank; veio %d mensagens", len(sent))
 	}
-	if sent[0]["reply_markup"] == nil || !strings.Contains(sent[0]["text"].(string), "Perfeitinha") {
+	if sent[0]["reply_markup"] == nil || !strings.Contains(sent[0]["text"].(string), "Bad News Furs Bot") {
 		t.Errorf("menu sem botões: %v", sent[0])
 	}
 	if sent[1]["_photo"] != true || !strings.Contains(sent[1]["photo"].(string), fake.ID(1)) {
