@@ -64,7 +64,9 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 		}
 		pl := &Player{ID: pr.Steam, Name: pr.Nick, Profile: e.Profile, Matches: e.Matches, Status: leetify.StatusOK, Guest: true}
 		derive(pl, now)
-		pl.Score = ComputeScores([]*Player{pl})[pl.ID]
+		// Pro não joga Premier: sem a punição de quem está sem Premier, senão todo pro
+		// perderia 30 pontos por um motivo que não tem a ver com o jogo dele.
+		pl.Score = scoreOne(pl, false)
 		pl.HLTV1, pl.ADR = hltv1(pl.Matches)
 		out = append(out, &ProView{Pro: pr, P: pl})
 	}
