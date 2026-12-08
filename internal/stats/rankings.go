@@ -137,21 +137,6 @@ var SteamRankings = []RankingDef{
 			}
 			return f(p.SteamCS.KD())
 		}},
-	{ID: "inv_valor", Title: "Inventário mais valioso", Steam: true, Field: "inventário público × menor preço na Skinport, em reais", Desc: true, Unit: UnitInt,
-		Note: "Valor de mercado das skins em reais, pelo menor preço à venda na Skinport.",
-		Get: func(p *Player) *float64 {
-			if p.Wealth == nil {
-				return nil
-			}
-			return f(p.Wealth.BRL)
-		}},
-	{ID: "skins", Title: "Mais skins", Steam: true, Field: "itens vendáveis do inventário público", Desc: true, Unit: UnitInt,
-		Get: func(p *Player) *float64 {
-			if p.Wealth == nil {
-				return nil
-			}
-			return f(float64(p.Wealth.Skins))
-		}},
 	{ID: "anos", Title: "Anos de Steam", Steam: true, Field: "timecreated (Steam)", Desc: true, Unit: UnitPlain, Digits: 1,
 		Note: "Idade da conta da Steam.",
 		Get: func(p *Player) *float64 {

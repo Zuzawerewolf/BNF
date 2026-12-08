@@ -2,7 +2,7 @@
 {{$d := .}}
 <div class="intro">
   <h1>Ranks</h1>
-  <p>Do melhor ao pior em cada métrica. Nome em inglês é métrica do Leetify, com o valor que a API manda. O que tem a marca <span class="tag ours">BNF 1.0</span> é conta do BNF. Os de marca <span class="tag steam">Steam</span> usam os números da Steam e entram com a matilha toda, com ou sem Leetify. Valor de inventário e itens mais caros ficam em <a href="/skins">Skins</a>.</p>
+  <p>Do melhor ao pior em cada métrica. Nome em inglês é métrica do Leetify, com o valor que a API manda. O que tem a marca <span class="tag ours">BNF 1.0</span> é conta do BNF. Os de marca <span class="tag steam">Steam</span> usam os números da Steam e entram com a matilha toda, com ou sem Leetify.</p>
 </div>
 <nav class="jump" aria-label="Ir para o rank">
   {{range .Rankings}}{{if .Entries}}<a href="#{{.Def.ID}}">{{.Def.Title}}</a>{{end}}{{end}}
