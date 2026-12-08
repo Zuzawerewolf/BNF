@@ -73,6 +73,19 @@ func TestDiffEventsAndDedupe(t *testing.T) {
 	if again := Diff(v, s, t1.Add(time.Minute), "https://x"); len(again) != 0 {
 		t.Errorf("mesma visão de novo não pode repetir aviso: %v", keys(again))
 	}
+	var party Event
+	for _, e := range evs {
+		if strings.HasPrefix(e.Key, "party:") {
+			party = e
+		}
+	}
+	if party.URL != "https://x/partida/nova-party" {
+		t.Errorf("o botão da party tinha que abrir a partida, veio %q", party.URL)
+	}
+	kb := eventsKeyboard("https://x", evs)
+	if kb[0][0].Text != "📊 Ver a partida" || kb[0][0].URL != "https://x/partida/nova-party" {
+		t.Errorf("botão: %+v", kb[0][0])
+	}
 }
 
 func TestDiffStreakMilestones(t *testing.T) {

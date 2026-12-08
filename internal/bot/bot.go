@@ -293,7 +293,7 @@ func (b *Bot) SendTeamInvite(ctx context.Context) {
 }
 
 func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
-	o := Out{Text: compose(events), KB: Keyboard{{{Text: "🌐 Abrir o site", URL: b.Site}, {Text: "🐾 Menu", Data: "c:menu"}}}}
+	o := Out{Text: compose(events), KB: eventsKeyboard(b.Site, events)}
 	for _, e := range events {
 		if e.Photo != "" {
 			o.Photo = e.Photo
@@ -317,6 +317,20 @@ func compose(events []Event) string {
 		text += fmt.Sprintf("\n\nE mais %d novidades no site.", rest)
 	}
 	return text
+}
+
+// eventsKeyboard abre a página da partida quando o aviso é de um jogo.
+// Nos outros avisos continua indo para a home.
+func eventsKeyboard(site string, events []Event) Keyboard {
+	order := slices.Clone(events)
+	slices.SortStableFunc(order, func(a, b Event) int { return cmp.Compare(a.Prio, b.Prio) })
+	shown := order[:min(maxEventsPerMessage, len(order))]
+	for _, e := range shown {
+		if strings.HasPrefix(e.Key, "party:") && e.URL != "" {
+			return Keyboard{{{Text: "📊 Ver a partida", URL: e.URL}, {Text: "🐾 Menu", Data: "c:menu"}}}
+		}
+	}
+	return Keyboard{{{Text: "🌐 Abrir o site", URL: site}, {Text: "🐾 Menu", Data: "c:menu"}}}
 }
 
 func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {

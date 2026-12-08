@@ -47,6 +47,8 @@ type Event struct {
 	Prio int
 	// Photo é a foto da Steam de quem protagoniza o aviso.
 	Photo string
+	// URL é o link do botão, quando o aviso tem uma página certa. Vazio abre o site.
+	URL string
 }
 
 func (s *State) seen(key string, now time.Time, cooldown time.Duration) bool {
@@ -175,6 +177,9 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 			who = v.ByID[it.Players[0].ID]
 			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
 			emit(key, 2, partyText(v, it, site), 0)
+			if it.MatchID != "" && len(out) > 0 && out[len(out)-1].Key == key {
+				out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
+			}
 		}
 	}
 
