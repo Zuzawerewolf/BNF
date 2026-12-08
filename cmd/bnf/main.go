@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"log/slog"
 	"net"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
+	"github.com/Zuzawerewolf/BNF/internal/suggest"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -139,6 +141,12 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Subs = sub
+	site.Leetify = lc
+	ideas, err := suggest.Open(filepath.Join(dataDir, "sugestoes.jsonl"))
+	if err != nil {
+		return err
+	}
+	site.Ideas = ideas
 	mixes, err := mix.Open(dataDir)
 	if err != nil {
 		return err
@@ -154,6 +162,19 @@ func run(log *slog.Logger, listen string) error {
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
 			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS"))}
 		b.Init()
+	}
+	if steam := ownerSteam(list); b != nil && steam != "" {
+		site.OnIdea = func(text string) {
+			chat, ok := b.PrivateChat(steam)
+			if !ok || b.TG == nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			if err := b.TG.Send(ctx, chat, "Sugestão no site:\n"+html.EscapeString(text), 0); err != nil {
+				log.Warn("sugestão não chegou no Telegram", "err", err)
+			}
+		}
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
 	var fc *faceit.Client
@@ -376,6 +397,15 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 }
 
 // parseIDs lê ids numéricos do Telegram separados por vírgula ou espaço.
+func ownerSteam(list []friends.Friend) string {
+	for _, f := range list {
+		if strings.EqualFold(strings.TrimSpace(f.Nome), "Zuza") {
+			return f.Steam64ID
+		}
+	}
+	return ""
+}
+
 func parseIDs(raw string) map[int64]bool {
 	out := map[int64]bool{}
 	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' }) {

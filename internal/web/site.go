@@ -22,9 +22,11 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/facts"
+	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
+	"github.com/Zuzawerewolf/BNF/internal/suggest"
 )
 
 //go:embed templates/*.html
@@ -82,6 +84,12 @@ type Site struct {
 	Subs *subs.Store
 	// Mixes são os mixes marcados no grupo; sem ele as páginas de mix somem.
 	Mixes *mix.Store
+	// Leetify consulta uma partida ou um perfil sob pedido. Sem ele a página /pro não busca.
+	Leetify *leetify.Client
+	// Ideas guarda as sugestões. Sem ele a caixa avisa que está desligada.
+	Ideas *suggest.Box
+	// OnIdea avisa o Zuza depois que a sugestão já está no arquivo. Pode ser nil.
+	OnIdea func(text string)
 
 	tmpl    *template.Template
 	static  map[string]*asset
@@ -93,6 +101,8 @@ type Site struct {
 	updated atomic.Int64
 	view    atomic.Pointer[stats.View]
 	upd     sync.Mutex
+	proHit  limiter
+	ideaHit limiter
 }
 
 func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
@@ -100,7 +110,8 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{BaseURL: strings.TrimRight(baseURL, "/"), Bot: bot, Log: log, tmpl: t, static: map[string]*asset{}}
+	s := &Site{BaseURL: strings.TrimRight(baseURL, "/"), Bot: bot, Log: log, tmpl: t, static: map[string]*asset{},
+		proHit: limiter{n: 8, window: 10 * time.Minute}, ideaHit: limiter{n: 5, window: time.Hour}}
 	err = fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -380,8 +391,19 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveLobby(w, r)
 		return
 	}
+	if p == "/" || p == "/pro" || p == "/sugestao" {
+		h.Set("Content-Security-Policy", formCSP)
+	}
 	if p == "/enviar" {
 		s.serveEnviar(w, r)
+		return
+	}
+	if p == "/pro" {
+		s.servePro(w, r)
+		return
+	}
+	if p == "/sugestao" {
+		s.serveSugestao(w, r)
 		return
 	}
 	if strings.HasPrefix(p, "/m/") {

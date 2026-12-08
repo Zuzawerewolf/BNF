@@ -1,0 +1,23 @@
+{{define "sugbox"}}
+<section class="card upload" aria-labelledby="h-sug">
+  <h2 id="h-sug">Sugestão</h2>
+  <p class="note">Escreve uma ideia. O Zuza lê no PC e leva pra galera votar. Não aparece aqui no site.</p>
+  {{if .SuggestOK}}<p class="meta" role="status">Recebi. Vai pro Zuza.</p>{{end}}
+  {{with .SuggestErr}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/sugestao">
+    <label class="hp">Não preencher<input name="site" tabindex="-1" autocomplete="off"></label>
+    <label>A ideia
+      <textarea name="ideia" maxlength="800" rows="3" required placeholder="Um rank de clutch, um mapa novo…"></textarea>
+    </label>
+    <button type="submit" class="act strong">Enviar</button>
+  </form>
+</section>
+{{end}}
+
+{{define "sugestao"}}{{template "head" .}}
+<div class="intro">
+  <h1>Sugestão</h1>
+  <p>Uma frase basta. O Zuza recebe no PC e repassa pra votação.</p>
+</div>
+{{template "sugbox" .}}
+{{template "foot" .}}{{end}}

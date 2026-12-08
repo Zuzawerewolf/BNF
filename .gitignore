@@ -7,3 +7,6 @@
 .env
 .env.*
 !.env.example
+
+# sugestões puxadas da loona para este PC
+.sugestoes/

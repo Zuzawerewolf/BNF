@@ -197,37 +197,43 @@ func ComputeScores(players []*Player) map[string]*Score {
 		if p == nil || p.Profile == nil {
 			continue
 		}
-		s := &Score{LowData: p.Profile.TotalMatches < LowDataMatches}
-		total := 0.0
-		for _, c := range ScoreComponents {
-			cs := ComponentScore{ID: c.ID, Label: c.Label, Field: c.Field}
-			if v := c.Get(p); ok(v) {
-				raw, n := *v, scale(*v, c.Lo, c.Hi)
-				cs.Raw, cs.Normalized = &raw, &n
-				total += c.Weight
-			}
-			s.Components = append(s.Components, cs)
-		}
-		if total > 0 {
-			for i := range s.Components {
-				cs := &s.Components[i]
-				if cs.Normalized != nil {
-					cs.Weight = ScoreComponents[i].Weight / total
-					cs.Contribution = *cs.Normalized * cs.Weight
-					s.Base += cs.Contribution
-				}
-			}
-			if n := p.Profile.TotalMatches; n > 0 && !math.IsInf(n, 0) {
-				s.Volume = VolumeBonus * n / (n + VolumeHalf)
-			}
-			if !HasPremier(p) {
-				s.Penalty = NoPremierPenalty
-			}
-			v := math.Max(MinScore, math.Min(MaxScore, s.Base+s.Volume-s.Penalty))
-			v = math.Round(v*10) / 10
-			s.Value = &v
-		}
-		out[p.ID] = s
+		out[p.ID] = scoreOne(p, true)
 	}
 	return out
+}
+
+// scoreOne aplica a fórmula. premierPenalty liga a punição de quem está sem Premier:
+// a Nota do Grupo usa; a conta de uma partida de pro não, porque Premier não é número do mapa.
+func scoreOne(p *Player, premierPenalty bool) *Score {
+	s := &Score{LowData: p.Profile.TotalMatches < LowDataMatches}
+	total := 0.0
+	for _, c := range ScoreComponents {
+		cs := ComponentScore{ID: c.ID, Label: c.Label, Field: c.Field}
+		if v := c.Get(p); ok(v) {
+			raw, n := *v, scale(*v, c.Lo, c.Hi)
+			cs.Raw, cs.Normalized = &raw, &n
+			total += c.Weight
+		}
+		s.Components = append(s.Components, cs)
+	}
+	if total > 0 {
+		for i := range s.Components {
+			cs := &s.Components[i]
+			if cs.Normalized != nil {
+				cs.Weight = ScoreComponents[i].Weight / total
+				cs.Contribution = *cs.Normalized * cs.Weight
+				s.Base += cs.Contribution
+			}
+		}
+		if n := p.Profile.TotalMatches; n > 0 && !math.IsInf(n, 0) {
+			s.Volume = VolumeBonus * n / (n + VolumeHalf)
+		}
+		if premierPenalty && !HasPremier(p) {
+			s.Penalty = NoPremierPenalty
+		}
+		v := math.Max(MinScore, math.Min(MaxScore, s.Base+s.Volume-s.Penalty))
+		v = math.Round(v*10) / 10
+		s.Value = &v
+	}
+	return s
 }

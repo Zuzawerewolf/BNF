@@ -59,6 +59,17 @@ func (b *Bot) linkedSteam(u *User, v *stats.View) string {
 	return ""
 }
 
+// PrivateChat é o chat privado de quem se ligou a esse steam64 pelo /eusou.
+// O id sai do estado da bot; não há id fixo no código. @ não serve: o Telegram
+// manda mensagem privada pelo id numérico.
+func (b *Bot) PrivateChat(steam string) (int64, bool) {
+	id, err := strconv.ParseInt(b.linkFor(steam), 10, 64)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+	return id, true
+}
+
 // linkFor é o id do Telegram ligado a um steam64 pelo /eusou. Lê sem travar b.mu.
 func (b *Bot) linkFor(steam string) string {
 	m := b.links.Load()

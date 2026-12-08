@@ -4066,6 +4066,7 @@ td .mapcell img {
 .fsearch input[type="search"],
 .upload input[type="text"],
 .upload input[type="url"],
+.upload textarea,
 .upload select {
   font: 600 0.95rem/1.3 var(--body);
   color: var(--ink);
@@ -4077,8 +4078,21 @@ td .mapcell img {
 }
 .upload select,
 .upload input[type="text"],
-.upload input[type="url"] {
+.upload input[type="url"],
+.upload textarea {
   border-radius: 12px;
+}
+.upload textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+  border-radius: 12px;
+}
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 .link-shot {
   position: relative;

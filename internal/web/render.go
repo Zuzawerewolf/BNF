@@ -99,6 +99,10 @@ type pageData struct {
 	Mixes    []mix.Mix
 	Mix      *mix.Mix
 	MixClips []subs.Clip
+
+	SuggestOK  bool
+	SuggestErr string
+	Pro        *proView
 }
 
 type mixPl struct {
