@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -116,9 +117,11 @@ type Snapshot struct {
 	Inventory map[string]steam.Inventory `json:"inventory,omitempty"`
 	// OppBans é o histórico de ban dos adversários das partidas recentes.
 	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
-	Clips   []allstar.Clip    `json:"clips,omitempty"`
-	ClipsAt time.Time         `json:"clips_at,omitempty"`
-	Week    *allstar.Week     `json:"week,omitempty"`
+	// Faceit é o CS2 de cada um na FACEIT. Cada entrada vence pelo Cache-Control da resposta.
+	Faceit  map[string]faceit.Player `json:"faceit,omitempty"`
+	Clips   []allstar.Clip           `json:"clips,omitempty"`
+	ClipsAt time.Time                `json:"clips_at,omitempty"`
+	Week    *allstar.Week            `json:"week,omitempty"`
 	// Cheaters são as partidas que a matilha marcou como "tinha cheater". Vem de marks.go
 	// na hora de montar a view, e não vai para o cache em disco.
 	Cheaters map[string]Mark `json:"-"`
@@ -141,6 +144,15 @@ type OppBan struct {
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
 func (s *Snapshot) Expire(now time.Time) {
+	if len(s.Faceit) > 0 {
+		kept := make(map[string]faceit.Player, len(s.Faceit))
+		for id, p := range s.Faceit {
+			if p.Fresh(now) {
+				kept[id] = p
+			}
+		}
+		s.Faceit = kept
+	}
 	for id, e := range s.Entries {
 		if e.Status == leetify.StatusOK && now.Sub(e.FetchedAt) > MaxAge {
 			s.Entries[id] = &Entry{Status: leetify.StatusError, FetchedAt: e.FetchedAt}
@@ -184,6 +196,8 @@ func Save(path string, s *Snapshot) error {
 }
 
 type Refresher struct {
+	// Faceit lê a FACEIT Data API; sem chave, nada é buscado.
+	Faceit *faceit.Client
 	// InventoryGap é a pausa entre dois inventários lidos na comunidade da Steam.
 	InventoryGap time.Duration
 	Leetify      *leetify.Client
@@ -241,6 +255,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Playtime:     prev.Playtime,
 		Inventory:    prev.Inventory,
 		OppBans:      prev.OppBans,
+		Faceit:       prev.Faceit,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
 		Week:         keepWeek(prev.Week, r.Friends),
@@ -311,6 +326,16 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 			inv := r.pullInventories(ctx, ids, prev.Inventory, now)
 			mu.Lock()
 			next.Inventory = inv
+			mu.Unlock()
+		}()
+	}
+	if r.Faceit != nil && r.Faceit.Key != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got := r.pullFaceit(ctx, ids, prev.Faceit, now)
+			mu.Lock()
+			next.Faceit = got
 			mu.Unlock()
 		}()
 	}
@@ -414,6 +439,54 @@ func recordPlaytime(prev map[string][]DayMinutes, stats map[string]steam.CS2, no
 		}
 		out[id] = list
 	}
+	return out
+}
+
+// FaceitEvery é o intervalo mínimo entre duas leituras da mesma pessoa na FACEIT.
+const FaceitEvery = time.Hour
+
+// pullFaceit relê na FACEIT quem venceu ou passou de FaceitEvery, dois por vez.
+// Quem não tem FACEIT fica marcado (sem ID) por um dia, para não perguntar toda hora.
+func (r *Refresher) pullFaceit(ctx context.Context, ids []string, prev map[string]faceit.Player, now time.Time) map[string]faceit.Player {
+	out := make(map[string]faceit.Player, len(ids))
+	var due []string
+	for _, id := range ids {
+		p, ok := prev[id]
+		if ok && p.Fresh(now) && now.Sub(p.FetchedAt) < FaceitEvery {
+			out[id] = p
+			continue
+		}
+		if ok && p.ID == "" && p.Fresh(now) {
+			out[id] = p
+			continue
+		}
+		due = append(due, id)
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 2)
+	for _, id := range due {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			p, err := r.Faceit.BySteam(ctx, id, now)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case errors.Is(err, faceit.ErrNotFound):
+				out[id] = faceit.Player{FetchedAt: now, Expires: now.Add(24 * time.Hour)}
+			case err != nil:
+				if old, ok := prev[id]; ok && old.Fresh(now) {
+					out[id] = old
+				}
+			default:
+				out[id] = p
+			}
+		}()
+	}
+	wg.Wait()
 	return out
 }
 

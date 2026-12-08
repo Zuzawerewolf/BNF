@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -72,6 +73,8 @@ type Player struct {
 	// HLTV1 e ADR são contas nossas nas partidas recentes.
 	HLTV1 *float64
 	ADR   *float64
+	// Faceit é o CS2 da pessoa na FACEIT, quando tem conta e o dado ainda vale.
+	Faceit *faceit.Player
 }
 
 // SteamHas diz se tem número de carreira da Steam.
@@ -237,6 +240,9 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		if c, okc := s.SteamStats[f.Steam64ID]; okc && (c.HasTime || c.HasStats) {
 			p.SteamCS = &c
 		}
+		if fp, okf := s.Faceit[f.Steam64ID]; okf && fp.ID != "" && fp.Fresh(now) {
+			p.Faceit = &fp
+		}
 		if g := s.Games[f.Steam64ID]; len(g) > 0 {
 			p.Games = g
 		}
@@ -293,6 +299,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		p.HLTV1, p.ADR = hltv1(p.Matches)
 	}
 	v.Rankings = append(BuildRankings(v.Available()), BuildSteamRankings(v.Players)...)
+	useFaceitAPI(v)
 	if r := v.Ranking("nota"); r != nil {
 		for i, e := range r.Entries {
 			v.ByID[e.ID].Position = i + 1

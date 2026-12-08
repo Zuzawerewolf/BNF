@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
@@ -57,5 +58,22 @@ func TestHLTVAndADRRanked(t *testing.T) {
 		if (x.Def.ID == "hltv1" || x.Def.ID == "adr") && len(x.Entries) != 1 {
 			t.Fatalf("rank %s vazio", x.Def.ID)
 		}
+	}
+}
+
+func TestFaceitRankingReplacesLeetifyOne(t *testing.T) {
+	now := time.Now()
+	a := &Player{ID: "a", Name: "A", Faceit: &faceit.Player{ID: "x", Elo: 2000}}
+	b := &Player{ID: "b", Name: "B"}
+	v := &View{Players: []*Player{a, b}, Rankings: []Ranking{{Def: RankingDef{ID: "faceit"}}}}
+	useFaceitAPI(v)
+	r := v.Rankings[0]
+	if !r.Def.Faceit || len(r.Entries) != 1 || r.Entries[0].ID != "a" {
+		t.Fatalf("rank: %+v", r)
+	}
+	s := &store.Snapshot{Faceit: map[string]faceit.Player{"a": {ID: "x", Expires: now.Add(-time.Minute)}, "b": {ID: "y", Expires: now.Add(time.Minute)}}}
+	s.Expire(now)
+	if _, ok := s.Faceit["a"]; ok || len(s.Faceit) != 1 {
+		t.Fatal("dado vencido da FACEIT tem que sair do cache")
 	}
 }

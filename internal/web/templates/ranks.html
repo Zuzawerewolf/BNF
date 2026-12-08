@@ -11,7 +11,7 @@
   {{range .Rankings}}{{if .Entries}}{{$def := .Def}}
   <section class="card rank-card" id="{{.Def.ID}}" aria-labelledby="t-{{.Def.ID}}">
     <header>
-      <div><h2 id="t-{{.Def.ID}}">{{.Def.Title}}</h2>{{if .Def.Ours}}<span class="tag ours">BNF 1.0</span>{{end}}{{if .Def.Steam}}<span class="tag steam">Steam</span>{{end}}{{if not .Def.Desc}}<span class="tag">menor é melhor</span>{{end}}</div>
+      <div><h2 id="t-{{.Def.ID}}">{{.Def.Title}}</h2>{{if .Def.Ours}}<span class="tag ours">BNF 1.0</span>{{end}}{{if .Def.Steam}}<span class="tag steam">Steam</span>{{end}}{{if .Def.Faceit}}<span class="tag faceit">FACEIT</span>{{end}}{{if not .Def.Desc}}<span class="tag">menor é melhor</span>{{end}}</div>
       {{if .Def.Note}}<p>{{.Def.Note}}</p>{{end}}
     </header>
     <ol class="rows compact">

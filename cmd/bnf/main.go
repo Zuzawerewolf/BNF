@@ -22,6 +22,7 @@ import (
 	bnf "github.com/Zuzawerewolf/BNF"
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/bot"
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
@@ -155,7 +156,14 @@ func run(log *slog.Logger, listen string) error {
 		b.Init()
 	}
 	cachePath := filepath.Join(dataDir, "cache.json")
-	ref := &store.Refresher{Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
+	var fc *faceit.Client
+	if k := os.Getenv("FACEIT_API_KEY"); k != "" {
+		fc = faceit.NewClient(k)
+		if u := os.Getenv("FACEIT_BASE_URL"); u != "" {
+			fc.BaseURL = u
+		}
+	}
+	ref := &store.Refresher{Faceit: fc, Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
 
 	// As marcas de "tinha cheater" ficam num arquivo próprio e entram na view na hora de montar.
 	marks, err := store.OpenMarks(filepath.Join(dataDir, "cheaters.json"))

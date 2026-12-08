@@ -4511,3 +4511,8 @@ a.mp:hover span:last-child {
   width: 44px;
   height: 44px;
 }
+
+.tag.faceit {
+  background: color-mix(in oklab, #ff5500 20%, transparent);
+  color: var(--ink);
+}

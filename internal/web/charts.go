@@ -1154,6 +1154,13 @@ func ctBarsOurs(in *stats.Insights) template.HTML {
 	return hbars("Rating médio por lado nas partidas, BNF 1.0", items, ixBarOpt{})
 }
 
+func rkp(all []*stats.Player, p *stats.Player, get func(*stats.Player) *float64) string {
+	if n, of := rankOf(all, p, get, true); n > 0 && of > 1 {
+		return ordinal(n, of)
+	}
+	return ""
+}
+
 func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 	var out []ixRank
 	r := p.Profile.Ranks
@@ -1168,7 +1175,16 @@ func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 		out = append(out, ixRank{Label: "Premier", Value: template.HTML(`<span class="prem ` + PremierTier(r.Premier) + `">` + esc(FormatValue(*r.Premier, stats.UnitPremier, 0)) + `</span>`),
 			Rank: rk(func(q *leetify.Profile) *float64 { return q.Ranks.Premier }, true)})
 	}
-	if valid(r.FaceitElo) || valid(r.Faceit) {
+	if p.Faceit != nil {
+		out = append(out, ixRank{Label: "FACEIT", Value: template.HTML(esc(fmt.Sprintf("%d Elo", p.Faceit.Elo))), Sub: fmt.Sprintf("Level %d", p.Faceit.Level),
+			Rank: rkp(all, p, func(q *stats.Player) *float64 {
+				if q.Faceit == nil {
+					return nil
+				}
+				v := float64(q.Faceit.Elo)
+				return &v
+			})})
+	} else if valid(r.FaceitElo) || valid(r.Faceit) {
 		v, sub := "—", ""
 		if valid(r.FaceitElo) {
 			v = FormatValue(*r.FaceitElo, stats.UnitPremier, 0) + " Elo"

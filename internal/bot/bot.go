@@ -797,11 +797,18 @@ func rankText(v *stats.View, id string, n int, site string) string {
 
 // steamLines são as linhas com os números da Steam, para quem tem.
 func steamLines(p *stats.Player) string {
+	var sb strings.Builder
+	if f := p.Faceit; f != nil {
+		fmt.Fprintf(&sb, "FACEIT: nível %d · %d Elo", f.Level, f.Elo)
+		if f.HasStats {
+			fmt.Fprintf(&sb, " · K/D %.2f · %d partidas", f.KD, f.Matches)
+		}
+		sb.WriteString("\n")
+	}
 	c := p.SteamCS
 	if c == nil {
-		return ""
+		return sb.String()
 	}
-	var sb strings.Builder
 	if c.HasTime {
 		fmt.Fprintf(&sb, "CS2: %d h no total, %.1f h nas últimas 2 semanas\n", c.Hours(), c.Hours2W())
 	}

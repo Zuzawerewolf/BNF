@@ -26,7 +26,9 @@ type RankingDef struct {
 	// Ours marca métrica calculada pelo BNF; as outras vêm do Leetify sem alteração.
 	Ours bool
 	// Steam marca métrica que vem da Steam e vale para a matilha inteira, com ou sem Leetify.
-	Steam  bool
+	Steam bool
+	// Faceit marca métrica que vem da FACEIT Data API.
+	Faceit bool
 	Field  string
 	Desc   bool
 	Unit   Unit
@@ -226,4 +228,39 @@ func build(defs []RankingDef, players []*Player) []Ranking {
 		out = append(out, r)
 	}
 	return out
+}
+
+// FaceitRanking é o Elo da FACEIT lido direto da FACEIT Data API, com a matilha toda.
+var FaceitRanking = RankingDef{ID: "faceit", Title: "FACEIT Elo", Faceit: true, Field: "games.cs2.faceit_elo (FACEIT Data API)", Desc: true, Unit: UnitInt,
+	Get: func(p *Player) *float64 {
+		if p.Faceit == nil {
+			return nil
+		}
+		return f(float64(p.Faceit.Elo))
+	}}
+
+// useFaceitAPI troca o FACEIT Elo que vem do Leetify pelo da própria FACEIT quando
+// há dado dela, porque assim entra quem não tem Leetify.
+func useFaceitAPI(v *View) {
+	has := false
+	for _, p := range v.Players {
+		if p.Faceit != nil {
+			has = true
+			break
+		}
+	}
+	if !has {
+		return
+	}
+	for i := range v.Rankings {
+		if v.Rankings[i].Def.ID == "faceit" {
+			var members []*Player
+			for _, p := range v.Players {
+				if !p.Guest {
+					members = append(members, p)
+				}
+			}
+			v.Rankings[i] = build([]RankingDef{FaceitRanking}, members)[0]
+		}
+	}
 }
