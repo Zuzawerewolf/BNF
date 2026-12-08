@@ -62,7 +62,12 @@ type Inventory struct {
 	At      time.Time `json:"at"`
 	// Skins são os itens que dá para vender no mercado, com quantos de cada.
 	Skins []Owned `json:"skins,omitempty"`
+	// V é a versão do formato; inventário de versão antiga é relido na hora.
+	V int `json:"v,omitempty"`
 }
+
+// InventoryVersion é a versão atual do resumo do inventário.
+const InventoryVersion = 2
 
 // Owned é um item vendável do inventário e quantos a pessoa tem.
 type Owned struct {
@@ -96,7 +101,7 @@ func IconURL(icon string) string {
 // Inventory lê o inventário público de CS2 na comunidade da Steam (sem chave).
 // Perfil com inventário fechado volta com Private.
 func (c *Client) Inventory(ctx context.Context, id string, now time.Time) (Inventory, error) {
-	out := Inventory{At: now}
+	out := Inventory{At: now, V: InventoryVersion}
 	base := c.CommunityURL
 	if base == "" {
 		base = "https://steamcommunity.com"

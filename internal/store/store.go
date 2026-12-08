@@ -580,7 +580,7 @@ func (r *Refresher) pullInventories(ctx context.Context, ids []string, prev map[
 	}
 	var due []string
 	for _, id := range ids {
-		if inv, ok := prev[id]; !ok || now.Sub(inv.At) >= InventoryEvery {
+		if inv, ok := prev[id]; !ok || now.Sub(inv.At) >= InventoryEvery || inv.V < steam.InventoryVersion {
 			due = append(due, id)
 		}
 	}
