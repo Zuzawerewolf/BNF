@@ -480,8 +480,8 @@ func TestRanksPageHasHLTVAndADR(t *testing.T) {
 	}
 }
 
-func TestFxNeedsFiveInARow(t *testing.T) {
-	cases := map[int]string{4: "", 5: " fx-fire", 9: " fx-fire", -4: "", -5: " fx-ice", 0: ""}
+func TestFxFireAtThreeIceAtFive(t *testing.T) {
+	cases := map[int]string{2: "", 3: " fx-fire", 9: " fx-fire", -3: "", -4: "", -5: " fx-ice", 0: ""}
 	for n, want := range cases {
 		if got := fx(&stats.Player{Streak: n}); got != want {
 			t.Errorf("sequência %d: %q, queria %q", n, got, want)

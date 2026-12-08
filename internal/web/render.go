@@ -746,8 +746,11 @@ func (d pageData) ClipKinds() []clipKind {
 	return out
 }
 
-// fxStreak é a sequência que liga o efeito: gelo com 5 derrotas seguidas ou mais, fogo com 5 vitórias.
-const fxStreak = 5
+// Sequências que ligam o efeito: fogo com 3 vitórias seguidas, gelo com 5 derrotas.
+const (
+	fxFire = 3
+	fxIce  = 5
+)
 
 // fx é a classe do efeito de sequência. Vem com espaço na frente para colar no atributo class.
 func fx(p *stats.Player) string {
@@ -755,9 +758,9 @@ func fx(p *stats.Player) string {
 		return ""
 	}
 	switch {
-	case p.Streak <= -fxStreak:
+	case p.Streak <= -fxIce:
 		return " fx-ice"
-	case p.Streak >= fxStreak:
+	case p.Streak >= fxFire:
 		return " fx-fire"
 	}
 	return ""
