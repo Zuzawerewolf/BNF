@@ -474,7 +474,7 @@ func TestLobbyRedirect(t *testing.T) {
 
 func TestRanksPageHasHLTVAndADR(t *testing.T) {
 	body := get(site(t), "GET", "/ranks").Body.String()
-	for _, id := range []string{`id="hltv1"`, `id="adr"`, `id="horas2w"`} {
+	for _, id := range []string{`id="hltv1"`, `id="adr"`, `id="horas2w"`, `id="clutch"`} {
 		if !strings.Contains(body, id) {
 			t.Errorf("página de ranks sem %s", id)
 		}

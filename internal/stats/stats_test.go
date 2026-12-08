@@ -312,6 +312,9 @@ func TestRankings(t *testing.T) {
 	if r := v.Ranking("premier"); r.Entries[0].Value != 21500 {
 		t.Errorf("Premier não pode ser recalculado; veio %v", r.Entries[0].Value)
 	}
+	if r := v.Ranking("clutch"); r == nil || r.Entries[0].ID != fake.ID(5) || r.Entries[0].Value != 0.5 {
+		t.Errorf("Clutch devia vir de rating.clutch, maior primeiro: %+v", r)
+	}
 	for _, def := range stats.Rankings {
 		if v.Ranking(def.ID) == nil {
 			t.Errorf("rank %q sumiu da view", def.ID)
