@@ -11,11 +11,11 @@ import (
 var (
 	memeLossStreak = []string{
 		"{n} vem de {x} derrotas seguidas.",
-		"{x} derrotas seguidas pro {n}. A próxima vira.",
+		"{x} derrotas seguidas. {n} ainda está nessa.",
 	}
 	memeWinStreak = []string{
 		"{n} está com {x} vitórias seguidas.",
-		"{x} vitórias seguidas pro {n} 🐾",
+		"{x} vitórias seguidas de {n} 🐾",
 	}
 	memeAce = []string{
 		"ACE do {n} na {m} 🐾",
@@ -34,14 +34,14 @@ var (
 		"{who} jogaram juntos na {map} e ganharam {score}. GG! Quem carregou: {top}.",
 		"Vitória da matilha na {map}: {who}, {score}. {top} carregou o time.",
 		"{who} amassaram na {map}, {score}. Rapaz… que isso! MVP: {top}.",
-		"GG WP! {who} venceram na {map} por {score}. Destaque pro {top}.",
+		"GG WP! {who} venceram na {map} por {score}. Destaque: {top}.",
 		"É ISSO, TRIBO! {who} ganharam na {map}, {score}. {top} no comando.",
 		"Bom demais! {who} fecharam a {map} em {score}. {top} jogou muito.",
 	}
 	partyWinOT = []string{
 		"Vitória sofrida no OT: {who} ganharam na {map}, {score}. Coração na mão. {top} segurou.",
 		"Foi pro overtime e deu bom! {who} fecharam a {map} em {score}. GG, {top}!",
-		"Que isso, meu filho! {who} venceram no OT da {map}, {score}. {top} decidiu.",
+		"Que isso! {who} venceram no OT da {map}, {score}. {top} decidiu.",
 	}
 	partyLoss = []string{
 		"{who} jogaram juntos e perderam na {map}, {score}. Faz parte, bora pra próxima 🐾",

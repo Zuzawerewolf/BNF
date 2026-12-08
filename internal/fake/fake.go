@@ -235,6 +235,28 @@ func (w *World) Leetify() *httptest.Server {
 		var body any
 		status := http.StatusOK
 		switch {
+		case strings.HasPrefix(r.URL.Path, "/v2/matches/"):
+			mid := strings.TrimPrefix(r.URL.Path, "/v2/matches/")
+			var found *leetify.Match
+			for _, other := range w.Players {
+				for _, m := range other.Matches {
+					if m.ID != mid {
+						continue
+					}
+					if found == nil {
+						cp := m
+						cp.Stats = append([]leetify.MatchPlayerStats(nil), m.Stats...)
+						found = &cp
+						continue
+					}
+					found.Stats = append(found.Stats, m.Stats...)
+				}
+			}
+			if found == nil {
+				status = http.StatusNotFound
+			} else {
+				body = found
+			}
 		case fail:
 			status = http.StatusTooManyRequests
 			rw.Header().Set("Retry-After", "0")

@@ -123,7 +123,6 @@ var commands = []Command{
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
 	{"fato", "Um fun fact da matilha"},
-	{"skins", "Quem tem o inventário mais valioso"},
 	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
@@ -708,8 +707,6 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 		return duoText(v)
 	case "fato", "meme", "funfact", "curiosidade":
 		return b.factText(v)
-	case "skins", "rico", "inventario", "inventário":
-		return skinsText(v, b.Site)
 	case "clip":
 		return b.weekReply(v)
 	}

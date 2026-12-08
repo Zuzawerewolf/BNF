@@ -17,6 +17,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
 var now = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
@@ -489,12 +490,54 @@ func TestFxFireAtThreeIceAtFive(t *testing.T) {
 	}
 }
 
-func TestSkinsPage(t *testing.T) {
-	w := get(site(t), "GET", "/skins")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Skins da matilha") {
-		t.Fatalf("/skins: %d", w.Code)
+func TestPartidaBothTeamsUsePackNames(t *testing.T) {
+	snap := fake.New(now).Snapshot(now)
+	const mid = "duo-00-test"
+	for _, e := range snap.Entries {
+		if e == nil {
+			continue
+		}
+		for i := range e.Matches {
+			if e.Matches[i].ID == "duo-0" {
+				e.Matches[i].ID = mid
+			}
+		}
+	}
+	snap.Boards = map[string]store.MatchBoard{mid: {
+		ID: mid, Map: "de_mirage", DataSource: "matchmaking", FinishedAt: now.Add(-time.Hour),
+		Scores: []store.BoardScore{{Team: 2, Score: 13}, {Team: 3, Score: 7}},
+		Players: []store.BoardPlayer{
+			{ID: fake.ID(1), Name: "steam_alfa", Team: 2, Kills: 25, Deaths: 15, Assists: 4, Rounds: 20, Damage: 2000, Rating: fakePtr(0.1)},
+			{ID: fake.ID(2), Name: "steam_bravo", Team: 2, Kills: 18, Deaths: 15, Rounds: 20, Damage: 1500},
+			{ID: fake.ID(4), Name: "steam_delta", Team: 3, Kills: 10, Deaths: 18, Rounds: 20, Damage: 900},
+			{ID: "76561198000000999", Name: "steam_fora", Team: 3, Kills: 8, Deaths: 16, Rounds: 20, Damage: 700},
+		},
+	}}
+	v := stats.Build(snap, now)
+	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(v, now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/partida/"+mid).Body.String()
+	for _, want := range []string{"A matilha", "Do outro lado", "Alfa", "Bravo", "Delta", "steam_fora"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("faltou %q", want)
+		}
+	}
+	for _, banned := range []string{"steam_alfa", "steam_bravo", "steam_delta"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("a página usou o nome da Steam %q", banned)
+		}
+	}
+	if get(s, "GET", "/skins").Code != 404 {
+		t.Error("/skins ainda existe")
 	}
 }
+
+func fakePtr(v float64) *float64 { return &v }
 
 func TestWeekClipsPreferThisWeek(t *testing.T) {
 	v := &stats.View{Week: &allstar.Week{Clip: allstar.Clip{ID: "semana"}}, Clips: []allstar.Clip{

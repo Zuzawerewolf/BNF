@@ -11,20 +11,25 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
-// matchSide é um time da matilha numa partida: placar visto daquele lado e quem jogou.
+// matchSide é um time numa partida: placar visto daquele lado e quem jogou.
 type matchSide struct {
+	Title      string
 	Outcome    string
 	MyScore    int
 	TheirScore int
 	Rows       []matchLine
 }
 
-// matchLine é a linha de alguém da matilha na partida.
+// matchLine é a linha de alguém na partida. Name é o nome da matilha quando a pessoa
+// está no grupo; senão, o nome que veio na partida. Não usamos o nome atual da Steam.
 type matchLine struct {
-	P   *stats.Player
-	M   store.PlayerMatch
-	ADR float64
-	HS  float64
+	P      *stats.Player
+	ID     string
+	Name   string
+	Banned bool
+	M      store.PlayerMatch
+	ADR    float64
+	HS     float64
 }
 
 // matchOpp é um adversário, com a marca de ban quando levou depois.
@@ -42,10 +47,17 @@ type matchView struct {
 	Sides []matchSide
 	Opps  []matchOpp
 	OT    bool
+	Full  bool
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
+// Quando a partida completa já foi lida, os dois times entram na mesma tabela.
 func buildMatch(v *stats.View, id string) *matchView {
+	if b, ok := v.Boards[id]; ok && len(b.Players) > 0 {
+		if mv := buildMatchBoard(v, b); mv != nil {
+			return mv
+		}
+	}
 	mv := &matchView{ID: id}
 	sides := map[[2]int]*matchSide{}
 	var opps []store.Opp
@@ -60,7 +72,7 @@ func buildMatch(v *stats.View, id string) *matchView {
 				s = &matchSide{Outcome: m.Outcome, MyScore: m.MyScore, TheirScore: m.TheirScore}
 				sides[k] = s
 			}
-			l := matchLine{P: p, M: m}
+			l := matchLine{P: p, ID: p.ID, Name: p.Name, M: m}
 			if m.Rounds > 0 {
 				l.ADR = float64(m.Damage) / float64(m.Rounds)
 			}
@@ -90,6 +102,97 @@ func buildMatch(v *stats.View, id string) *matchView {
 		mv.Opps = append(mv.Opps, matchOpp{ID: o.ID, Name: o.Name, Banned: banned[o.ID], Friend: v.ByID[o.ID]})
 	}
 	mv.OT = mv.First.MyScore+mv.First.TheirScore > 24
+	return mv
+}
+
+// buildMatchBoard monta os dois times. O nome da matilha vence o nome da partida,
+// que costuma ser o da Steam.
+func buildMatchBoard(v *stats.View, b store.MatchBoard) *matchView {
+	if len(b.Players) == 0 {
+		return nil
+	}
+	banned := map[string]bool{}
+	for _, ban := range v.Banned {
+		banned[ban.ID] = true
+	}
+	scoreOf := map[int]int{}
+	for _, s := range b.Scores {
+		scoreOf[s.Team] = s.Score
+	}
+	sides := map[int]*matchSide{}
+	var order []int
+	for _, pl := range b.Players {
+		s := sides[pl.Team]
+		if s == nil {
+			s = &matchSide{MyScore: scoreOf[pl.Team]}
+			sides[pl.Team] = s
+			order = append(order, pl.Team)
+		}
+		known := v.ByID[pl.ID]
+		name := pl.Name
+		if known != nil && known.Name != "" {
+			name = known.Name
+		}
+		l := matchLine{P: known, ID: pl.ID, Name: name, Banned: banned[pl.ID] && known == nil, M: store.PlayerMatch{
+			Kills: pl.Kills, Deaths: pl.Deaths, Assists: pl.Assists, HSKills: pl.HSKills,
+			Rounds: pl.Rounds, Damage: pl.Damage, Multi3k: pl.Multi3k, Multi4k: pl.Multi4k, Multi5k: pl.Multi5k,
+			Rating: pl.Rating,
+		}}
+		if pl.Rounds > 0 {
+			l.ADR = float64(pl.Damage) / float64(pl.Rounds)
+		}
+		if pl.Kills > 0 {
+			l.HS = 100 * float64(pl.HSKills) / float64(pl.Kills)
+		}
+		s.Rows = append(s.Rows, l)
+	}
+	mv := &matchView{ID: b.ID, Full: true, OT: false}
+	for _, team := range order {
+		s := sides[team]
+		other := 0
+		for t, sc := range scoreOf {
+			if t != team {
+				other = sc
+			}
+		}
+		s.TheirScore = other
+		switch {
+		case s.MyScore > s.TheirScore:
+			s.Outcome = "win"
+		case s.MyScore < s.TheirScore:
+			s.Outcome = "loss"
+		default:
+			s.Outcome = "tie"
+		}
+		slices.SortFunc(s.Rows, func(a, b matchLine) int { return cmp.Compare(b.M.Kills, a.M.Kills) })
+		mv.Sides = append(mv.Sides, *s)
+	}
+	ours := 0
+	best := -1
+	for i, s := range mv.Sides {
+		n := 0
+		for _, row := range s.Rows {
+			if row.P != nil && !row.P.Guest {
+				n++
+			}
+		}
+		if n > best {
+			best, ours = n, i
+		}
+	}
+	if ours > 0 {
+		mv.Sides[0], mv.Sides[ours] = mv.Sides[ours], mv.Sides[0]
+	}
+	if len(mv.Sides) > 0 {
+		mv.Sides[0].Title = "A matilha"
+	}
+	if len(mv.Sides) > 1 {
+		mv.Sides[1].Title = "Do outro lado"
+	}
+	first := mv.Sides[0]
+	mv.First = store.PlayerMatch{ID: b.ID, Map: b.Map, DataSource: b.DataSource, FinishedAt: b.FinishedAt,
+		Outcome: first.Outcome, MyScore: first.MyScore, TheirScore: first.TheirScore}
+	mv.OT = first.MyScore+first.TheirScore > 24
 	return mv
 }
 

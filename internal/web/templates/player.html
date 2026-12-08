@@ -213,12 +213,11 @@
     {{end}}
   </div>
 </section>
-{{with $p.Inv}}{{if or .Showcase .Premier}}
+{{with $p.Inv}}{{if or .Medals .Premier .Veteran}}
 <section aria-labelledby="h-vitrine">
   <div class="card">
     <div class="card-head"><h2 id="h-vitrine">Vitrine</h2><span class="tag steam">inventário</span></div>
     {{if .Premier}}<p class="vit-line">Medalha do Premier nas temporadas {{seasons .Premier}}.{{if .Veteran}} Moeda de veterano de {{.Veteran}} anos.{{end}}</p>{{else if .Veteran}}<p class="vit-line">Moeda de veterano de {{.Veteran}} anos.</p>{{end}}
-    {{if or .Knives .Gloves}}<ul class="vit">{{range .Knives}}<li>{{with iconurl .Icon}}<img src="{{.}}" alt="" width="96" height="96" loading="lazy">{{end}}<span>{{.Name}}</span></li>{{end}}{{range .Gloves}}<li>{{with iconurl .Icon}}<img src="{{.}}" alt="" width="96" height="96" loading="lazy">{{end}}<span>{{.Name}}</span></li>{{end}}</ul>{{end}}
     {{if .Medals}}<ul class="medals">{{range .Medals}}{{$m := .}}{{with iconurl .Icon}}<li><img src="{{.}}" alt="{{$m.Name}}" title="{{$m.Name}}" width="56" height="56" loading="lazy"></li>{{end}}{{end}}</ul>{{end}}
   </div>
 </section>

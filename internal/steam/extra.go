@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +41,7 @@ func (c *Client) RecentGames(ctx context.Context, id string) ([]Game, error) {
 	return out, nil
 }
 
-// Item é algo do inventário de CS2 que vale mostrar: faca, luva, medalha ou moeda.
+// Item é medalha ou moeda do inventário de CS2. Skin, faca e luva não entram.
 type Item struct {
 	Name string `json:"name"`
 	Icon string `json:"icon,omitempty"`
@@ -60,24 +59,15 @@ type Inventory struct {
 	Veteran int       `json:"veteran,omitempty"`
 	Private bool      `json:"private,omitempty"`
 	At      time.Time `json:"at"`
-	// Skins são os itens que dá para vender no mercado, com quantos de cada.
-	Skins []Owned `json:"skins,omitempty"`
 	// V é a versão do formato; inventário de versão antiga é relido na hora.
 	V int `json:"v,omitempty"`
 }
 
 // InventoryVersion é a versão atual do resumo do inventário.
-const InventoryVersion = 2
+const InventoryVersion = 3
 
-// Owned é um item vendável do inventário e quantos a pessoa tem.
-type Owned struct {
-	Name  string `json:"name"`
-	Icon  string `json:"icon,omitempty"`
-	Count int    `json:"n"`
-}
-
-// Showcase diz se tem algo para mostrar na vitrine.
-func (i Inventory) Showcase() bool { return len(i.Knives)+len(i.Gloves)+len(i.Medals) > 0 }
+// Showcase diz se tem medalha para mostrar na vitrine.
+func (i Inventory) Showcase() bool { return len(i.Medals) > 0 }
 
 // IconHost é de onde vêm as imagens dos itens.
 const IconHost = "https://community.fastly.steamstatic.com"
@@ -146,26 +136,6 @@ func (c *Client) Inventory(ctx context.Context, id string, now time.Time) (Inven
 		return out, fmt.Errorf("steam inventário: JSON inválido: %w", err)
 	}
 	out.Count = body.Total
-	counts := map[string]int{}
-	for _, a := range body.Assets {
-		n, _ := strconv.Atoi(a.Amount)
-		counts[a.ClassID+"_"+a.InstanceID] += max(n, 1)
-	}
-	skins := map[string]*Owned{}
-	for _, d := range body.Descriptions {
-		if d.Marketable == 1 && d.Name != "" {
-			o := skins[d.Name]
-			if o == nil {
-				o = &Owned{Name: d.Name, Icon: d.Icon}
-				skins[d.Name] = o
-			}
-			o.Count += max(counts[d.ClassID+"_"+d.InstanceID], 1)
-		}
-	}
-	for _, o := range skins {
-		out.Skins = append(out.Skins, *o)
-	}
-	slices.SortFunc(out.Skins, func(a, b Owned) int { return strings.Compare(a.Name, b.Name) })
 	for _, d := range body.Descriptions {
 		typ := ""
 		for _, t := range d.Tags {
@@ -176,12 +146,6 @@ func (c *Client) Inventory(ctx context.Context, id string, now time.Time) (Inven
 		name := strings.TrimSpace(d.Name)
 		it := Item{Name: name, Icon: d.Icon}
 		switch {
-		case typ == "Knife":
-			it.Kind = "knife"
-			out.Knives = append(out.Knives, it)
-		case typ == "Gloves":
-			it.Kind = "gloves"
-			out.Gloves = append(out.Gloves, it)
 		case typ == "Collectible":
 			it.Kind = "medal"
 			out.Medals = append(out.Medals, it)

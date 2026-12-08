@@ -64,10 +64,14 @@ type HTTPError struct {
 func (e *HTTPError) Error() string { return fmt.Sprintf("leetify: HTTP %d em %s", e.Code, e.Path) }
 
 func (c *Client) get(ctx context.Context, path, steam64 string, out any) (time.Time, error) {
+	return c.getPath(ctx, path+"?steam64_id="+url.QueryEscape(steam64), out)
+}
+
+func (c *Client) getPath(ctx context.Context, path string, out any) (time.Time, error) {
 	if c.gate == nil {
 		c.init()
 	}
-	u := c.BaseURL + path + "?steam64_id=" + url.QueryEscape(steam64)
+	u := c.BaseURL + path
 	var lastErr error
 	for attempt := 1; attempt <= c.Attempts; attempt++ {
 		fetched, retryAfter, err := c.once(ctx, u, path, out)
@@ -156,4 +160,15 @@ func (c *Client) Matches(ctx context.Context, steam64 string) ([]Match, time.Tim
 	var m []Match
 	t, err := c.get(ctx, "/v3/profile/matches", steam64, &m)
 	return m, t, err
+}
+
+// Match lê a partida inteira. O /v3/profile/matches só devolve a linha de quem foi consultado;
+// /v2/matches traz os dois times.
+func (c *Client) Match(ctx context.Context, id string) (*Match, time.Time, error) {
+	var m Match
+	t, err := c.getPath(ctx, "/v2/matches/"+url.PathEscape(id), &m)
+	if err != nil {
+		return nil, t, err
+	}
+	return &m, t, nil
 }

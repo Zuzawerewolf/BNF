@@ -14,14 +14,14 @@
 
 {{range $m.Sides}}
 <section class="card match-side">
-  {{if gt (len $m.Sides) 1}}<div class="card-head"><h2>{{outcome .Outcome}} · {{.MyScore}}–{{.TheirScore}}</h2></div>{{end}}
+  {{if or .Title (gt (len $m.Sides) 1)}}<div class="card-head"><h2>{{if .Title}}{{.Title}}{{else}}{{outcome .Outcome}}{{end}} · {{.MyScore}}–{{.TheirScore}}</h2></div>{{end}}
   <div class="table-wrap">
   <table class="match-table">
     <thead><tr><th scope="col">Jogador</th><th scope="col">K</th><th scope="col">D</th><th scope="col">A</th><th scope="col">ADR</th><th scope="col">HS%</th><th scope="col">Rating</th><th scope="col">Multi</th></tr></thead>
     <tbody>
       {{range .Rows}}
       <tr>
-        <th scope="row"><a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.P.Name}}</span></a></th>
+        <th scope="row">{{if .P}}<a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.Name}}</span></a>{{else}}<a class="mp" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow"><span class="av sm" style="--h:{{hue .ID}}">{{initials .Name}}</span><span>{{.Name}}{{if .Banned}} 🔨{{end}}</span></a>{{end}}</th>
         <td>{{.M.Kills}}</td><td>{{.M.Deaths}}</td><td>{{.M.Assists}}</td>
         <td>{{printf "%.0f" .ADR}}</td><td>{{printf "%.0f" .HS}}%</td>
         <td>{{signed .M.Rating 2}}</td>
@@ -34,7 +34,7 @@
 </section>
 {{end}}
 
-{{if $m.Opps}}
+{{if and $m.Opps (not $m.Full)}}
 <section aria-labelledby="h-opp">
   <div class="sec-head"><h2 id="h-opp">Do outro lado</h2></div>
   <ul class="chips opp-list">

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,6 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
-	"github.com/Zuzawerewolf/BNF/internal/prices"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 )
 
@@ -119,9 +117,8 @@ type Snapshot struct {
 	Inventory map[string]steam.Inventory `json:"inventory,omitempty"`
 	// OppBans é o histórico de ban dos adversários das partidas recentes.
 	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
-	// Wealth é o valor de mercado do inventário de cada um, em reais.
-	Wealth   map[string]Wealth `json:"wealth,omitempty"`
-	PricesAt time.Time         `json:"prices_at,omitzero"`
+	// Boards são partidas com os dois times. O /profile/matches só traz a linha de quem foi consultado.
+	Boards map[string]MatchBoard `json:"boards,omitempty"`
 	// Faceit é o CS2 de cada um na FACEIT. Cada entrada vence pelo Cache-Control da resposta.
 	Faceit  map[string]faceit.Player `json:"faceit,omitempty"`
 	Clips   []allstar.Clip           `json:"clips,omitempty"`
@@ -132,19 +129,39 @@ type Snapshot struct {
 	Cheaters map[string]Mark `json:"-"`
 }
 
-// Wealth é o inventário de alguém com preço: total, quantas skins e as mais caras.
-type Wealth struct {
-	BRL   float64  `json:"brl"`
-	Skins int      `json:"skins"`
-	Top   []Valued `json:"top,omitempty"`
+// BoardScore é o placar de um time na partida completa.
+type BoardScore struct {
+	Team  int `json:"team"`
+	Score int `json:"score"`
 }
 
-// Valued é um item com preço de mercado.
-type Valued struct {
-	Name  string  `json:"name"`
-	Icon  string  `json:"icon,omitempty"`
-	Count int     `json:"n"`
-	BRL   float64 `json:"brl"`
+// BoardPlayer é a linha de alguém na partida completa. Name é o que o Leetify manda,
+// em geral o nome da Steam na hora. Quem está na matilha aparece pelo nome do grupo.
+type BoardPlayer struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Team    int      `json:"team"`
+	Kills   int      `json:"kills"`
+	Deaths  int      `json:"deaths"`
+	Assists int      `json:"assists"`
+	HSKills int      `json:"hs_kills"`
+	Rounds  int      `json:"rounds"`
+	Damage  int      `json:"damage"`
+	Multi3k int      `json:"multi3k,omitempty"`
+	Multi4k int      `json:"multi4k,omitempty"`
+	Multi5k int      `json:"multi5k,omitempty"`
+	Rating  *float64 `json:"rating,omitempty"`
+}
+
+// MatchBoard é a partida inteira, os dois times.
+type MatchBoard struct {
+	ID         string        `json:"id"`
+	Map        string        `json:"map"`
+	DataSource string        `json:"data_source"`
+	FinishedAt time.Time     `json:"finished_at"`
+	Banned     bool          `json:"banned,omitempty"`
+	Scores     []BoardScore  `json:"scores,omitempty"`
+	Players    []BoardPlayer `json:"players,omitempty"`
 }
 
 // DayMinutes são os minutos totais de CS2 no fim de um dia (horário de Brasília).
@@ -216,9 +233,6 @@ func Save(path string, s *Snapshot) error {
 }
 
 type Refresher struct {
-	// Prices dá preço aos inventários; sem ele não há valor de inventário.
-	Prices *prices.Client
-	table  *prices.Table
 	// Faceit lê a FACEIT Data API; sem chave, nada é buscado.
 	Faceit *faceit.Client
 	// InventoryGap é a pausa entre dois inventários lidos na comunidade da Steam.
@@ -278,9 +292,8 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Playtime:     prev.Playtime,
 		Inventory:    prev.Inventory,
 		OppBans:      prev.OppBans,
+		Boards:       cloneBoards(prev.Boards),
 		Faceit:       prev.Faceit,
-		Wealth:       prev.Wealth,
-		PricesAt:     prev.PricesAt,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
 		Week:         keepWeek(prev.Week, r.Friends),
@@ -365,11 +378,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		}()
 	}
 	wg.Wait()
-	if r.Prices != nil && len(next.Inventory) > 0 {
-		if t := r.priceTable(ctx, now); t != nil {
-			next.Wealth, next.PricesAt = valueInventories(next.Inventory, t), t.At
-		}
-	}
+	r.fillBoards(ctx, next)
 	if steamDue {
 		next.OppBans = r.checkOppBans(ctx, next, prev.OppBans, now)
 	}
@@ -472,52 +481,123 @@ func recordPlaytime(prev map[string][]DayMinutes, stats map[string]steam.CS2, no
 	return out
 }
 
-// PricesEvery é de quanto em quanto tempo a tabela de preços é baixada de novo.
-const PricesEvery = 24 * time.Hour
+// boardCap é quantas partidas completas buscamos por ciclo. O resto fica para o próximo.
+const boardCap = 8
 
-// priceTable devolve a tabela em memória, baixando de novo quando passou um dia.
-// Se o download falha, fica a anterior.
-func (r *Refresher) priceTable(ctx context.Context, now time.Time) *prices.Table {
-	r.mu.Lock()
-	t := r.table
-	r.mu.Unlock()
-	if t != nil && now.Sub(t.At) < PricesEvery {
-		return t
-	}
-	nt, err := r.Prices.Fetch(ctx, now)
-	if err != nil {
-		r.Log.Warn("tabela de preços não veio", "err", err)
-		return t
-	}
-	r.mu.Lock()
-	r.table = nt
-	r.mu.Unlock()
-	return nt
-}
-
-// valueInventories soma o valor de cada inventário e guarda as 8 skins mais caras.
-func valueInventories(inv map[string]steam.Inventory, t *prices.Table) map[string]Wealth {
-	out := make(map[string]Wealth, len(inv))
-	for id, in := range inv {
-		if in.Private || len(in.Skins) == 0 {
-			continue
-		}
-		var w Wealth
-		var all []Valued
-		for _, s := range in.Skins {
-			w.Skins += s.Count
-			p := t.Price(s.Name)
-			if p <= 0 {
-				continue
-			}
-			w.BRL += p * float64(s.Count)
-			all = append(all, Valued{Name: s.Name, Icon: s.Icon, Count: s.Count, BRL: p})
-		}
-		slices.SortFunc(all, func(a, b Valued) int { return cmp.Compare(b.BRL, a.BRL) })
-		w.Top = all[:min(8, len(all))]
-		out[id] = w
+func cloneBoards(in map[string]MatchBoard) map[string]MatchBoard {
+	out := make(map[string]MatchBoard, len(in))
+	for k, v := range in {
+		out[k] = v
 	}
 	return out
+}
+
+// fillBoards busca a partida inteira no Leetify para as mais novas que ainda não temos,
+// e anota os adversários na linha de cada um para o aviso de ban.
+func (r *Refresher) fillBoards(ctx context.Context, s *Snapshot) {
+	if s.Boards == nil {
+		s.Boards = map[string]MatchBoard{}
+	}
+	live := map[string]bool{}
+	type cand struct {
+		id string
+		at time.Time
+	}
+	var list []cand
+	seen := map[string]time.Time{}
+	for _, e := range s.Entries {
+		if e == nil {
+			continue
+		}
+		for _, m := range e.Matches {
+			live[m.ID] = true
+			if t, ok := seen[m.ID]; !ok || m.FinishedAt.After(t) {
+				seen[m.ID] = m.FinishedAt
+			}
+		}
+	}
+	for id := range s.Boards {
+		if !live[id] {
+			delete(s.Boards, id)
+		}
+	}
+	if r.Leetify == nil {
+		return
+	}
+	for id, at := range seen {
+		if _, ok := s.Boards[id]; ok || !MatchIDPattern.MatchString(id) {
+			continue
+		}
+		list = append(list, cand{id, at})
+	}
+	slices.SortFunc(list, func(a, b cand) int { return b.at.Compare(a.at) })
+	if len(list) > boardCap {
+		list = list[:boardCap]
+	}
+	for _, c := range list {
+		m, _, err := r.Leetify.Match(ctx, c.id)
+		if err != nil || m == nil || len(m.Stats) == 0 {
+			if err != nil {
+				r.Log.Warn("partida completa não veio", "id", c.id, "err", err)
+			}
+			continue
+		}
+		if m.ID == "" {
+			m.ID = c.id
+		}
+		b := boardFrom(*m)
+		s.Boards[b.ID] = b
+		applyBoard(s, b)
+	}
+}
+
+func boardFrom(m leetify.Match) MatchBoard {
+	t, _ := time.Parse(time.RFC3339, m.FinishedAt)
+	b := MatchBoard{ID: m.ID, Map: m.MapName, DataSource: m.DataSource, FinishedAt: t, Banned: m.HasBannedPlayer}
+	for _, ts := range m.TeamScores {
+		b.Scores = append(b.Scores, BoardScore{Team: int(ts.TeamNumber), Score: int(ts.Score)})
+	}
+	for _, s := range m.Stats {
+		if s.Steam64ID == "" {
+			continue
+		}
+		b.Players = append(b.Players, BoardPlayer{
+			ID: s.Steam64ID, Name: s.Name, Team: int(s.InitialTeamNumber),
+			Kills: int(s.TotalKills), Deaths: int(s.TotalDeaths), Assists: int(s.TotalAssists),
+			HSKills: int(s.TotalHSKills), Rounds: int(s.RoundsCount), Damage: int(s.TotalDamage),
+			Multi3k: int(s.Multi3k), Multi4k: int(s.Multi4k), Multi5k: int(s.Multi5k), Rating: s.LeetifyRating,
+		})
+	}
+	return b
+}
+
+// applyBoard copia os adversários para a linha de quem já está no cache.
+// O nome fica o da partida, não o da Steam de agora.
+func applyBoard(s *Snapshot, b MatchBoard) {
+	teamOf := map[string]int{}
+	for _, p := range b.Players {
+		teamOf[p.ID] = p.Team
+	}
+	for id, e := range s.Entries {
+		if e == nil {
+			continue
+		}
+		mine, ok := teamOf[id]
+		if !ok {
+			continue
+		}
+		var opp []Opp
+		for _, p := range b.Players {
+			if p.Team != mine {
+				opp = append(opp, Opp{ID: p.ID, Name: p.Name})
+			}
+		}
+		for i := range e.Matches {
+			if e.Matches[i].ID == b.ID {
+				e.Matches[i].Opp = opp
+			}
+		}
+	}
 }
 
 // FaceitEvery é o intervalo mínimo entre duas leituras da mesma pessoa na FACEIT.
