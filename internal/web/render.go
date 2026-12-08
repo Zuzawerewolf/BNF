@@ -346,6 +346,23 @@ var funcs = template.FuncMap{
 	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
 	"mixside":   mixSideOf,
 	"milhar":    milhar,
+	"teams":     proTeams,
+	"gapv": func(g *float64) float64 {
+		if g == nil {
+			return 0
+		}
+		return *g
+	},
+	"proline": proDetail,
+	"nearpros": func(ps []*stats.Player) []*stats.Player {
+		var out []*stats.Player
+		for _, p := range ps {
+			if l := p.LikePro; l != nil && l.Gap != nil && math.Abs(*l.Gap) <= stats.NearGap {
+				out = append(out, p)
+			}
+		}
+		return out
+	},
 	"gapword": func(g *float64) string {
 		switch {
 		case g == nil:
@@ -837,4 +854,41 @@ func telegramShare(rawURL, text string) template.URL {
 		return ""
 	}
 	return template.URL("https://t.me/share/url?url=" + url.QueryEscape(rawURL) + "&text=" + url.QueryEscape(text))
+}
+
+// proTeam junta os pros de um time, na ordem do ranking.
+type proTeam struct {
+	Team    string
+	Rank    int
+	Players []*stats.ProView
+}
+
+func proTeams(ps []*stats.ProView) []proTeam {
+	var out []proTeam
+	for _, p := range ps {
+		if n := len(out); n > 0 && out[n-1].Team == p.Team {
+			out[n-1].Players = append(out[n-1].Players, p)
+			continue
+		}
+		out = append(out, proTeam{Team: p.Team, Rank: p.Rank, Players: []*stats.ProView{p}})
+	}
+	return out
+}
+
+// proDetail é a linha de detalhes do pro: estilo, HLTV 1.0 e nível da FACEIT, o que tiver.
+func proDetail(p *stats.ProView) string {
+	var parts []string
+	switch {
+	case p.AWP:
+		parts = append(parts, "AWP")
+	case p.SPK > 0:
+		parts = append(parts, "rifle")
+	}
+	if p.P != nil && p.P.HLTV1 != nil {
+		parts = append(parts, fmt.Sprintf("HLTV %.2f", *p.P.HLTV1))
+	}
+	if p.Faceit != nil {
+		parts = append(parts, fmt.Sprintf("FACEIT %d", p.Faceit.Level))
+	}
+	return strings.Join(parts, " · ")
 }

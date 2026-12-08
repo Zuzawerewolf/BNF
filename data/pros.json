@@ -1,38 +1,154 @@
 {
-  "fonte": "Ranking mundial do HLTV de 07/12/2026, os 5 times brasileiros mais bem colocados e a paiN. Steam64 vem da conta FACEIT do jogador; provavel=true quando a conta não é verificada na FACEIT mas apelido, país e Elo batem.",
+  "fonte": "Ranking mundial do HLTV de 07/12/2026, os 5 times brasileiros mais bem colocados e a paiN. Steam64 vem da conta FACEIT do jogador; provavel=true quando a conta não é verificada na FACEIT mas apelido, país e Elo batem. O FalleN veio do Steam (steamcommunity.com/id/fallencs) com o perfil do Leetify em nome dele. Quem está sem steam64_id não teve a conta confirmada e aparece sem números.",
   "times": [
-    {"time": "FURIA", "rank": 1, "jogadores": [
-      {"nick": "yuurih", "steam64_id": "76561198164970560"},
-      {"nick": "YEKINDAR", "steam64_id": "76561198134401925"},
-      {"nick": "KSCERATO", "steam64_id": "76561198058500492"},
-      {"nick": "molodoy", "steam64_id": "76561198200982290"}
-    ]},
-    {"time": "Legacy", "rank": 15, "jogadores": [
-      {"nick": "arT", "steam64_id": "76561198043769572"},
-      {"nick": "dumau", "steam64_id": "76561198194325317"},
-      {"nick": "latto", "steam64_id": "76561198850020186"}
-    ]},
-    {"time": "MIBR", "rank": 18, "jogadores": [
-      {"nick": "LNZ", "steam64_id": "76561198104626893"},
-      {"nick": "nqz", "steam64_id": "76561198350342505"},
-      {"nick": "insani", "steam64_id": "76561198061423730"},
-      {"nick": "venomzera", "steam64_id": "76561198218265253"}
-    ]},
-    {"time": "DENDELE", "rank": 37, "jogadores": [
-      {"nick": "gafolo", "steam64_id": "76561198135228658", "provavel": true},
-      {"nick": "maxxkor", "steam64_id": "76561199030972198", "provavel": true}
-    ]},
-    {"time": "Imperial", "rank": 41, "jogadores": [
-      {"nick": "VINI", "steam64_id": "76561197996370184"},
-      {"nick": "decenty", "steam64_id": "76561198307171910"},
-      {"nick": "noway", "steam64_id": "76561198800209567"},
-      {"nick": "saadzin", "steam64_id": "76561198100494962"}
-    ]},
-    {"time": "paiN", "rank": 52, "jogadores": [
-      {"nick": "biguzera", "steam64_id": "76561198015308884"},
-      {"nick": "snow", "steam64_id": "76561198377335846"},
-      {"nick": "gtw", "steam64_id": "76561198821632310", "provavel": true},
-      {"nick": "Rkzinho", "steam64_id": "76561199010372044", "provavel": true}
-    ]}
+    {
+      "time": "FURIA",
+      "rank": 1,
+      "jogadores": [
+        {
+          "nick": "FalleN",
+          "steam64_id": "76561197960690195"
+        },
+        {
+          "nick": "yuurih",
+          "steam64_id": "76561198164970560"
+        },
+        {
+          "nick": "YEKINDAR",
+          "steam64_id": "76561198134401925"
+        },
+        {
+          "nick": "KSCERATO",
+          "steam64_id": "76561198058500492"
+        },
+        {
+          "nick": "molodoy",
+          "steam64_id": "76561198200982290"
+        }
+      ]
+    },
+    {
+      "time": "Legacy",
+      "rank": 15,
+      "jogadores": [
+        {
+          "nick": "arT",
+          "steam64_id": "76561198043769572"
+        },
+        {
+          "nick": "dumau",
+          "steam64_id": "76561198194325317"
+        },
+        {
+          "nick": "latto",
+          "steam64_id": "76561198850020186"
+        },
+        {
+          "nick": "try"
+        }
+      ]
+    },
+    {
+      "time": "MIBR",
+      "rank": 18,
+      "jogadores": [
+        {
+          "nick": "LNZ",
+          "steam64_id": "76561198104626893"
+        },
+        {
+          "nick": "nqz",
+          "steam64_id": "76561198350342505"
+        },
+        {
+          "nick": "insani",
+          "steam64_id": "76561198061423730"
+        },
+        {
+          "nick": "venomzera",
+          "steam64_id": "76561198218265253"
+        },
+        {
+          "nick": "tomaszin"
+        }
+      ]
+    },
+    {
+      "time": "DENDELE",
+      "rank": 37,
+      "jogadores": [
+        {
+          "nick": "gafolo",
+          "steam64_id": "76561198135228658",
+          "provavel": true
+        },
+        {
+          "nick": "koala"
+        },
+        {
+          "nick": "maxxkor",
+          "steam64_id": "76561199030972198",
+          "provavel": true
+        },
+        {
+          "nick": "rdnzao"
+        },
+        {
+          "nick": "doc"
+        }
+      ]
+    },
+    {
+      "time": "Imperial",
+      "rank": 41,
+      "jogadores": [
+        {
+          "nick": "chelo"
+        },
+        {
+          "nick": "VINI",
+          "steam64_id": "76561197996370184"
+        },
+        {
+          "nick": "decenty",
+          "steam64_id": "76561198307171910"
+        },
+        {
+          "nick": "noway",
+          "steam64_id": "76561198800209567"
+        },
+        {
+          "nick": "saadzin",
+          "steam64_id": "76561198100494962"
+        }
+      ]
+    },
+    {
+      "time": "paiN",
+      "rank": 52,
+      "jogadores": [
+        {
+          "nick": "biguzera",
+          "steam64_id": "76561198015308884"
+        },
+        {
+          "nick": "saffee"
+        },
+        {
+          "nick": "snow",
+          "steam64_id": "76561198377335846"
+        },
+        {
+          "nick": "gtw",
+          "steam64_id": "76561198821632310",
+          "provavel": true
+        },
+        {
+          "nick": "Rkzinho",
+          "steam64_id": "76561199010372044",
+          "provavel": true
+        }
+      ]
+    }
   ]
 }

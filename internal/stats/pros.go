@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/pros"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -19,7 +20,12 @@ type ProView struct {
 	SPK, HS float64
 	// AWP diz que o estilo é de AWP: bem menos tiros por kill que o resto.
 	AWP bool
+	// Faceit é o CS2 do pro na FACEIT; é o único número de quem não tem Leetify.
+	Faceit *faceit.Player
 }
+
+// HasNote diz se o pro tem nota (perfil público no Leetify).
+func (p *ProView) HasNote() bool { return p.P != nil && p.P.ScoreValue() != nil }
 
 // ProLike é o pro de estilo mais parecido com alguém da matilha.
 type ProLike struct {
@@ -27,6 +33,9 @@ type ProLike struct {
 	// Gap é a nota do pro menos a da pessoa.
 	Gap *float64
 }
+
+// NearGap é até quantos pontos de diferença alguém aparece no comparativo da aba Pro.
+const NearGap = 15.0
 
 // style são os números que descrevem o jeito de jogar, na mesma ordem para todo mundo.
 func style(p *Player) ([]float64, float64, float64, bool) {
@@ -58,17 +67,20 @@ var styleWeight = []float64{1, 1, 1, 0.6, 0.8, 2, 1.5}
 func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 	var out []*ProView
 	for _, pr := range s.ProList {
-		e := s.Pros[pr.Steam]
-		if e == nil || e.Status != leetify.StatusOK || e.Profile == nil {
-			continue
+		pv := &ProView{Pro: pr, P: &Player{ID: pr.Steam, Name: pr.Nick, Guest: true}}
+		if f, ok := s.ProsFaceit[pr.Steam]; ok && f.ID != "" && f.Fresh(now) {
+			pv.Faceit = &f
 		}
-		pl := &Player{ID: pr.Steam, Name: pr.Nick, Profile: e.Profile, Matches: e.Matches, Status: leetify.StatusOK, Guest: true}
-		derive(pl, now)
-		// Pro não joga Premier: sem a punição de quem está sem Premier, senão todo pro
-		// perderia 30 pontos por um motivo que não tem a ver com o jogo dele.
-		pl.Score = scoreOne(pl, false)
-		pl.HLTV1, pl.ADR = hltv1(pl.Matches)
-		out = append(out, &ProView{Pro: pr, P: pl})
+		if e := s.Pros[pr.Steam]; e != nil && e.Status == leetify.StatusOK && e.Profile != nil {
+			pl := pv.P
+			pl.Profile, pl.Matches, pl.Status = e.Profile, e.Matches, leetify.StatusOK
+			derive(pl, now)
+			// Pro não joga Premier: sem a punição de quem está sem Premier, senão todo pro
+			// perderia 30 pontos por um motivo que não tem a ver com o jogo dele.
+			pl.Score = scoreOne(pl, false)
+			pl.HLTV1, pl.ADR = hltv1(pl.Matches)
+		}
+		out = append(out, pv)
 	}
 	if len(out) == 0 {
 		return nil
@@ -133,28 +145,58 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 		}
 		return d
 	}
+	gapOf := func(pro *ProView, p *Player) *float64 {
+		if a, b := pro.P.ScoreValue(), p.ScoreValue(); a != nil && b != nil {
+			g := *a - *b
+			return &g
+		}
+		return nil
+	}
 	for _, m := range mates {
 		awp := m.f[5] < awpLine
-		var best *row
-		bestD := math.Inf(1)
+		type cand struct {
+			r *row
+			d float64
+		}
+		var cs []cand
 		for i := range rows {
-			if rows[i].pro.AWP != awp {
-				continue
-			}
-			if d := dist(m.f, rows[i].f); d < bestD {
-				best, bestD = &rows[i], d
+			if rows[i].pro.AWP == awp {
+				cs = append(cs, cand{&rows[i], dist(m.f, rows[i].f)})
 			}
 		}
-		if best == nil {
+		slices.SortFunc(cs, func(a, b cand) int { return cmp.Compare(a.d, b.d) })
+		for _, c := range cs[:min(3, len(cs))] {
+			m.mate.ProLikes = append(m.mate.ProLikes, ProLike{Pro: c.r.pro, Gap: gapOf(c.r.pro, m.mate)})
+		}
+		if len(m.mate.ProLikes) > 0 {
+			m.mate.LikePro = &m.mate.ProLikes[0]
+		}
+		m.mate.AWPStyle = awp
+	}
+	// Nível: o pro com nota logo acima da pessoa, qualquer estilo.
+	for _, p := range v.Available() {
+		mine := p.ScoreValue()
+		if mine == nil {
 			continue
 		}
-		like := &ProLike{Pro: best.pro}
-		if a, b := best.pro.P.ScoreValue(), m.mate.ScoreValue(); a != nil && b != nil {
-			g := *a - *b
-			like.Gap = &g
+		var near *ProView
+		above := true
+		for _, pv := range out {
+			ps := pv.P.ScoreValue()
+			if ps == nil {
+				continue
+			}
+			if *ps >= *mine {
+				above = false
+				if near == nil || *ps < *near.P.ScoreValue() {
+					near = pv
+				}
+			}
 		}
-		m.mate.LikePro = like
-		m.mate.AWPStyle = awp
+		p.AbovePros = above && len(rows) > 0
+		if near != nil {
+			p.NearPro = &ProLike{Pro: near, Gap: gapOf(near, p)}
+		}
 	}
 	slices.SortStableFunc(out, func(a, b *ProView) int {
 		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(score(b.P), score(a.P)))

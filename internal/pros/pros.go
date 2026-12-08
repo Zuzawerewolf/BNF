@@ -28,9 +28,6 @@ func Load(raw []byte) ([]Pro, error) {
 	var out []Pro
 	for _, t := range doc.Times {
 		for _, p := range t.Jogadores {
-			if p.Steam == "" {
-				continue
-			}
 			p.Team, p.Rank = t.Time, t.Rank
 			out = append(out, p)
 		}

@@ -127,6 +127,8 @@ type Snapshot struct {
 	// ProList é a lista de pros (time, apelido); vem de data/pros.json e não vai para o cache.
 	ProList []pros.Pro `json:"-"`
 	ProsAt  time.Time  `json:"pros_at,omitzero"`
+	// ProsFaceit é o CS2 dos pros na FACEIT, para quem não tem Leetify ter algum número.
+	ProsFaceit map[string]faceit.Player `json:"pros_faceit,omitempty"`
 	// Faceit é o CS2 de cada um na FACEIT. Cada entrada vence pelo Cache-Control da resposta.
 	Faceit  map[string]faceit.Player `json:"faceit,omitempty"`
 	Clips   []allstar.Clip           `json:"clips,omitempty"`
@@ -208,6 +210,15 @@ func (s *Snapshot) Expire(now time.Time) {
 			}
 		}
 		s.Pros = kept
+	}
+	if len(s.ProsFaceit) > 0 {
+		kept := make(map[string]faceit.Player, len(s.ProsFaceit))
+		for id, p := range s.ProsFaceit {
+			if p.Fresh(now) {
+				kept[id] = p
+			}
+		}
+		s.ProsFaceit = kept
 	}
 	if len(s.Faceit) > 0 {
 		kept := make(map[string]faceit.Player, len(s.Faceit))
@@ -325,6 +336,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Boards:       cloneBoards(prev.Boards),
 		Faceit:       prev.Faceit,
 		Pros:         prev.Pros,
+		ProsFaceit:   prev.ProsFaceit,
 		ProsAt:       prev.ProsAt,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
@@ -411,8 +423,17 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 	}
 	wg.Wait()
 	r.fillBoards(ctx, next)
-	if len(r.Pros) > 0 && (now.Sub(prev.ProsAt) >= ProsEvery || len(prev.Pros) == 0) {
+	if len(r.Pros) > 0 && (now.Sub(prev.ProsAt) >= ProsEvery || len(prev.Pros) < withSteam(r.Pros)) {
 		next.Pros, next.ProsAt = r.pullPros(ctx, prev.Pros, now), now
+	}
+	if len(r.Pros) > 0 && r.Faceit != nil && r.Faceit.Key != "" {
+		var ids []string
+		for _, p := range r.Pros {
+			if p.Steam != "" {
+				ids = append(ids, p.Steam)
+			}
+		}
+		next.ProsFaceit = r.pullFaceit(ctx, ids, prev.ProsFaceit, now)
 	}
 	if steamDue {
 		next.OppBans = r.checkOppBans(ctx, next, prev.OppBans, now)
@@ -648,12 +669,26 @@ func applyBoard(s *Snapshot, b MatchBoard) {
 // que as diretrizes do Leetify permitem guardar.
 const ProsEvery = 6 * time.Hour
 
+// withSteam conta os pros com Steam64.
+func withSteam(ps []pros.Pro) int {
+	n := 0
+	for _, p := range ps {
+		if p.Steam != "" {
+			n++
+		}
+	}
+	return n
+}
+
 // pullPros busca no Leetify perfil e partidas de cada pro, um de cada vez.
 func (r *Refresher) pullPros(ctx context.Context, prev map[string]*Entry, now time.Time) map[string]*Entry {
 	out := make(map[string]*Entry, len(r.Pros))
 	for _, p := range r.Pros {
 		if ctx.Err() != nil {
 			break
+		}
+		if p.Steam == "" {
+			continue
 		}
 		out[p.Steam] = r.fetchOne(ctx, p.Steam, prev[p.Steam], now)
 	}

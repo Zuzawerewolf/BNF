@@ -11,7 +11,7 @@
       </div>
       {{if .Ring}}<div class="winring">{{.Ring}}</div>{{end}}
     </div>
-    {{with $p.LikePro}}<p class="pro-like">Joga parecido com <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}){{if $p.AWPStyle}} · estilo AWP{{end}} · <a href="/pro#h-parecido">comparar com os pros</a></p>{{end}}
+    {{with $p.NearPro}}{{if .Gap}}{{$g := gapv .Gap}}{{if le $g 3.0}}<p class="pro-like">🔥 Tá no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}) na régua da matilha</p>{{else if le $g 12.0}}<p class="pro-like">Tá chegando no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}): faltam {{printf "%.0f" $g}} pontos</p>{{end}}{{end}}{{else}}{{if $p.AbovePros}}<p class="pro-like">🔥 Nota acima de todos os pros da lista</p>{{end}}{{end}}
     <p class="links"><a class="vol" href="{{$p.LeetifyURL}}" rel="noopener">View on Leetify</a><a class="steam" href="{{$p.SteamURL}}" rel="noopener">Perfil na Steam</a></p>
   </div>
 </div>
@@ -74,6 +74,23 @@
       <div><span class="k">Sequência</span><span class="v">{{streak $p.Streak}}</span></div>
     </div>
     {{if not $p.HistFrom.IsZero}}<p class="note">{{len $p.Matches}} partidas, de {{dt $p.HistFrom}} a {{dt $p.HistTo}}.</p>{{end}}
+  </div>
+</section>
+{{end}}
+{{if $p.ProLikes}}
+<section aria-labelledby="pros" id="pros-card">
+  <div class="card">
+    <div class="card-head"><h2 id="pros">Comparado com os pros</h2>{{if $p.AWPStyle}}<span class="tag steam">estilo AWP</span>{{end}}</div>
+    <ul class="rows compact">
+      {{range $p.ProLikes}}
+      <li><a class="row" href="/pro">
+        <span class="av sm" style="--h:{{hue .Pro.Steam}}">{{initials .Pro.Nick}}</span>
+        <span class="who"><b>{{.Pro.Nick}}</b><small>{{.Pro.Team}} · {{proline .Pro}}</small></span>
+        <span class="val">{{fmt .Pro.P.ScoreValue 0 1}}<small>{{with .Gap}}{{gapword .}}{{end}}</small></span>
+      </a></li>
+      {{end}}
+    </ul>
+    <p class="note">Os três pros de estilo mais parecido com o seu: Aim, Positioning, Utility, Clutch, Opening, tiros por kill e HS%. A nota é a BNF 1.0, a mesma conta da sua, sem a punição de Premier para os pros.</p>
   </div>
 </section>
 {{end}}

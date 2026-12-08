@@ -153,7 +153,7 @@ func textoDestaque(v *stats.View, it stats.FeedItem) string {
 	if !ok {
 		return ""
 	}
-	line := "O melhor do mapa foi <b>" + esc(best.nome) + "</b>"
+	line := "O melhor do mapa foi <b>" + esc(best.nome) + "</b>."
 	if extra := linhaExtra(linhasDaPartida(v, it), best); extra != "" {
 		line += "\n" + extra
 	}
@@ -288,7 +288,7 @@ func marcarJogada(e *Event, c allstar.Clip) {
 	e.Video = c.URL
 	e.ClipID = c.ID
 	e.ClipPlay = c.Play
-	e.ClipTitle = c.Title
+	e.ClipTitle = allstar.CleanTitle(c.Title)
 	e.ClipSteam = c.SteamID
 }
 

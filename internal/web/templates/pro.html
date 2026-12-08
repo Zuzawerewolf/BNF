@@ -60,38 +60,40 @@
 {{define "pros-br"}}{{$v := .}}
 <section aria-labelledby="h-pros-br">
   <div class="sec-head"><h2 id="h-pros-br">Pros do Brasil na régua da matilha</h2></div>
-  <p class="note">Os 5 times brasileiros mais bem colocados no ranking do HLTV de 07/12/2026, mais a paiN. A nota sai da mesma conta da Nota do Grupo, com o perfil público de cada um no Leetify, só que sem os 30 pontos de punição por estar sem Premier, já que pro não joga Premier. Estilo AWP é quem dá bem menos tiros por kill que os outros pros. Quem não tem perfil público no Leetify fica de fora.</p>
-  <div class="card table-wrap">
-  <table class="match-table pros-table">
-    <thead><tr><th scope="col">Jogador</th><th scope="col">Time</th><th scope="col">Nota</th><th scope="col">HLTV 1.0</th><th scope="col">Leetify</th><th scope="col">Tiros/kill</th><th scope="col">Estilo</th></tr></thead>
-    <tbody>
-      {{range .Pros}}
-      <tr>
-        <th scope="row">{{.Nick}}{{if .Probable}} <small class="tag" title="Conta FACEIT não verificada">provável</small>{{end}}</th>
-        <td>{{.Team}} <small>#{{.Rank}}</small></td>
-        <td><b>{{fmt .P.ScoreValue 0 1}}</b></td>
-        <td>{{num .P.HLTV1 2}}</td>
-        <td>{{signed .P.Profile.Ranks.Leetify 2}}</td>
-        <td>{{if .SPK}}{{printf "%.1f" .SPK}}{{else}}—{{end}}</td>
-        <td>{{if .AWP}}<span class="tag steam">AWP</span>{{else if .SPK}}rifle{{end}}</td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
+  <p class="note">Os 5 times brasileiros mais bem colocados no ranking do HLTV de 07/12/2026, mais a paiN. A nota <span class="tag ours">BNF 1.0</span> é a mesma conta da Nota do Grupo, com o perfil público de cada um no Leetify, sem os 30 pontos de punição por estar sem Premier (pro não joga Premier). Quem não tem Leetify aparece com o nível da FACEIT, e quem não tem conta pública confirmada aparece só com o nome, para o time ficar completo.</p>
+  <div class="rank-grid pro-grid">
+    {{range teams .Pros}}
+    <section class="card rank-card" aria-label="{{.Team}}">
+      <header><div><h2>{{.Team}}</h2><span class="tag">#{{.Rank}} no HLTV</span></div></header>
+      <ol class="rows compact">
+        {{range .Players}}
+        <li><div class="row">
+          <span class="av sm" style="--h:{{hue .Nick}}">{{initials .Nick}}</span>
+          <span class="who"><b>{{.Nick}}</b>{{if .Probable}} <small class="tag" title="Conta FACEIT não verificada">provável</small>{{end}}
+            <small>{{proline .}}</small></span>
+          <span class="val">{{if .HasNote}}{{fmt .P.ScoreValue 0 1}}<small>BNF 1.0</small>{{else if .Faceit}}{{.Faceit.Elo}}<small>Elo FACEIT</small>{{else}}<small>sem perfil público</small>{{end}}</span>
+        </div></li>
+        {{end}}
+      </ol>
+    </section>
+    {{end}}
   </div>
 </section>
 
+{{$near := nearpros $v.Players}}
+{{if $near}}
 <section aria-labelledby="h-parecido">
-  <div class="sec-head"><h2 id="h-parecido">Quem joga parecido com quem</h2></div>
-  <p class="note">Pro de estilo mais parecido com cada um da matilha, comparando Aim, Positioning, Utility, Clutch e Opening do Leetify, tiros por kill e HS%. AWP só é comparado com AWP. Do lado direito, quantos pontos de nota faltam para chegar no pro.</p>
+  <div class="sec-head"><h2 id="h-parecido">Quem da matilha joga parecido com um pro</h2></div>
+  <p class="note">Só quem está a até 15 pontos do pro de estilo mais parecido. O estilo compara Aim, Positioning, Utility, Clutch e Opening do Leetify, tiros por kill e HS%, e AWP só é comparado com AWP. No perfil de cada um tem a comparação com mais pros.</p>
   <ul class="rows card">
-    {{range $v.Players}}{{$me := .}}{{with .LikePro}}
-    <li><a class="row" href="/player/{{$me.ID}}">
+    {{range $near}}{{$me := .}}{{with .LikePro}}
+    <li><a class="row" href="/player/{{$me.ID}}#pros">
       <span class="av sm" style="--h:{{hue $me.ID}}">{{template "avatar" $me}}</span>
-      <span class="who"><b>{{$me.Name}}</b><small>joga parecido com {{.Pro.Nick}} ({{.Pro.Team}}){{if $me.AWPStyle}} · AWP{{end}}</small></span>
+      <span class="who"><b>{{$me.Name}}</b><small>≈ {{.Pro.Nick}} · {{.Pro.Team}}{{if $me.AWPStyle}} · AWP{{end}}</small></span>
       <span class="val">{{fmt $me.ScoreValue 0 1}}<small>{{with .Gap}}{{gapword .}}{{end}}</small></span>
     </a></li>
     {{end}}{{end}}
   </ul>
 </section>
+{{end}}
 {{end}}

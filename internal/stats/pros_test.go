@@ -9,7 +9,6 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
-
 func profileWith(aim, pos float64) *leetify.Profile {
 	return &leetify.Profile{PrivacyMode: "public", Rating: leetify.Rating{Aim: f64(aim), Positioning: f64(pos), Utility: f64(50), Clutch: f64(0.1), Opening: f64(0.05)}}
 }

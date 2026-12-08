@@ -195,7 +195,8 @@ svg use {
   inset: auto 0 0 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
@@ -4713,4 +4714,19 @@ a.mp:hover span:last-child {
 }
 .pros-table td small {
   color: var(--ink-3);
+}
+
+/* Barra de baixo no celular: ícone e rótulo menores para caber tudo numa linha. */
+@media (max-width: 759px) {
+  .nav a {
+    min-height: 54px;
+    font-size: 0.66rem;
+  }
+  .nav a svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+.pro-grid .rank-card h2 {
+  font-size: 1.1rem;
 }

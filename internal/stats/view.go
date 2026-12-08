@@ -76,6 +76,11 @@ type Player struct {
 	// LikePro é o pro brasileiro de estilo mais parecido; AWPStyle diz que o estilo é de AWP.
 	LikePro  *ProLike
 	AWPStyle bool
+	// ProLikes são os três pros de estilo mais parecido; NearPro é o pro com nota logo
+	// acima; AbovePros diz que a nota passa a de todos os pros da lista.
+	ProLikes  []ProLike
+	NearPro   *ProLike
+	AbovePros bool
 	// Faceit é o CS2 da pessoa na FACEIT, quando tem conta e o dado ainda vale.
 	Faceit *faceit.Player
 }
