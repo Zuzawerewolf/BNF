@@ -78,6 +78,8 @@ O servidor tem o fork clonado em `~/bnf-site/src`, as chaves em `~/bnf-site/bnf.
 3. Espera o healthcheck da própria instância nova.
 4. Só então desliga a antiga. Se a nova não ficar saudável, a antiga continua no ar.
 
+O container roda sem root, com disco só de leitura, sem capabilities e com limite de memória e de processos, e só monta `~/bnf-site/state`. A rede dele (`bnf`) só sai para a internet pública: `deploy/bnf-egress.sh` bloqueia redes privadas, VPNs, os metadados da Oracle (deixa só o DNS em 169.254.169.254:53) e conexão nova para o próprio host. Ele roda instalado em `/usr/local/sbin/bnf-egress` pelo `bnf-egress.service`, nunca direto do repositório, para que um push não rode como root.
+
 As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba conexão. Para voltar uma versão, rode `git -C ~/bnf-site/src checkout <commit>` e depois `deploy.sh --force`.
 
 ## Bot

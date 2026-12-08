@@ -54,6 +54,8 @@ if [ "$(docker inspect -f '{{.State.Running}}' bnf-net 2>/dev/null)" != true ]; 
   docker rm -f bnf-net >/dev/null 2>&1 || true
   docker tag "$tag" bnf-site:net
   docker network inspect bnf >/dev/null 2>&1 || docker network create bnf >/dev/null
+  # A rede pode ter sido recriada: reaplica o firewall dela (cópia instalada, nunca a do repo).
+  if [ -x /usr/local/sbin/bnf-egress ]; then sudo -n /usr/local/sbin/bnf-egress >/dev/null || echo "aviso: bnf-egress falhou" >&2; fi
   docker run -d --name bnf-net --network bnf -p "$BNF_PUBLISH" "${HARDEN[@]}" \
     --memory 16m --pids-limit 16 --no-healthcheck bnf-site:net -pause >/dev/null
 fi
