@@ -335,9 +335,9 @@ func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 
 func mixHelp() string {
 	return "<b>Mix</b>\n" +
-		"<code>/mix hoje 22h mirage</code> marca. Cada um entra no Tô dentro.\n" +
-		"Sortear times ou Capitães escolhem. Placar: <code>/placar 13 9</code> ou o botão do time.\n" +
-		"Depois, voto de MVP e Revanche."
+		"Marque com <code>/mix hoje 22h mirage</code>. Cada um entra pelo botão Tô dentro.\n" +
+		"Os times saem no Sortear times ou no Capitães escolhem. O placar vai com <code>/placar 13 9</code> ou no botão do time.\n" +
+		"No fim, tem voto de MVP e Revanche."
 }
 
 // sendMixGuide manda o passo a passo do mix em imagem; se a imagem falhar, vai o texto.
@@ -358,7 +358,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 		return
 	}
 	if m.Chat.Type == "private" {
-		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "O mix se marca no grupo, pra todo mundo ver a lista.", m.MessageID)
+		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "O mix é marcado no grupo, para que todos vejam a lista.", m.MessageID)
 		return
 	}
 	now := time.Now().UTC()
@@ -366,7 +366,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 	word, rest, _ := strings.Cut(arg, " ")
 	switch strings.ToLower(word) {
 	case "ajuda", "help", "?":
-		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "<b>Como marcar mix</b>", m.MessageID)
+		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "<b>Como marcar um mix</b>", m.MessageID)
 		return
 	case "add", "+", "bota", "põe", "poe", "tira", "-":
 		if !active {
