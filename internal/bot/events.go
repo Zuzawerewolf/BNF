@@ -27,6 +27,16 @@ type State struct {
 	TeamInvite bool              `json:"team_invite,omitempty"`
 	// Links liga o id do Telegram (em texto) ao steam64 de quem mandou /eusou.
 	Links map[string]string `json:"links,omitempty"`
+	// Jogadas guarda a mensagem do aviso no grupo, para o clipe responder nela quando sair.
+	Jogadas map[string]jogadaPost `json:"jogadas,omitempty"`
+}
+
+// jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.
+type jogadaPost struct {
+	At   int64            `json:"at,omitempty"`
+	Msgs map[string]int64 `json:"msgs,omitempty"`
+	Clip string           `json:"clip,omitempty"`
+	Play float64          `json:"play,omitempty"`
 }
 
 func NewState() *State {
@@ -48,8 +58,12 @@ type Event struct {
 	Prio int
 	// Photo é a foto da Steam de quem protagoniza o aviso.
 	Photo string
-	// Video é a URL do melhor clipe daquela partida. O aviso manda o vídeo; se a URL falhar, o texto leva o link cru.
+	// Video é a URL do melhor clipe. Sai depois do aviso, como resposta à mensagem.
 	Video string
+	// ClipID e ClipPlay identificam a jogada já classificada, para não mandar de novo.
+	ClipID    string
+	ClipPlay  float64
+	ClipTitle string
 	// URL é o link do botão, quando o aviso tem uma página certa. Vazio abre o site.
 	URL string
 }
@@ -65,6 +79,11 @@ func (s *State) prune(now time.Time) {
 	for k, t := range s.Announced {
 		if now.Sub(time.Unix(t, 0)) > keepKeys {
 			delete(s.Announced, k)
+		}
+	}
+	for id, j := range s.Jogadas {
+		if j.At > 0 && now.Sub(time.Unix(j.At, 0)) > keepKeys {
+			delete(s.Jogadas, id)
 		}
 	}
 }
@@ -196,7 +215,7 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 					out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
 				}
 				if c, ok := clipDaPartida(v, it); ok {
-					out[len(out)-1].Video = c.URL
+					marcarJogada(&out[len(out)-1], c)
 				}
 			}
 		}
@@ -246,13 +265,6 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		kd = append(kd, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
 	}
 	line += "\n" + strings.Join(kd, " · ")
-	if c, ok := clipDaPartida(v, it); ok {
-		titulo := c.Title
-		if titulo == "" {
-			titulo = "a jogada"
-		}
-		line += "\nJogada da partida: " + esc(titulo) + "\n" + esc(c.URL)
-	}
 	if it.MatchID != "" {
 		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}

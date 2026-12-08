@@ -209,46 +209,51 @@ func (t *Telegram) Send(ctx context.Context, chatID int64, html string, replyTo 
 // SendOut manda o vídeo pela URL quando cabe na legenda. Se o Telegram recusar a URL
 // (400), a mesma mensagem sai como texto: o player não vem, mas o aviso não se perde.
 // Foto segue a mesma regra. O caminho feliz do clipe é sendVideo.
-func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int64) error {
+func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int64) (int64, error) {
 	base := map[string]any{"chat_id": chatID, "parse_mode": "HTML"}
 	if len(o.KB) > 0 {
 		base["reply_markup"] = map[string]any{"inline_keyboard": o.KB}
 	}
+	if replyTo != 0 {
+		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
+	send := func(method string, p map[string]any) (int64, error) {
+		var msg Message
+		err := t.call(ctx, method, p, &msg)
+		return msg.MessageID, err
+	}
 	if o.VideoFile != "" && len([]rune(o.Text)) <= captionMax {
 		p := clone(base)
 		p["video"], p["caption"] = o.VideoFile, o.Text
-		err := t.call(ctx, "sendVideo", p, nil)
+		id, err := send("sendVideo", p)
 		var ae *APIError
 		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
-			return err
+			return id, err
 		}
-	}
-	if replyTo != 0 {
-		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
 	if o.Video != "" && len([]rune(o.Text)) <= captionMax {
 		p := clone(base)
 		p["video"], p["caption"] = o.Video, o.Text
 		p["supports_streaming"] = true
-		err := t.call(ctx, "sendVideo", p, nil)
+		id, err := send("sendVideo", p)
 		var ae *APIError
 		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
-			return err
+			return id, err
 		}
 	}
 	if o.Photo != "" && len([]rune(o.Text)) <= captionMax {
 		p := clone(base)
 		p["photo"], p["caption"] = o.Photo, o.Text
-		err := t.call(ctx, "sendPhoto", p, nil)
+		id, err := send("sendPhoto", p)
 		var ae *APIError
 		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
-			return err
+			return id, err
 		}
 	}
 	p := clone(base)
 	p["text"] = o.Text
 	p["link_preview_options"] = map[string]any{"is_disabled": true}
-	return t.call(ctx, "sendMessage", p, nil)
+	return send("sendMessage", p)
 }
 
 func (t *Telegram) AnswerCallback(ctx context.Context, id, text string) error {

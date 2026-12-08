@@ -339,7 +339,7 @@ func TestPhotoFallsBackToText(t *testing.T) {
 	defer srv.Close()
 	tg := NewTelegram("token-teste")
 	tg.BaseURL = srv.URL
-	if err := tg.SendOut(context.Background(), 7, Out{Text: "oi", Photo: "https://x/y.jpg"}, 0); err != nil {
+	if _, err := tg.SendOut(context.Background(), 7, Out{Text: "oi", Photo: "https://x/y.jpg"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := ft.sentTo(7); len(got) != 1 || got[0] != "oi" {

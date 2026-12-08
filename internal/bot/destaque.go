@@ -278,9 +278,23 @@ func PostarDupla(v *stats.View, arg string, now time.Time, site string, cfg part
 		e.URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
 	}
 	if c, ok := clipDaPartida(v, it); ok {
-		e.Video = c.URL
+		marcarJogada(&e, c)
 	}
 	return e, ""
+}
+
+func marcarJogada(e *Event, c allstar.Clip) {
+	e.Video = c.URL
+	e.ClipID = c.ID
+	e.ClipPlay = c.Play
+	e.ClipTitle = c.Title
+}
+
+func jogadaLegenda(title, raw string) string {
+	if title == "" {
+		title = "a jogada"
+	}
+	return "Jogada da partida: " + esc(title) + "\n" + esc(raw)
 }
 
 func clipsDoView(v *stats.View) []allstar.Clip {

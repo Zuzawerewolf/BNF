@@ -265,6 +265,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	if len(events) > 0 {
 		b.sendEvents(ctx, chats, events)
 	}
+	b.jogadasAtrasadas(ctx, v, now, chats)
 	for _, week := range weeks {
 		for _, id := range chats {
 			b.sendOut(ctx, id, week, 0)
@@ -326,21 +327,14 @@ func (b *Bot) cmdPostar(ctx context.Context, m *Message, arg string) {
 		b.send(ctx, m.Chat.ID, msg, m.MessageID)
 		return
 	}
-	o := Out{Text: ev.Text, Video: ev.Video, KB: eventsKeyboard(b.Site, []Event{ev})}
-	if ev.Video == "" {
-		o.Photo = ev.Photo
-	}
-	b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
+	b.sendParty(ctx, []int64{m.Chat.ID}, ev)
 }
 
 func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
 	var rest []Event
 	for _, e := range events {
-		if strings.HasPrefix(e.Key, "party:") && e.Video != "" {
-			o := Out{Text: e.Text, Video: e.Video, KB: eventsKeyboard(b.Site, []Event{e})}
-			for _, id := range chats {
-				b.sendOut(ctx, id, o, 0)
-			}
+		if strings.HasPrefix(e.Key, "party:") {
+			b.sendParty(ctx, chats, e)
 			continue
 		}
 		rest = append(rest, e)
@@ -392,15 +386,141 @@ func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
 	b.sendOut(ctx, chat, Out{Text: text}, reply)
 }
 
+// sendParty manda o texto do jogo e, se o clipe já saiu, responde essa mensagem com o vídeo.
+func (b *Bot) sendParty(ctx context.Context, chats []int64, ev Event) {
+	o := Out{Text: ev.Text, Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}
+	msgs := map[string]int64{}
+	for _, id := range chats {
+		if mid := b.sendOutID(ctx, id, o, 0); mid != 0 {
+			msgs[fmt.Sprint(id)] = mid
+		}
+	}
+	match := partyMatchID(ev.Key)
+	b.mu.Lock()
+	b.guardarAviso(match, msgs)
+	b.saveState()
+	b.mu.Unlock()
+	if ev.Video != "" {
+		b.enviarJogada(ctx, match, ev.ClipID, ev.ClipPlay, ev.Video, ev.ClipTitle, chats)
+	}
+}
+
+func partyMatchID(key string) string {
+	rest := strings.TrimPrefix(key, "party:")
+	if i := strings.LastIndex(rest, ":"); i > 0 {
+		return rest[:i]
+	}
+	return rest
+}
+
+func (b *Bot) guardarAviso(match string, msgs map[string]int64) {
+	if match == "" {
+		return
+	}
+	if b.state.Jogadas == nil {
+		b.state.Jogadas = map[string]jogadaPost{}
+	}
+	j := b.state.Jogadas[match]
+	if j.Msgs == nil {
+		j.Msgs = map[string]int64{}
+	}
+	for id, mid := range msgs {
+		if mid != 0 {
+			j.Msgs[id] = mid
+		}
+	}
+	if j.At == 0 {
+		j.At = time.Now().Unix()
+	}
+	b.state.Jogadas[match] = j
+}
+
+// jogadasAtrasadas manda o clipe que apareceu depois do aviso, respondendo a mensagem do jogo.
+func (b *Bot) jogadasAtrasadas(ctx context.Context, v *stats.View, now time.Time, chats []int64) {
+	if v == nil {
+		return
+	}
+	min := party.Load(b.avisoPath()).AutoMin()
+	for _, it := range v.Feed {
+		if now.Sub(it.At) > eventWindow {
+			break
+		}
+		c, ok := clipDaPartida(v, it)
+		if !ok {
+			continue
+		}
+		b.mu.Lock()
+		j := b.state.Jogadas[it.MatchID]
+		posted := len(j.Msgs) > 0
+		announced := b.state.partyAnunciada(it.MatchID)
+		b.mu.Unlock()
+		if !posted && !(announced && len(it.Players) >= min) {
+			continue
+		}
+		b.enviarJogada(ctx, it.MatchID, c.ID, c.Play, c.URL, c.Title, chats)
+	}
+}
+
+func (s *State) partyAnunciada(id string) bool {
+	if id == "" || s == nil {
+		return false
+	}
+	prefix := "party:" + id + ":"
+	for k := range s.Announced {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float64, raw, title string, chats []int64) {
+	if match == "" || raw == "" {
+		return
+	}
+	b.mu.Lock()
+	j := b.state.Jogadas[match]
+	if j.Clip == clipID || (j.Clip != "" && play <= j.Play) {
+		b.mu.Unlock()
+		return
+	}
+	msgs := map[string]int64{}
+	for id, mid := range j.Msgs {
+		msgs[id] = mid
+	}
+	b.mu.Unlock()
+	legenda := jogadaLegenda(title, raw)
+	for _, id := range chats {
+		b.sendOut(ctx, id, Out{Text: legenda, Video: raw}, msgs[fmt.Sprint(id)])
+	}
+	b.mu.Lock()
+	j = b.state.Jogadas[match]
+	j.Clip = clipID
+	j.Play = play
+	if j.At == 0 {
+		j.At = time.Now().Unix()
+	}
+	if b.state.Jogadas == nil {
+		b.state.Jogadas = map[string]jogadaPost{}
+	}
+	b.state.Jogadas[match] = j
+	b.saveState()
+	b.mu.Unlock()
+}
+
 func (b *Bot) sendOut(ctx context.Context, chat int64, o Out, reply int64) {
-	err := b.TG.SendOut(ctx, chat, o, reply)
+	b.sendOutID(ctx, chat, o, reply)
+}
+
+func (b *Bot) sendOutID(ctx context.Context, chat int64, o Out, reply int64) int64 {
+	id, err := b.TG.SendOut(ctx, chat, o, reply)
 	var ae *APIError
 	if errors.As(err, &ae) && ae.Code == 429 && ae.RetryAfter > 0 {
 		sleep(ctx, time.Duration(ae.RetryAfter)*time.Second)
-		err = b.TG.SendOut(ctx, chat, o, reply)
+		id, err = b.TG.SendOut(ctx, chat, o, reply)
 	}
 	if err == nil {
-		return
+		return id
 	}
 	b.Log.Warn("sendMessage falhou", "chat", chat, "err", err)
 	if errors.As(err, &ae) && (ae.Code == 403 || (ae.Code == 400 && strings.Contains(ae.Description, "chat not found"))) {
@@ -409,6 +529,7 @@ func (b *Bot) sendOut(ctx context.Context, chat int64, o Out, reply int64) {
 		b.saveState()
 		b.mu.Unlock()
 	}
+	return 0
 }
 
 func (b *Bot) handle(ctx context.Context, u Update) {

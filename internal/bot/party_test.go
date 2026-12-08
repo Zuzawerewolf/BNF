@@ -53,10 +53,16 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	}
 	text := parties[0].Text
 	best := "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4"
-	for _, want := range []string{"O melhor do mapa", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo", "Jogada da partida", best, "AWP 4K on a Force Buy"} {
+	for _, want := range []string{"O melhor do mapa", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("faltou %q em %s", want, text)
 		}
+	}
+	if strings.Contains(text, "Jogada da partida") || strings.Contains(text, best) {
+		t.Fatalf("o clipe sai depois do aviso, não dentro dele: %s", text)
+	}
+	if parties[0].ClipID != "jogada" || parties[0].ClipPlay != 40 || parties[0].ClipTitle != "AWP 4K on a Force Buy" {
+		t.Fatalf("jogada classificada: %+v", parties[0])
 	}
 	if strings.Contains(text, "%3A") || strings.Contains(text, "persona-") || strings.Contains(text, "outro.mp4") {
 		t.Fatalf("texto errado: %s", text)
@@ -83,7 +89,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	}
 
 	sem := partyText(v, feedCom(v, "trio-novo"), "https://x", false)
-	if strings.Contains(sem, "O melhor do mapa") || strings.Contains(sem, "ACE de") || !strings.Contains(sem, "Jogada da partida") || !strings.Contains(sem, "/partida/trio-novo") {
+	if strings.Contains(sem, "O melhor do mapa") || strings.Contains(sem, "ACE de") || strings.Contains(sem, "Jogada da partida") || !strings.Contains(sem, "/partida/trio-novo") {
 		t.Fatalf("destaque desligado: %s", sem)
 	}
 }
@@ -174,8 +180,12 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 	ft.mu.Lock()
 	var videos int
 	var caption string
-	for _, m := range ft.sent {
+	var reply, aviso float64
+	for i, m := range ft.sent {
 		if m["_video"] != true {
+			if aviso == 0 && strings.Contains(fmt.Sprint(m["text"]), "Ver a partida") {
+				aviso = float64(101 + i)
+			}
 			continue
 		}
 		videos++
@@ -183,10 +193,16 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 			t.Errorf("vídeo errado: %v", m["video"])
 		}
 		caption = fmt.Sprint(m["caption"])
+		if rp, ok := m["reply_parameters"].(map[string]any); ok {
+			reply, _ = rp["message_id"].(float64)
+		}
 	}
 	ft.mu.Unlock()
 	if videos != 1 || !strings.Contains(caption, "Jogada da partida") || !strings.Contains(caption, best) || strings.Contains(caption, "outro.mp4") {
 		t.Fatalf("vídeos=%d legenda=%s", videos, caption)
+	}
+	if reply == 0 || reply != aviso {
+		t.Fatalf("a jogada tinha que responder o aviso %v, veio %v", aviso, reply)
 	}
 
 	ft, b = partyBot(t)
@@ -220,6 +236,33 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 		if strings.Contains(text, "Jogada da partida") {
 			t.Fatalf("sem clipe: %s", text)
 		}
+	}
+
+	ft, b = partyBot(t)
+	w = fake.New(now)
+	w.AddGame(now, fake.Game{ID: "trio-depois", Map: "de_anubis", Source: "matchmaking", Ago: time.Minute,
+		Mine: 13, Them: 5, Team: []int{1, 2, 3}, Kills: map[int]int{1: 12, 2: 9, 3: 8}})
+	b.OnView(context.Background(), stats.Build(w.Snapshot(now), now), now)
+	snap := w.Snapshot(now)
+	snap.Clips = []allstar.Clip{{
+		ID: "tarde", Title: "Deagle 1v3", SteamID: fake.ID(1),
+		URL: best, Play: 22, Match: "trio-depois", CreatedAt: now.Add(20 * time.Minute),
+	}}
+	b.OnView(context.Background(), stats.Build(snap, now.Add(20*time.Minute)), now.Add(20*time.Minute))
+	ft.mu.Lock()
+	var atrasada, respondeu bool
+	for _, m := range ft.sent {
+		if m["_video"] != true || fmt.Sprint(m["video"]) != best {
+			continue
+		}
+		atrasada = strings.Contains(fmt.Sprint(m["caption"]), "Jogada da partida")
+		if rp, ok := m["reply_parameters"].(map[string]any); ok && rp["message_id"] != nil {
+			respondeu = true
+		}
+	}
+	ft.mu.Unlock()
+	if !atrasada || !respondeu {
+		t.Fatal("clipe que sai depois do aviso não foi respondido na mensagem do jogo")
 	}
 }
 
