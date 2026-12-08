@@ -600,7 +600,7 @@ func TestClipRequestStaysWithThePerson(t *testing.T) {
 	if videos != 0 || len(got) != 2 {
 		t.Fatalf("vídeos=%d mensagens=%q", videos, got)
 	}
-	if !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "privado") || !strings.Contains(got[1], "Não achei") {
+	if !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "grupo") || !strings.Contains(got[1], "Não achei") {
 		t.Fatalf("respostas: %q", got)
 	}
 }
@@ -617,6 +617,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	tg.BaseURL = srv.URL
 	b := &Bot{
 		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		state: &State{Chats: map[int64]string{-100: "grupo"}},
 		view: &stats.View{
 			ByID: map[string]*stats.Player{"9": {ID: "9", Name: "GW"}},
 			Clips: []allstar.Clip{{
@@ -625,7 +626,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 		},
 	}
 	ctx := context.Background()
-	priv := &Message{MessageID: 1, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7}}
+	priv := &Message{MessageID: 1, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7, Username: "acey"}}
 	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: priv.Chat, From: priv.From, Text: "/start c_" + id}})
 	b.handle(ctx, Update{Message: &Message{MessageID: 2, Chat: Chat{ID: -100, Type: "supergroup"}, From: priv.From, Text: "/start c_" + id}})
 	ft.mu.Lock()
@@ -662,6 +663,9 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	if videos != 1 || cap != want || strings.Contains(cap, "%3A") {
 		t.Fatalf("vídeos=%d legenda=%q", videos, cap)
 	}
+	if len(ft.sentTo(-100)) != 0 {
+		t.Fatal("enviar aqui também postou no grupo")
+	}
 
 	b.view.Clips[0].Title = "100% no eco"
 	b.view.Clips[0].ID = "pct"
@@ -694,6 +698,81 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	}
 }
 
+func TestMandaNoGrupoQuemPediu(t *testing.T) {
+	rawURL := "https://media2.allstar.gg/661071a66db2683b4c7944cc/clips/6b175ccccaac6c525ea0e36d.mp4"
+	id := "6b175ccccaac6c525ea0e36d"
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{
+		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		state: &State{Chats: map[int64]string{-100: "grupo"}},
+		view: &stats.View{
+			ByID: map[string]*stats.Player{"9": {ID: "9", Name: "GW"}},
+			Clips: []allstar.Clip{{
+				ID: id, Title: "Allstar Autocapture: M4A4 4K", SteamID: "9", URL: rawURL,
+			}},
+		},
+	}
+	ctx := context.Background()
+	from := &User{ID: 7, Username: "acey", FirstName: "Não usar steam"}
+	chat := Chat{ID: 42, Type: "private"}
+	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: chat, From: from, Text: "/start c_" + id}})
+	ft.mu.Lock()
+	goBtn := callbackNamed(t, ft.sent[0], "Manda no grupo")
+	ft.mu.Unlock()
+	if len(ft.sentTo(-100)) != 0 {
+		t.Fatal("sem toque o grupo recebeu o clipe")
+	}
+	msg := &Message{MessageID: 9, Chat: chat, From: from}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g1", From: from, Data: goBtn, Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g2", From: from, Data: goBtn, Message: msg}})
+	got := ft.sentTo(-100)
+	if len(got) != 1 || !strings.Contains(got[0], "@acey mandou") || strings.Contains(got[0], "Não usar steam") {
+		t.Fatalf("quem pediu: %q", got)
+	}
+	ft.mu.Lock()
+	var video any
+	nPriv := 0
+	for _, m := range ft.sent {
+		if int64(m["chat_id"].(float64)) == -100 && m["_video"] == true {
+			video = m["video"]
+		}
+		if int64(m["chat_id"].(float64)) == 42 && m["_video"] == true {
+			nPriv++
+		}
+	}
+	ft.mu.Unlock()
+	if video != rawURL {
+		t.Fatalf("vídeo do grupo: %v", video)
+	}
+	if nPriv != 0 {
+		t.Fatal("postar no grupo também mandou no privado")
+	}
+
+	from.Username = ""
+	from.FirstName = "Rafa"
+	b.view.Clips[0].ID = "outro"
+	b.handle(ctx, Update{Message: &Message{MessageID: 3, Chat: chat, From: from, Text: "/start c_outro"}})
+	ft.mu.Lock()
+	var ask map[string]any
+	for i := len(ft.sent) - 1; i >= 0; i-- {
+		m := ft.sent[i]
+		if int64(m["chat_id"].(float64)) == 42 && m["_video"] != true && strings.Contains(fmt.Sprint(m["reply_markup"]), "g:") {
+			ask = m
+			break
+		}
+	}
+	ft.mu.Unlock()
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "g3", From: from, Data: callbackNamed(t, ask, "Manda no grupo"), Message: msg}})
+	got = ft.sentTo(-100)
+	if len(got) != 2 || !strings.Contains(got[1], "Rafa mandou") || strings.Contains(got[1], "@") {
+		t.Fatalf("sem username: %q", got)
+	}
+}
+
 func TestCancelarNaoMandaVideo(t *testing.T) {
 	ft := &fakeTelegram{}
 	srv := httptest.NewServer(ft)
@@ -702,6 +781,7 @@ func TestCancelarNaoMandaVideo(t *testing.T) {
 	tg.BaseURL = srv.URL
 	b := &Bot{
 		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		state: &State{Chats: map[int64]string{-100: "grupo"}},
 		view: &stats.View{Clips: []allstar.Clip{{
 			ID: "ok", Title: "Ace", SteamID: "1", URL: "https://media2.allstar.gg/ok.mp4",
 		}}},
@@ -713,10 +793,12 @@ func TestCancelarNaoMandaVideo(t *testing.T) {
 	ft.mu.Lock()
 	no := callbackNamed(t, ft.sent[0], "Cancelar")
 	yes := callbackNamed(t, ft.sent[0], "Enviar o vídeo aqui")
+	grp := callbackNamed(t, ft.sent[0], "Manda no grupo")
 	ft.mu.Unlock()
 	msg := &Message{MessageID: 9, Chat: chat, From: from}
 	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "c1", From: from, Data: no, Message: msg}})
 	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "c2", From: from, Data: yes, Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "c3", From: from, Data: grp, Message: msg}})
 	ft.mu.Lock()
 	defer ft.mu.Unlock()
 	for _, m := range ft.sent {

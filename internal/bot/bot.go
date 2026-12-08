@@ -596,8 +596,8 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 			toast = text
 		}
 		return
-	case "k", "z":
-		toast = b.clipDecide(ctx, q, kind == "k", arg, v)
+	case "k", "g", "z":
+		toast = b.clipDecide(ctx, q, kind, arg, v)
 		return
 	default:
 		return

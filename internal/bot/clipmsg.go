@@ -23,7 +23,9 @@ type clipGate struct {
 	key   string
 	token string
 	at    time.Time
-	phase byte // a pergunta, s enviado, x cancelado
+	phase byte // a aberta, x cancelada
+	priv  bool
+	group bool
 }
 
 // deliverClip manda o vídeo só no privado de quem abriu o link.
@@ -49,11 +51,8 @@ func (b *Bot) deliverClip(ctx context.Context, m *Message, arg string) {
 		return
 	} else {
 		b.sendOut(ctx, m.Chat.ID, Out{
-			Text: "Quer o vídeo aqui no privado? Aí é só encaminhar.\n" + clipCaption(v, c),
-			KB: Keyboard{{
-				{Text: "Enviar o vídeo aqui", Data: "k:" + token},
-				{Text: "Cancelar", Data: "z:" + token},
-			}},
+			Text: "Quer o vídeo aqui, pra encaminhar, ou mando no grupo?\n" + clipCaption(v, c),
+			KB:   clipAskKB(token, false, false),
 		}, 0)
 	}
 }
@@ -98,9 +97,23 @@ func fmtToken(n uint64) string {
 	return string(buf[i:])
 }
 
-// clipDecide manda o vídeo só no privado, e só uma vez, quando a pessoa pede.
-// Cancelar ou um segundo toque não manda de novo. O grupo não entra nesse fluxo.
-func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, send bool, token string, v *stats.View) string {
+func clipAskKB(token string, priv, group bool) Keyboard {
+	var row []Button
+	if !priv {
+		row = append(row, Button{Text: "Enviar o vídeo aqui", Data: "k:" + token})
+	}
+	if !group {
+		row = append(row, Button{Text: "Manda no grupo", Data: "g:" + token})
+	}
+	if len(row) == 0 {
+		return nil
+	}
+	return Keyboard{row, {{Text: "Cancelar", Data: "z:" + token}}}
+}
+
+// clipDecide manda o vídeo uma vez por destino. O privado e o grupo não se misturam.
+// Cancelar ou um segundo toque no mesmo destino não manda de novo.
+func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token string, v *stats.View) string {
 	if q == nil || q.Message == nil || q.From == nil || token == "" {
 		return ""
 	}
@@ -113,28 +126,77 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, send bool, token
 		b.mu.Unlock()
 		return ""
 	}
-	if g.phase != 'a' {
+	if g.phase == 'x' {
 		b.mu.Unlock()
 		return "Já resolvi esse."
 	}
-	g.at = time.Now()
 	key := g.key
-	if !send {
-		g.phase = 'x'
-		b.mu.Unlock()
-		b.replace(ctx, q.Message, Out{Text: "Beleza, não mando."})
-		return ""
-	}
-	g.phase = 's'
-	b.mu.Unlock()
 	c, ok := clipByKey(v, key)
 	if !ok {
+		b.mu.Unlock()
 		b.replace(ctx, q.Message, Out{Text: "Não achei esse clipe na matilha."})
 		return ""
 	}
-	b.sendOut(ctx, q.Message.Chat.ID, Out{Text: clipCaption(v, c), Video: c.URL}, 0)
-	b.replace(ctx, q.Message, Out{Text: "Mandei o vídeo aqui. Encaminha essa mensagem."})
-	return ""
+	switch kind {
+	case "z":
+		g.phase = 'x'
+		g.at = time.Now()
+		b.mu.Unlock()
+		b.replace(ctx, q.Message, Out{Text: "Beleza, não mando."})
+		return ""
+	case "k":
+		if g.priv {
+			b.mu.Unlock()
+			return "Já mandei aqui."
+		}
+		g.priv = true
+		g.at = time.Now()
+		kb := clipAskKB(g.token, g.priv, g.group)
+		b.mu.Unlock()
+		b.sendOut(ctx, q.Message.Chat.ID, Out{Text: clipCaption(v, c), Video: c.URL}, 0)
+		if kb == nil {
+			b.replace(ctx, q.Message, Out{Text: "Mandei o vídeo aqui. Encaminha essa mensagem."})
+		} else {
+			b.replace(ctx, q.Message, Out{Text: "Mandei aqui. Se quiser, mando no grupo também.\n" + clipCaption(v, c), KB: kb})
+		}
+		return ""
+	case "g":
+		if g.group {
+			b.mu.Unlock()
+			return "Já mandei no grupo."
+		}
+		var chats []int64
+		if b.state != nil {
+			for id := range b.state.Chats {
+				chats = append(chats, id)
+			}
+		}
+		if len(chats) == 0 {
+			b.mu.Unlock()
+			return "Ainda não tem grupo. Alguém usa /assinar lá."
+		}
+		g.group = true
+		g.at = time.Now()
+		kb := clipAskKB(g.token, g.priv, g.group)
+		b.mu.Unlock()
+		who := esc(userName(q.From))
+		if who == "" {
+			who = "Alguém"
+		}
+		text := clipCaption(v, c) + "\n" + who + " mandou."
+		for _, id := range chats {
+			b.sendOut(ctx, id, Out{Text: text, Video: c.URL}, 0)
+		}
+		if kb == nil {
+			b.replace(ctx, q.Message, Out{Text: "Mandei no grupo."})
+		} else {
+			b.replace(ctx, q.Message, Out{Text: "Mandei no grupo. Quer uma cópia aqui?\n" + clipCaption(v, c), KB: kb})
+		}
+		return ""
+	default:
+		b.mu.Unlock()
+		return ""
+	}
 }
 
 func (b *Bot) allowClip(user int64, now time.Time) bool {
