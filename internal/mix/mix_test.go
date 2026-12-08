@@ -207,3 +207,40 @@ func TestHourVotesRematchWins(t *testing.T) {
 		t.Fatalf("vitórias: %v", w)
 	}
 }
+
+func TestDraftMVPElo(t *testing.T) {
+	now := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC)
+	m := New("", now)
+	for i := 1; i <= 6; i++ {
+		m.Join(Player{Name: fmt.Sprint("p", i), TG: int64(i), Steam: fmt.Sprint("s", i), Rating: float64(100 - i)})
+	}
+	if err := m.StartDraft(now); err != nil || m.State != StateDraft {
+		t.Fatalf("draft: %v %s", err, m.State)
+	}
+	// Capitães: p1 (time 0) e p2 (time 1). O time 1 escolhe primeiro.
+	if err := m.Pick(1, "p3", false, now); err != ErrNotCaptain {
+		t.Fatalf("capitão do time 0 não podia escolher primeiro: %v", err)
+	}
+	if err := m.Pick(2, "p3", false, now); err != nil {
+		t.Fatal(err)
+	}
+	m.Pick(1, "p4", false, now)
+	m.Pick(1, "p5", false, now)
+	m.Pick(2, "p6", false, now)
+	if m.State != StateClosed || len(m.Teams[0].Players) != 3 || len(m.Teams[1].Players) != 3 {
+		t.Fatalf("depois da escolha: %s %+v", m.State, m.Teams)
+	}
+	m.Result(0, 1, 9, 13, "", false, now)
+	if err := m.VoteMVP(3, "p3"); err != nil {
+		t.Fatal(err)
+	}
+	m.VoteMVP(4, "p3")
+	m.VoteMVP(5, "p1")
+	if name, n := m.MVP(); name != "p3" || n != 2 {
+		t.Fatalf("MVP: %s %d", name, n)
+	}
+	elo := Elo([]Mix{m})
+	if elo["s2"] <= 1000 || elo["s1"] >= 1000 {
+		t.Fatalf("elo: %v", elo)
+	}
+}

@@ -54,7 +54,35 @@ func (b *Bot) mixPlayer(u *User, v *stats.View) mix.Player {
 			name = userName(u)
 		}
 	}
-	return mix.Player{Name: name, Steam: steam, TG: u.ID, Rating: rating(v, steam)}
+	return mix.Player{Name: name, Steam: steam, TG: u.ID, Rating: b.mixRating(v, steam, name)}
+}
+
+// mixRating é a nota usada no sorteio: Nota do Grupo mais o Elo de mix (100 de Elo
+// valem 12 pontos de nota). Quem nunca jogou mix fica só com a nota.
+func (b *Bot) mixRating(v *stats.View, steam, name string) float64 {
+	r := rating(v, steam)
+	if b.Mixes == nil {
+		return r
+	}
+	key := steam
+	if key == "" {
+		key = "nome:" + name
+	}
+	if e, ok := mix.Elo(b.Mixes.List())[key]; ok {
+		r += (e - 1000) * 0.12
+	}
+	return r
+}
+
+// playingNow diz se a pessoa está com o CS2 aberto, pela Steam.
+func (b *Bot) playingNow(p mix.Player) bool {
+	if p.Steam == "" {
+		return false
+	}
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	return v != nil && v.ByID[p.Steam] != nil && v.ByID[p.Steam].Playing
 }
 
 func mixHead(m mix.Mix) string {
@@ -139,7 +167,11 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 			if i == playing && playing > 0 {
 				sb.WriteString("\n<b>Reserva</b>\n")
 			}
-			fmt.Fprintf(&sb, "%d. %s\n", i+1, playerLabel(p))
+			line := playerLabel(p)
+			if b.playingNow(p) {
+				line += " · no CS2"
+			}
+			fmt.Fprintf(&sb, "%d. %s\n", i+1, line)
 		}
 		sb.WriteString("\n")
 		switch n := m.Need(); {
@@ -164,12 +196,15 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 			kb = append(kb, b.voteKB(m)...)
 		}
 		if len(m.Players) >= 2 {
-			kb = append(kb, []Button{{Text: "Sortear times", Data: "m:" + id + ":go"}})
+			kb = append(kb, []Button{{Text: "Sortear times", Data: "m:" + id + ":go"}, {Text: "Capitães escolhem", Data: "m:" + id + ":draft"}})
 		}
 		kb = append(kb, []Button{site, {Text: "Cancelar", Data: "m:" + id + ":x"}})
 		return Out{Text: sb.String(), KB: kb}
 	}
 
+	if m.State == mix.StateDraft && m.Draft != nil {
+		return b.draftCard(m)
+	}
 	champ := m.Champion()
 	if champ >= 0 {
 		t := m.Teams[champ]
@@ -220,6 +255,26 @@ func (b *Bot) mixCard(m mix.Mix, clips int) Out {
 		kb = append(kb, []Button{{Text: "Sortear de novo", Data: "m:" + id + ":go"}, {Text: "Voltar pra lista", Data: "m:" + id + ":open"}})
 	} else {
 		kb = append(kb, []Button{{Text: "Desfazer placar", Data: "m:" + id + ":undo"}})
+	}
+	if champ >= 0 {
+		if name, n := m.MVP(); n > 0 {
+			fmt.Fprintf(&sb, "\nMVP até agora: <b>%s</b>, %d %s.", esc(name), n, map[bool]string{true: "voto", false: "votos"}[n == 1])
+		} else {
+			sb.WriteString("\nVota no MVP do mix nos botões.")
+		}
+		var row []Button
+		for t, team := range m.Teams {
+			for i, p := range team.Players {
+				row = append(row, Button{Text: p.Name, Data: fmt.Sprintf("m:%s:mvp:%d:%d", id, t, i)})
+				if len(row) == 3 {
+					kb = append(kb, row)
+					row = nil
+				}
+			}
+		}
+		if len(row) > 0 {
+			kb = append(kb, row)
+		}
 	}
 	row := []Button{site}
 	if champ >= 0 {
@@ -444,14 +499,55 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 	}
 	now := time.Now().UTC()
 	toast := ""
+	var promoted *mix.Player
+	// O jogador é montado antes: o Elo lê a lista de mixes, e dentro do Update ela está travada.
+	var joiner mix.Player
+	if act == "in" {
+		joiner = b.mixPlayer(q.From, v)
+	}
 	updated, err := b.Mixes.Update(id, func(x *mix.Mix) error {
 		switch act {
 		case "in":
 			toast = "Tá dentro"
-			return x.Join(b.mixPlayer(q.From, v))
+			return x.Join(joiner)
 		case "out":
 			toast = "Saiu da lista"
-			return x.Leave(q.From.ID, "")
+			k, per := mix.Shape(len(x.Players), x.Size)
+			before := k * per
+			idx := x.Index(q.From.ID, "")
+			if err := x.Leave(q.From.ID, ""); err != nil {
+				return err
+			}
+			// Saiu alguém que jogava e tinha reserva: o primeiro da reserva entra no time.
+			if k2, per2 := mix.Shape(len(x.Players), x.Size); idx >= 0 && idx < before && k2*per2 == before && before-1 < len(x.Players) {
+				p := x.Players[before-1]
+				promoted = &p
+			}
+			return nil
+		case "draft":
+			toast = "Capitães escolhendo"
+			return x.StartDraft(now)
+		case "pk":
+			if len(parts) < 3 || x.Draft == nil {
+				return mix.ErrState
+			}
+			i, _ := strconv.Atoi(parts[2])
+			if i < 0 || i >= len(x.Draft.Pool) {
+				return mix.ErrNotIn
+			}
+			toast = "Escolheu " + x.Draft.Pool[i].Name
+			return x.Pick(q.From.ID, x.Draft.Pool[i].Name, b.Admins[q.From.ID], now)
+		case "mvp":
+			if len(parts) < 4 {
+				return mix.ErrState
+			}
+			t, _ := strconv.Atoi(parts[2])
+			i, _ := strconv.Atoi(parts[3])
+			if t < 0 || t >= len(x.Teams) || i < 0 || i >= len(x.Teams[t].Players) {
+				return mix.ErrNotIn
+			}
+			toast = "Voto de MVP em " + x.Teams[t].Players[i].Name
+			return x.VoteMVP(q.From.ID, x.Teams[t].Players[i].Name)
 		case "go":
 			toast = "Times sorteados"
 			return x.Draw(mrand.New(mrand.NewPCG(uint64(now.UnixNano()), uint64(q.From.ID))), now)
@@ -493,6 +589,9 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 	})
 	if err != nil {
 		return mixErr(err)
+	}
+	if promoted != nil && promoted.TG != 0 {
+		b.send(ctx, promoted.TG, fmt.Sprintf("Abriu vaga no mix e você saiu da reserva. Tá no time agora. %s/mix/%s", b.Site, updated.ID), 0)
 	}
 	if act == "rematch" {
 		if cur, ok := b.Mixes.Active(updated.Chat, now); ok {
@@ -689,4 +788,42 @@ func (b *Bot) remindMixes(ctx context.Context, now time.Time) {
 		}
 		b.send(ctx, updated.Chat, text, updated.Msg)
 	}
+}
+
+// draftCard é o cartão enquanto os capitães escolhem.
+func (b *Bot) draftCard(m mix.Mix) Out {
+	var sb strings.Builder
+	sb.WriteString(mixHead(m))
+	sb.WriteString("\n\n<b>Capitães escolhendo</b>\n")
+	for i, t := range m.Teams {
+		names := make([]string, len(t.Players))
+		for j, p := range t.Players {
+			names[j] = esc(p.Name)
+		}
+		fmt.Fprintf(&sb, "%s (capitão %s): %s\n", t.Name, esc(t.Players[0].Name), strings.Join(names, ", "))
+		_ = i
+	}
+	turn := m.Draft.Turn()
+	fmt.Fprintf(&sb, "\nVez de <b>%s</b>, do %s.", esc(m.Teams[turn].Players[0].Name), m.Teams[turn].Name)
+	if len(m.Bench) > 0 {
+		names := make([]string, len(m.Bench))
+		for i, p := range m.Bench {
+			names[i] = esc(p.Name)
+		}
+		fmt.Fprintf(&sb, "\nReserva: %s", strings.Join(names, ", "))
+	}
+	var kb Keyboard
+	var row []Button
+	for i, p := range m.Draft.Pool {
+		row = append(row, Button{Text: p.Name, Data: fmt.Sprintf("m:%s:pk:%d", m.ID, i)})
+		if len(row) == 3 {
+			kb = append(kb, row)
+			row = nil
+		}
+	}
+	if len(row) > 0 {
+		kb = append(kb, row)
+	}
+	kb = append(kb, []Button{{Text: "Voltar pra lista", Data: "m:" + m.ID + ":open"}, {Text: "Cancelar", Data: "m:" + m.ID + ":x"}})
+	return Out{Text: sb.String(), KB: kb}
 }

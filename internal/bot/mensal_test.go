@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -62,5 +63,42 @@ func TestMixReminderOnceBeforeAndAtTime(t *testing.T) {
 	got := ft.sentTo(-100)
 	if len(got) != 2 || !strings.Contains(got[0], "Mix em 15 minutos") || !strings.Contains(got[0], "tg://user?id=7") || !strings.Contains(got[1], "Hora do mix") {
 		t.Fatalf("lembretes: %q", got)
+	}
+}
+
+func TestMixDraftAndBenchNotice(t *testing.T) {
+	ft := &fakeTelegram{}
+	b, _, _ := subBot(t, ft)
+	ms, _ := mix.Open(t.TempDir())
+	b.Mixes = ms
+	now := time.Now().UTC()
+	m := mix.New("2x2", now)
+	m.Chat, m.Msg = -100, 10
+	for i := 1; i <= 5; i++ {
+		m.Join(mix.Player{Name: fmt.Sprint("P", i), TG: int64(i), Rating: float64(100 - i)})
+	}
+	ms.Add(m)
+	ctx := context.Background()
+	msg := &Message{MessageID: 10, Chat: Chat{ID: -100, Type: "supergroup"}}
+	// P2 sai: P5, que estava na reserva, entra e recebe aviso no privado.
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "1", From: &User{ID: 2}, Data: "m:" + m.ID + ":out", Message: msg}})
+	if got := ft.sentTo(5); len(got) != 1 || !strings.Contains(got[0], "saiu da reserva") {
+		t.Fatalf("aviso da reserva: %q", got)
+	}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "2", From: &User{ID: 1}, Data: "m:" + m.ID + ":draft", Message: msg}})
+	cur, _ := ms.Get(m.ID)
+	if cur.State != mix.StateDraft {
+		t.Fatalf("estado: %s", cur.State)
+	}
+	// Capitães: P1 (time 0) e P3 (time 1); o time 1 escolhe primeiro.
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "3", From: &User{ID: 3}, Data: "m:" + m.ID + ":pk:0", Message: msg}})
+	cur, _ = ms.Get(m.ID)
+	if cur.State != mix.StateDraft || len(cur.Teams[1].Players) != 2 {
+		t.Fatalf("primeira escolha: %+v", cur.Teams)
+	}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "4", From: &User{ID: 1}, Data: "m:" + m.ID + ":pk:0", Message: msg}})
+	cur, _ = ms.Get(m.ID)
+	if cur.State != mix.StateClosed {
+		t.Fatalf("depois de escolher todo mundo: %s", cur.State)
 	}
 }

@@ -300,6 +300,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 			}
 		}
 		mixes.MixKings = mixKings(v, list)
+		mixes.MixElo = mixElo(v, list)
 		if err := add("/mix", "mixes", mixes, 200); err != nil {
 			return err
 		}

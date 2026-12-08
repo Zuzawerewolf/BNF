@@ -93,6 +93,8 @@ type pageData struct {
 	Facts   []facts.Fact
 	// MixKings é quem mais ganhou mix, para a página /mix.
 	MixKings []mixKing
+	// MixElo é o Elo de mix de cada um, do maior para o menor.
+	MixElo []mixKing
 	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
 	WeekClips []allstar.Clip
 	Match     *matchView
@@ -346,9 +348,19 @@ var funcs = template.FuncMap{
 	"mixstate":  mixState,
 	"mul2":      func(n int) int { return 2 * n },
 	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
-	"mixside":   mixSideOf,
-	"milhar":    milhar,
-	"teams":     proTeams,
+	"mixmvp": func(m *mix.Mix) string {
+		name, n := m.MVP()
+		if n == 0 {
+			return ""
+		}
+		if n == 1 {
+			return name + " (1 voto)"
+		}
+		return fmt.Sprintf("%s (%d votos)", name, n)
+	},
+	"mixside": mixSideOf,
+	"milhar":  milhar,
+	"teams":   proTeams,
 	"gapv": func(g *float64) float64 {
 		if g == nil {
 			return 0
@@ -900,9 +912,33 @@ type mixKing struct {
 	Name string
 	P    *stats.Player
 	Wins int
+	Elo  int
 }
 
 // mixKings ordena quem mais ganhou mix, até cinco.
+// mixElo lista o Elo de mix de quem já jogou algum com placar, até dez.
+func mixElo(v *stats.View, list []mix.Mix) []mixKing {
+	var out []mixKing
+	for key, e := range mix.Elo(list) {
+		k := mixKing{Elo: int(math.Round(e))}
+		if name, ok := strings.CutPrefix(key, "nome:"); ok {
+			k.Name = name
+		} else if p := v.ByID[key]; p != nil {
+			k.Name, k.P = p.Name, p
+		} else {
+			continue
+		}
+		out = append(out, k)
+	}
+	slices.SortFunc(out, func(a, b mixKing) int {
+		if a.Elo != b.Elo {
+			return b.Elo - a.Elo
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out[:min(10, len(out))]
+}
+
 func mixKings(v *stats.View, list []mix.Mix) []mixKing {
 	var out []mixKing
 	for key, n := range mix.Wins(list) {

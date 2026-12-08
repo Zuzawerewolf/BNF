@@ -46,13 +46,14 @@ const (
 )
 
 var (
-	ErrNotFound = errors.New("mix não encontrado")
-	ErrFull     = errors.New("lista cheia")
-	ErrIn       = errors.New("já está na lista")
-	ErrNotIn    = errors.New("não está na lista")
-	ErrState    = errors.New("o mix não está nesse passo")
-	ErrFew      = errors.New("gente de menos para dois times")
-	ErrGame     = errors.New("jogo não existe ou ainda não tem os dois times")
+	ErrNotFound   = errors.New("mix não encontrado")
+	ErrFull       = errors.New("lista cheia")
+	ErrIn         = errors.New("já está na lista")
+	ErrNotIn      = errors.New("não está na lista")
+	ErrState      = errors.New("o mix não está nesse passo")
+	ErrFew        = errors.New("gente de menos para dois times")
+	ErrGame       = errors.New("jogo não existe ou ainda não tem os dois times")
+	ErrNotCaptain = errors.New("não é a vez desse capitão")
 )
 
 // Player é alguém na lista. Steam vazio quer dizer que a pessoa é de fora da matilha.
@@ -133,6 +134,171 @@ type Mix struct {
 	Started  bool      `json:"started,omitempty"`
 	// Votes é o voto de mapa de cada um, pelo id do Telegram.
 	Votes map[string]string `json:"votes,omitempty"`
+	// MVPVotes é o voto de MVP de cada um (id do Telegram → nome de quem jogou).
+	MVPVotes map[string]string `json:"mvp_votes,omitempty"`
+	// Draft guarda a escolha de times pelos capitães: a fila de quem falta e de quem é a vez.
+	Draft *Draft `json:"draft,omitempty"`
+}
+
+// Draft é a escolha de times pelos capitães, um de cada vez, na ordem 1-2-2-1.
+type Draft struct {
+	Pool  []Player `json:"pool"`
+	Picks int      `json:"picks"`
+}
+
+// StateDraft é quando os capitães estão escolhendo.
+const StateDraft = "draft"
+
+// Turn é o time (0 ou 1) que escolhe agora. O time 0 tem o capitão de maior nota,
+// então o time 1 escolhe primeiro e depois cada um escolhe dois: 1, 0, 0, 1, 1, 0...
+func (d *Draft) Turn() int {
+	if (d.Picks+1)/2%2 == 0 {
+		return 1
+	}
+	return 0
+}
+
+// StartDraft fecha a lista e põe os dois de maior nota como capitães.
+// Só para dois times; quem sobra vai para a reserva como no sorteio.
+func (m *Mix) StartDraft(now time.Time) error {
+	if m.State != StateOpen {
+		return ErrState
+	}
+	k, per := Shape(len(m.Players), m.Size)
+	if k < 2 {
+		return ErrFew
+	}
+	playing := slices.Clone(m.Players[:2*per])
+	m.Bench = slices.Clone(m.Players[2*per:])
+	slices.SortStableFunc(playing, func(a, b Player) int { return cmp.Compare(b.Rating, a.Rating) })
+	m.Teams = []Team{{Name: TeamNames[0], Players: []Player{playing[0]}}, {Name: TeamNames[1], Players: []Player{playing[1]}}}
+	m.Draft = &Draft{Pool: playing[2:]}
+	m.State = StateDraft
+	if m.Map == "" {
+		m.Map = m.VoteWinner()
+	}
+	if len(m.Draft.Pool) == 0 {
+		m.finishDraft(now)
+	}
+	return nil
+}
+
+// Captain diz se o id do Telegram é o capitão do time t.
+func (m Mix) Captain(t int, tg int64) bool {
+	return tg != 0 && t < len(m.Teams) && len(m.Teams[t].Players) > 0 && m.Teams[t].Players[0].TG == tg
+}
+
+// Pick: o capitão da vez escolhe alguém da fila pelo nome.
+func (m *Mix) Pick(tg int64, name string, admin bool, now time.Time) error {
+	if m.State != StateDraft || m.Draft == nil {
+		return ErrState
+	}
+	t := m.Draft.Turn()
+	if !m.Captain(t, tg) && !admin && m.Teams[t].Players[0].TG != 0 {
+		return ErrNotCaptain
+	}
+	i := slices.IndexFunc(m.Draft.Pool, func(p Player) bool { return p.Name == name })
+	if i < 0 {
+		return ErrNotIn
+	}
+	m.Teams[t].Players = append(m.Teams[t].Players, m.Draft.Pool[i])
+	m.Draft.Pool = slices.Delete(m.Draft.Pool, i, i+1)
+	m.Draft.Picks++
+	if len(m.Draft.Pool) == 0 {
+		m.finishDraft(now)
+	}
+	return nil
+}
+
+func (m *Mix) finishDraft(now time.Time) {
+	m.Draft = nil
+	m.Games = bracket(2)
+	m.State = StateClosed
+	m.ClosedAt = now
+}
+
+// VoteMVP guarda o voto de MVP depois que sai o campeão.
+func (m *Mix) VoteMVP(tg int64, name string) error {
+	if m.State != StateDone {
+		return ErrState
+	}
+	ok := false
+	for _, t := range m.Teams {
+		if slices.ContainsFunc(t.Players, func(p Player) bool { return p.Name == name }) {
+			ok = true
+		}
+	}
+	if !ok {
+		return ErrNotIn
+	}
+	if m.MVPVotes == nil {
+		m.MVPVotes = map[string]string{}
+	}
+	m.MVPVotes[strconv.FormatInt(tg, 10)] = name
+	return nil
+}
+
+// MVP é o mais votado e quantos votos teve.
+func (m Mix) MVP() (string, int) {
+	count := map[string]int{}
+	for _, n := range m.MVPVotes {
+		count[n]++
+	}
+	best, n := "", 0
+	for name, c := range count {
+		if c > n || (c == n && name < best) {
+			best, n = name, c
+		}
+	}
+	return best, n
+}
+
+// Elo é a pontuação de mix de cada um: começa em 1000 e cada jogo mexe pela
+// diferença entre a média dos dois times (fórmula do Elo, K=32).
+func Elo(list []Mix) map[string]float64 {
+	elo := map[string]float64{}
+	key := func(p Player) string {
+		if p.Steam != "" {
+			return p.Steam
+		}
+		return "nome:" + p.Name
+	}
+	get := func(p Player) float64 {
+		if v, ok := elo[key(p)]; ok {
+			return v
+		}
+		return 1000
+	}
+	avg := func(t Team) float64 {
+		s := 0.0
+		for _, p := range t.Players {
+			s += get(p)
+		}
+		return s / float64(max(1, len(t.Players)))
+	}
+	ordered := slices.Clone(list)
+	slices.SortFunc(ordered, func(a, b Mix) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	for _, m := range ordered {
+		for _, g := range m.Games {
+			if !g.Played() || !g.Ready() {
+				continue
+			}
+			ta, tb := m.Teams[g.A], m.Teams[g.B]
+			ea := 1 / (1 + math.Pow(10, (avg(tb)-avg(ta))/400))
+			sa := 0.0
+			if g.Winner == g.A {
+				sa = 1
+			}
+			d := 32 * (sa - ea)
+			for _, p := range ta.Players {
+				elo[key(p)] = get(p) + d
+			}
+			for _, p := range tb.Players {
+				elo[key(p)] = get(p) - d
+			}
+		}
+	}
+	return elo
 }
 
 var brt = time.FixedZone("BRT", -3*60*60)
@@ -299,7 +465,7 @@ func newID() string {
 
 // Active diz se o mix ainda está valendo no grupo.
 func (m Mix) Active(now time.Time) bool {
-	return (m.State == StateOpen || m.State == StateClosed) && now.Sub(m.CreatedAt) < ActiveFor
+	return (m.State == StateOpen || m.State == StateClosed || m.State == StateDraft) && now.Sub(m.CreatedAt) < ActiveFor
 }
 
 // Need é quantos faltam para fechar o primeiro confronto completo.
@@ -402,9 +568,10 @@ func (m Mix) anyPlayed() bool {
 
 // Reopen volta para a lista, desfazendo os times. Só antes do primeiro resultado.
 func (m *Mix) Reopen() error {
-	if m.State != StateClosed || m.anyPlayed() {
+	if (m.State != StateClosed && m.State != StateDraft) || m.anyPlayed() {
 		return ErrState
 	}
+	m.Draft = nil
 	m.State = StateOpen
 	m.Teams, m.Bench, m.Games = nil, nil, nil
 	m.ClosedAt = time.Time{}

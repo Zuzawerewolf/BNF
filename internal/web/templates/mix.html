@@ -20,6 +20,21 @@
   </ol>
 </section>
 {{end}}
+{{with .MixElo}}
+<section aria-labelledby="h-elo">
+  <div class="sec-head"><h2 id="h-elo">Elo do mix</h2><span class="note">começa em 1000; ganhar de time mais forte vale mais</span></div>
+  <ol class="rows card">
+    {{range $i, $k := .}}
+    <li>{{if $k.P}}<a class="row" href="/player/{{$k.P.ID}}">{{else}}<div class="row">{{end}}
+      <span class="pos">{{pos $i}}</span>
+      {{if $k.P}}<span class="av sm" style="--h:{{hue $k.P.ID}}">{{template "avatar" $k.P}}</span>{{else}}<span class="av sm" style="--h:{{hue $k.Name}}">{{initials $k.Name}}</span>{{end}}
+      <span class="who"><b>{{$k.Name}}</b></span>
+      <span class="val">{{$k.Elo}}<small>Elo</small></span>
+    {{if $k.P}}</a>{{else}}</div>{{end}}</li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
 {{if .Mixes}}
 <ul class="rows card mix-list">
   {{range .Mixes}}
@@ -89,6 +104,7 @@
     </div>
     {{end}}
   </div>
+  {{with mixmvp $m}}<p class="bench"><b>MVP:</b> {{.}}</p>{{end}}
   {{if $m.Bench}}<p class="bench"><b>Reserva:</b> {{range $i, $p := $m.Bench}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</p>{{end}}
 </section>
 {{else if $m.Players}}
