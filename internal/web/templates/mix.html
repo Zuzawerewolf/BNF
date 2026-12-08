@@ -135,5 +135,5 @@
 
 {{define "mix-player"}}{{$p := .Pl}}{{$sp := .D.Player $p.Steam}}
 {{if $sp}}<a class="mp" href="/player/{{$sp.ID}}"><span class="av sm" style="--h:{{hue $sp.ID}}">{{template "avatar" $sp}}</span><span>{{$sp.Name}}</span></a>
-{{else}}<span class="mp"><span class="av sm" style="--h:{{hue $p.Name}}">{{initials $p.Name}}</span><span>{{$p.Name}} <small class="tag">convidado</small></span></span>{{end}}
+{{else}}<span class="mp"><span class="av sm" style="--h:{{hue $p.Name}}">{{with $.D.TGPhoto $p.TG}}<img src="{{.}}" alt="" width="160" height="160" loading="lazy" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span><span>{{$p.Name}} <small class="tag">convidado</small></span></span>{{end}}
 {{end}}

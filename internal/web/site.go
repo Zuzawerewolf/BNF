@@ -14,8 +14,11 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -84,6 +87,8 @@ type Site struct {
 	Subs *subs.Store
 	// Mixes são os mixes marcados no grupo; sem ele as páginas de mix somem.
 	Mixes *mix.Store
+	// TGPhotoDir tem as fotos do Telegram de quem jogou mix sem Steam ligada.
+	TGPhotoDir string
 	// Leetify consulta uma partida ou um perfil sob pedido. Sem ele a página /pro não busca.
 	Leetify *leetify.Client
 	// Ideas guarda as sugestões. Sem ele a caixa avisa que está desligada.
@@ -290,6 +295,17 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 
 	if s.Mixes != nil {
 		list := s.Mixes.List()
+		photos := map[int64]string{}
+		for _, m := range list {
+			for _, p := range m.Players {
+				if p.Guest() && p.TG != 0 {
+					if u := s.tgPhoto(p.TG); u != "" {
+						photos[p.TG] = u
+					}
+				}
+			}
+		}
+		base.TGPhotos = photos
 		mixes := base
 		mixes.Path, mixes.Nav, mixes.Title = "/mix", "mix", "Mix"
 		mixes.Desc = "Os mixes da matilha: times sorteados pela Nota do Grupo, chave e placar."
@@ -411,6 +427,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveVideo(w, r)
 		return
 	}
+	if strings.HasPrefix(p, "/tg/") {
+		s.serveTGPhoto(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		h.Set("Allow", "GET, HEAD")
 		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
@@ -511,4 +531,41 @@ func serveLobby(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, "steam://joinlobby/730/"+lobby+"/"+steamID, http.StatusFound)
+}
+
+var tgPhotoPath = regexp.MustCompile(`^/tg/([0-9]{1,15})\.jpg$`)
+
+// serveTGPhoto entrega a foto do Telegram guardada pelo bot.
+func (s *Site) serveTGPhoto(w http.ResponseWriter, r *http.Request) {
+	m := tgPhotoPath.FindStringSubmatch(r.URL.Path)
+	if s.TGPhotoDir == "" || m == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(filepath.Join(s.TGPhotoDir, m[1]+".jpg"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.Size() == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+// tgPhoto devolve o endereço da foto do Telegram de alguém, ou "" se não tem.
+func (s *Site) tgPhoto(id int64) string {
+	if s.TGPhotoDir == "" || id == 0 {
+		return ""
+	}
+	st, err := os.Stat(filepath.Join(s.TGPhotoDir, strconv.FormatInt(id, 10)+".jpg"))
+	if err != nil || st.Size() == 0 {
+		return ""
+	}
+	return fmt.Sprintf("/tg/%d.jpg?v=%d", id, st.ModTime().Unix())
 }

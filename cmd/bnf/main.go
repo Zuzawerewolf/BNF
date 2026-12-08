@@ -165,6 +165,7 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Mixes = mixes
+	site.TGPhotoDir = filepath.Join(dataDir, "tgav")
 
 	var b *bot.Bot
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
@@ -174,7 +175,7 @@ func run(log *slog.Logger, listen string) error {
 		}
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
 			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS")),
-			PartyGap: 3 * time.Minute}
+			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav")}
 		b.Init()
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {

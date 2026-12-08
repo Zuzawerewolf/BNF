@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,5 +48,33 @@ func TestMixPages(t *testing.T) {
 	}
 	if strings.Contains(body, "<b>22h</b>") || strings.Contains(body, "<i>Visita</i>") {
 		t.Error("título ou nome sem escapar")
+	}
+}
+
+func TestMixTelegramPhoto(t *testing.T) {
+	ms, _ := mix.Open(t.TempDir())
+	s := site(t)
+	s.Mixes = ms
+	s.TGPhotoDir = t.TempDir()
+	os.WriteFile(filepath.Join(s.TGPhotoDir, "42.jpg"), []byte("\xff\xd8foto"), 0o600)
+	os.WriteFile(filepath.Join(s.TGPhotoDir, "43.jpg"), nil, 0o600)
+	m := mix.New("", now)
+	m.Join(mix.Player{Name: "Comfoto", TG: 42})
+	m.Join(mix.Player{Name: "Semfoto", TG: 43})
+	ms.Add(m)
+	if err := s.Update(stats.Build(fake.New(now).Snapshot(now), now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/mix/"+m.ID).Body.String()
+	if !strings.Contains(body, `src="/tg/42.jpg?v=`) || strings.Contains(body, "/tg/43.jpg") {
+		t.Fatal("foto do Telegram errada na página do mix")
+	}
+	if w := get(s, "GET", "/tg/42.jpg"); w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("/tg/42.jpg: %d", w.Code)
+	}
+	for _, p := range []string{"/tg/43.jpg", "/tg/..%2fx.jpg", "/tg/42.png", "/tg/99.jpg"} {
+		if w := get(s, "GET", p); w.Code != 404 {
+			t.Errorf("%s: %d", p, w.Code)
+		}
 	}
 }

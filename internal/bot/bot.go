@@ -42,6 +42,9 @@ type Bot struct {
 	Mixes *mix.Store
 	// OnMix é chamado quando um mix muda, para o site se refazer.
 	OnMix func()
+	// TGPhotoDir guarda a foto do Telegram de quem entra no mix sem Steam ligada.
+	TGPhotoDir string
+	photoBusy  sync.Map
 
 	username string
 	mu       sync.Mutex

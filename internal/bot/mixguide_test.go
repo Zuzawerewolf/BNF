@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Zuzawerewolf/BNF/internal/card"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
 )
 
 func TestMixGuides(t *testing.T) {
@@ -15,6 +16,24 @@ func TestMixGuides(t *testing.T) {
 		}
 		if dir := os.Getenv("CARD_OUT"); dir != "" {
 			os.WriteFile(dir+"/"+name+".png", png, 0o644)
+		}
+	}
+}
+
+func TestSteamByName(t *testing.T) {
+	v := &stats.View{Players: []*stats.Player{{ID: "1", Name: "Zuza"}, {ID: "2", Name: "Lelute"}, {ID: "3", Name: "Kiwa"}, {ID: "4", Name: "kiwa"}}}
+	for _, c := range []struct {
+		u    User
+		want string
+	}{
+		{User{FirstName: "Zuza werewolf"}, "1"},
+		{User{FirstName: "Lelute 🔜 Bed"}, "2"},
+		{User{FirstName: "Fulano", Username: "lelute"}, "2"},
+		{User{FirstName: "Kiwa"}, ""}, // dois batem: não liga
+		{User{FirstName: "Ninguém"}, ""},
+	} {
+		if got := steamByName(&c.u, v); got != c.want {
+			t.Errorf("%q: %q, queria %q", c.u.FirstName, got, c.want)
 		}
 	}
 }

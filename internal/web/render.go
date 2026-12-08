@@ -100,14 +100,19 @@ type pageData struct {
 	Match     *matchView
 	Banned    []stats.BannedOpp
 
-	Mixes    []mix.Mix
-	Mix      *mix.Mix
+	Mixes []mix.Mix
+	Mix   *mix.Mix
+	// TGPhotos é a foto do Telegram de quem jogou mix sem Steam, pelo id do Telegram.
+	TGPhotos map[int64]string
 	MixClips []subs.Clip
 
 	SuggestOK  bool
 	SuggestErr string
 	Pro        *proView
 }
+
+// TGPhoto é a foto do Telegram de alguém do mix, ou "".
+func (d pageData) TGPhoto(id int64) string { return d.TGPhotos[id] }
 
 type mixPl struct {
 	Pl mix.Player

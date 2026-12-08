@@ -46,6 +46,9 @@ func rating(v *stats.View, steam string) float64 {
 // mixPlayer monta quem clicou: com nick do site se o Telegram está ligado, senão com o nome do Telegram.
 func (b *Bot) mixPlayer(u *User, v *stats.View) mix.Player {
 	steam := b.linkedSteam(u, v)
+	if steam == "" {
+		steam = steamByName(u, v)
+	}
 	name := u.FirstName
 	if steam != "" && v != nil && v.ByID[steam] != nil {
 		name = v.ByID[steam].Name
@@ -56,6 +59,34 @@ func (b *Bot) mixPlayer(u *User, v *stats.View) mix.Player {
 		}
 	}
 	return mix.Player{Name: name, Steam: steam, TG: u.ID, Rating: b.mixRating(v, steam, name)}
+}
+
+// steamByName acha a pessoa da matilha cujo nome é a primeira palavra do nome do
+// Telegram ou o @, quando só uma bate. Vale só para o mix: marcar cheater e mandar
+// clipe continuam pedindo o /eusou.
+func steamByName(u *User, v *stats.View) string {
+	if v == nil {
+		return ""
+	}
+	var keys []string
+	if f := strings.Fields(u.FirstName); len(f) > 0 {
+		keys = append(keys, f[0])
+	}
+	if u.Username != "" {
+		keys = append(keys, u.Username)
+	}
+	found := ""
+	for _, p := range v.Players {
+		for _, k := range keys {
+			if strings.EqualFold(p.Name, k) {
+				if found != "" && found != p.ID {
+					return ""
+				}
+				found = p.ID
+			}
+		}
+	}
+	return found
 }
 
 // mixRating é a nota usada no sorteio: Nota do Grupo mais o Elo de mix (100 de Elo
@@ -309,6 +340,7 @@ func (b *Bot) changedMix() {
 
 // postMix manda o cartão do mix como mensagem nova, apaga a anterior e guarda o id.
 func (b *Bot) postMix(ctx context.Context, m mix.Mix, reply int64) {
+	b.mixPhotos(m)
 	id, err := b.TG.SendMsg(ctx, m.Chat, b.mixCard(m, b.mixClips(m.ID)), reply)
 	if err != nil {
 		b.Log.Warn("não consegui mandar o mix", "err", err)
@@ -325,6 +357,7 @@ func (b *Bot) postMix(ctx context.Context, m mix.Mix, reply int64) {
 
 // editMix atualiza o cartão no lugar.
 func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
+	b.mixPhotos(m)
 	if m.Msg == 0 {
 		return
 	}
