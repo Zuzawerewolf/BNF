@@ -81,8 +81,8 @@ func (s *Site) postSugestao(w http.ResponseWriter, r *http.Request) {
 func (s *Site) renderSugestao(w http.ResponseWriter, r *http.Request, d pageData, status int) {
 	d.Now = time.Now().UTC()
 	d.CSS, d.JS, d.BaseURL, d.Bot = s.cssPath, s.jsPath, s.BaseURL, s.Bot
-	d.Path, d.Nav, d.Title = "/sugestao", "home", "Ideia pra matilha"
-	d.Desc = "O Zuza lê no PC e leva pra galera votar."
+	d.Path, d.Nav, d.Title = "/sugestao", "home", "Sugestão"
+	d.Desc = "Manda uma ideia. O Zuza junta e a galera vota."
 	body, err := s.render("sugestao", d)
 	if err != nil {
 		if s.Log != nil {

@@ -277,6 +277,9 @@ func PostarDupla(v *stats.View, arg string, now time.Time, site string, cfg part
 	if it.MatchID != "" {
 		e.URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
 	}
+	if c, ok := clipDaPartida(v, it); ok {
+		e.Video = c.URL
+	}
 	return e, ""
 }
 

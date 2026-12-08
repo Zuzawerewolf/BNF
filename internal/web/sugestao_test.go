@@ -39,7 +39,7 @@ func TestSuggestionAcceptedAndNotEchoed(t *testing.T) {
 	}
 	page := get(s, "GET", "/sugestao?ok=1")
 	body := page.Body.String()
-	if !strings.Contains(body, "Tá com o Zuza") || strings.Contains(body, "<script>") || strings.Contains(body, "um rank de clutch") || strings.Contains(body, "Não preencher") {
+	if !strings.Contains(body, "Chegou.") || strings.Contains(body, "<script>") || strings.Contains(body, "um rank de clutch") || strings.Contains(body, "Não preencher") || strings.Contains(home.Body.String(), "Não preencher") {
 		t.Fatal("a página devolveu a sugestão, ou em HTML cru")
 	}
 	saved, err := os.ReadFile(path)

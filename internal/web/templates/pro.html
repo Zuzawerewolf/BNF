@@ -12,13 +12,13 @@
 </form>
 {{if eq .Pro.Kind "partida"}}
 <section>
-  <h2>Deste mapa</h2>
+  <h2>Conta da partida</h2>
   <p class="note">O que o Leetify mandou desse mapa. Não é a Nota do Grupo da pessoa.</p>
   <p class="meta">{{if .Pro.Map}}{{mapName .Pro.Map}}{{end}}{{if .Pro.Src}} · {{source .Pro.Src}}{{end}}{{if .Pro.When}} · {{.Pro.When}}{{end}}</p>
   {{range .Pro.Rows}}
   <article class="card">
     <h3>{{.Name}}{{if .Kills}} <small>{{.Kills}}/{{.Deaths}}</small>{{end}}</h3>
-    <p class="score">{{.Value}}<small>deste mapa</small></p>
+    <p class="score">{{.Value}}<small>conta da partida</small></p>
     <p class="meta">Base {{.Base}}{{if .Volume}} · volume {{.Volume}}{{end}}{{if .Penalty}} · sem Premier {{.Penalty}}{{end}}</p>
     <div class="table-wrap">
       <table class="formula">
@@ -34,12 +34,12 @@
 </section>
 {{else if eq .Pro.Kind "perfil"}}
 <section>
-  <h2>Do perfil público</h2>
-  <p class="note">A fórmula da matilha em cima do que o Leetify deixou público. Não entra no ranking daqui.</p>
+  <h2>Fórmula da matilha</h2>
+  <p class="note">Perfil público, na fórmula da matilha. Não entra no ranking daqui.</p>
   {{range .Pro.Rows}}
   <article class="card">
     <h3>{{.Name}}</h3>
-    <p class="score">{{.Value}}<small>do perfil, fórmula BNF 1.0</small></p>
+    <p class="score">{{.Value}}<small>fórmula da matilha</small></p>
     <p class="meta">Base {{.Base}}{{if .Volume}} · volume {{.Volume}}{{end}}{{if .Penalty}} · sem Premier {{.Penalty}}{{end}}</p>
     <div class="table-wrap">
       <table class="formula">

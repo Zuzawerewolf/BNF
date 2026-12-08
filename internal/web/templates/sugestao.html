@@ -1,25 +1,25 @@
 {{define "sugfields"}}
-  {{if .SuggestOK}}<p class="meta" role="status">Tá com o Zuza.</p>{{end}}
+  {{if .SuggestOK}}<p class="meta" role="status">Chegou.</p>{{end}}
   {{with .SuggestErr}}<p class="err" role="alert">{{.}}</p>{{end}}
   <form method="post" action="/sugestao" autocomplete="off">
     <div class="hp" aria-hidden="true"><input name="site" tabindex="-1" autocomplete="off"></div>
-    <textarea name="ideia" maxlength="800" rows="3" required placeholder="Um rank de clutch, um mapa novo…" aria-label="Ideia pra matilha"></textarea>
+    <textarea name="ideia" maxlength="800" rows="3" required placeholder="Um rank de clutch, um mapa novo…" aria-label="Sugestão"></textarea>
     <button type="submit" class="act strong">Enviar</button>
   </form>
 {{end}}
 
 {{define "sugbox"}}
 <section class="card upload" aria-labelledby="h-sug">
-  <h2 id="h-sug">Ideia pra matilha</h2>
-  <p class="note">O Zuza lê no PC e leva pra galera votar.</p>
+  <h2 id="h-sug">Sugestão</h2>
+  <p class="note">Manda uma ideia. O Zuza junta e a galera vota.</p>
   {{template "sugfields" .}}
 </section>
 {{end}}
 
 {{define "sugestao"}}{{template "head" .}}
 <div class="intro">
-  <h1>Ideia pra matilha</h1>
-  <p>O Zuza lê no PC e leva pra galera votar.</p>
+  <h1>Sugestão</h1>
+  <p>Manda uma ideia. O Zuza junta e a galera vota.</p>
 </div>
 <section class="card upload">
   {{template "sugfields" .}}

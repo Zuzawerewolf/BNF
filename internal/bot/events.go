@@ -48,6 +48,8 @@ type Event struct {
 	Prio int
 	// Photo é a foto da Steam de quem protagoniza o aviso.
 	Photo string
+	// Video é a URL do melhor clipe daquela partida. O aviso manda o vídeo; se a URL falhar, o texto leva o link cru.
+	Video string
 	// URL é o link do botão, quando o aviso tem uma página certa. Vazio abre o site.
 	URL string
 }
@@ -189,8 +191,13 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 			}
 			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
 			emit(key, 2, partyText(v, it, site, cfg.Destaques), 0)
-			if it.MatchID != "" && len(out) > 0 && out[len(out)-1].Key == key {
-				out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
+			if len(out) > 0 && out[len(out)-1].Key == key {
+				if it.MatchID != "" {
+					out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
+				}
+				if c, ok := clipDaPartida(v, it); ok {
+					out[len(out)-1].Video = c.URL
+				}
 			}
 		}
 	}
@@ -242,9 +249,9 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 	if c, ok := clipDaPartida(v, it); ok {
 		titulo := c.Title
 		if titulo == "" {
-			titulo = "ver a jogada"
+			titulo = "a jogada"
 		}
-		line += "\nO clipe: <a href=\"" + esc(c.URL) + "\">" + esc(titulo) + "</a>"
+		line += "\nJogada da partida: " + esc(titulo) + "\n" + esc(c.URL)
 	}
 	if it.MatchID != "" {
 		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))

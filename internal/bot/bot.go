@@ -326,12 +326,30 @@ func (b *Bot) cmdPostar(ctx context.Context, m *Message, arg string) {
 		b.send(ctx, m.Chat.ID, msg, m.MessageID)
 		return
 	}
-	b.sendOut(ctx, m.Chat.ID, Out{Text: ev.Text, Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}, m.MessageID)
+	o := Out{Text: ev.Text, Video: ev.Video, KB: eventsKeyboard(b.Site, []Event{ev})}
+	if ev.Video == "" {
+		o.Photo = ev.Photo
+	}
+	b.sendOut(ctx, m.Chat.ID, o, m.MessageID)
 }
 
 func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
-	o := Out{Text: compose(events), KB: eventsKeyboard(b.Site, events)}
+	var rest []Event
 	for _, e := range events {
+		if strings.HasPrefix(e.Key, "party:") && e.Video != "" {
+			o := Out{Text: e.Text, Video: e.Video, KB: eventsKeyboard(b.Site, []Event{e})}
+			for _, id := range chats {
+				b.sendOut(ctx, id, o, 0)
+			}
+			continue
+		}
+		rest = append(rest, e)
+	}
+	if len(rest) == 0 {
+		return
+	}
+	o := Out{Text: compose(rest), KB: eventsKeyboard(b.Site, rest)}
+	for _, e := range rest {
 		if e.Photo != "" {
 			o.Photo = e.Photo
 			break

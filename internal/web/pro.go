@@ -208,7 +208,7 @@ func (s *Site) renderPro(w http.ResponseWriter, r *http.Request, v *proView, sta
 	d := pageData{
 		Now: time.Now().UTC(), CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot,
 		Path: "/pro", Nav: "pro", Title: "Nota numa partida de pro",
-		Desc: "A Nota do Grupo do BNF numa partida de pro ou num perfil público do Leetify. Fica fora do ranking da matilha.",
+		Desc: "A conta da partida na régua da Nota do Grupo, ou a fórmula da matilha num perfil público. Fica fora do ranking.",
 		Pro:  v,
 	}
 	body, err := s.render("pro", d)

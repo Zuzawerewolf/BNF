@@ -52,7 +52,8 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 		t.Fatalf("só a partida com 3 avisa sozinha: %+v", parties)
 	}
 	text := parties[0].Text
-	for _, want := range []string{"O melhor do mapa", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo", "O clipe:", "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4", "AWP 4K on a Force Buy"} {
+	best := "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4"
+	for _, want := range []string{"O melhor do mapa", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo", "Jogada da partida", best, "AWP 4K on a Force Buy"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("faltou %q em %s", want, text)
 		}
@@ -63,12 +64,15 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	if parties[0].URL != "https://x/partida/trio-novo" {
 		t.Errorf("botão: %s", parties[0].URL)
 	}
+	if parties[0].Video != best {
+		t.Fatalf("vídeo do aviso: %s", parties[0].Video)
+	}
 
 	dupla, msg := PostarDupla(v, "", t1, "https://x", party.Padrao())
 	if msg != "" || !strings.Contains(dupla.Text, "O melhor do mapa") || !strings.Contains(dupla.Text, "https://x/partida/dupla-nova") || !strings.Contains(dupla.Key, "dupla-nova") {
 		t.Fatalf("pedido da dupla: %q %s", msg, dupla.Text)
 	}
-	if strings.Contains(dupla.Text, "O clipe:") {
+	if strings.Contains(dupla.Text, "Jogada da partida") || dupla.Video != "" {
 		t.Fatalf("dupla sem clipe não leva frase vazia: %s", dupla.Text)
 	}
 	if _, msg := PostarDupla(v, "sozinho-1", t1, "https://x", party.Padrao()); !strings.Contains(msg, "não") {
@@ -79,7 +83,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	}
 
 	sem := partyText(v, feedCom(v, "trio-novo"), "https://x", false)
-	if strings.Contains(sem, "O melhor do mapa") || strings.Contains(sem, "ACE de") || !strings.Contains(sem, "O clipe:") || !strings.Contains(sem, "/partida/trio-novo") {
+	if strings.Contains(sem, "O melhor do mapa") || strings.Contains(sem, "ACE de") || !strings.Contains(sem, "Jogada da partida") || !strings.Contains(sem, "/partida/trio-novo") {
 		t.Fatalf("destaque desligado: %s", sem)
 	}
 }
@@ -146,6 +150,94 @@ func TestNomeDaMatilhaNoDestaque(t *testing.T) {
 	if strings.Contains(got, "steam_alfa") || strings.Contains(got, "steam_bravo") || strings.Contains(got, "persona-") || !strings.Contains(got, "O melhor do mapa foi <b>Visita</b>") || !strings.Contains(got, "Alfa") {
 		t.Fatalf("nome: %s", got)
 	}
+}
+
+func TestAvisoMandaOVideoDaJogada(t *testing.T) {
+	best := "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/jogada.mp4"
+	now := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+	comClipe := func(url string) *stats.View {
+		w := fake.New(now)
+		w.AddGame(now, fake.Game{ID: "trio-clip", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
+			Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 24, 2: 11, 3: 16}})
+		snap := w.Snapshot(now)
+		snap.Clips = []allstar.Clip{{
+			ID: "jogada", Title: "AWP 4K", SteamID: fake.ID(1), URL: url,
+			Play: 40, Match: "trio-clip", CreatedAt: now,
+		}, {
+			ID: "pior", Title: "eco", SteamID: fake.ID(2),
+			URL: "https://media2.allstar.gg/outro.mp4", Play: 5, Match: "trio-clip", CreatedAt: now,
+		}}
+		return stats.Build(snap, now)
+	}
+	ft, b := partyBot(t)
+	b.OnView(context.Background(), comClipe(best), now)
+	ft.mu.Lock()
+	var videos int
+	var caption string
+	for _, m := range ft.sent {
+		if m["_video"] != true {
+			continue
+		}
+		videos++
+		if fmt.Sprint(m["video"]) != best {
+			t.Errorf("vídeo errado: %v", m["video"])
+		}
+		caption = fmt.Sprint(m["caption"])
+	}
+	ft.mu.Unlock()
+	if videos != 1 || !strings.Contains(caption, "Jogada da partida") || !strings.Contains(caption, best) || strings.Contains(caption, "outro.mp4") {
+		t.Fatalf("vídeos=%d legenda=%s", videos, caption)
+	}
+
+	ft, b = partyBot(t)
+	ft.badPhoto = true
+	recusado := "https://media2.allstar.gg/clips/recusado.mp4"
+	b.OnView(context.Background(), comClipe(recusado), now)
+	got := ft.sentTo(-100)
+	var achou bool
+	for _, text := range got {
+		if strings.Contains(text, "Jogada da partida") && strings.Contains(text, recusado) {
+			achou = true
+		}
+	}
+	ft.mu.Lock()
+	for _, m := range ft.sent {
+		if m["_video"] == true {
+			t.Fatal("URL recusada ainda saiu como vídeo")
+		}
+	}
+	ft.mu.Unlock()
+	if !achou {
+		t.Fatalf("fallback sem o link cru: %q", got)
+	}
+
+	ft, b = partyBot(t)
+	w := fake.New(now)
+	w.AddGame(now, fake.Game{ID: "trio-sem", Map: "de_nuke", Source: "matchmaking", Ago: time.Minute,
+		Mine: 13, Them: 4, Team: []int{1, 2, 3}, Kills: map[int]int{1: 10, 2: 10, 3: 10}})
+	b.OnView(context.Background(), stats.Build(w.Snapshot(now), now), now)
+	for _, text := range ft.sentTo(-100) {
+		if strings.Contains(text, "Jogada da partida") {
+			t.Fatalf("sem clipe: %s", text)
+		}
+	}
+}
+
+func partyBot(t *testing.T) (*fakeTelegram, *Bot) {
+	t.Helper()
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	t.Cleanup(srv.Close)
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{
+		TG: tg, Site: "https://x", StatePath: filepath.Join(t.TempDir(), "bot.json"),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	b.Init()
+	b.state.Chats[-100] = "grupo"
+	b.state.Ready = true
+	return ft, b
 }
 
 func feedCom(v *stats.View, id string) stats.FeedItem {
