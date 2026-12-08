@@ -265,10 +265,14 @@ func Steam() *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if strings.HasPrefix(r.URL.Path, "/inventory/") {
-			json.NewEncoder(rw).Encode(map[string]any{"total_inventory_count": 3, "descriptions": []map[string]any{
-				{"market_hash_name": "★ Karambit | Doppler (Factory New)", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j-bPHilcv9yqZpX6M", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Knife"}}},
-				{"market_hash_name": "Premier Season Two Medal", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
-				{"market_hash_name": "10 Year Veteran Coin", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
+			json.NewEncoder(rw).Encode(map[string]any{"total_inventory_count": 5, "assets": []map[string]string{
+				{"classid": "1", "instanceid": "0", "amount": "1"}, {"classid": "2", "instanceid": "0", "amount": "1"},
+				{"classid": "2", "instanceid": "0", "amount": "1"}, {"classid": "3", "instanceid": "0", "amount": "1"}, {"classid": "4", "instanceid": "0", "amount": "1"},
+			}, "descriptions": []map[string]any{
+				{"classid": "4", "instanceid": "0", "marketable": 1, "market_hash_name": "AK-47 | Redline (Field-Tested)", "icon_url": "", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Rifle"}}},
+				{"classid": "1", "instanceid": "0", "marketable": 1, "market_hash_name": "★ Karambit | Doppler (Factory New)", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j-bPHilcv9yqZpX6M", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Knife"}}},
+				{"classid": "2", "instanceid": "0", "market_hash_name": "Premier Season Two Medal", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
+				{"classid": "3", "instanceid": "0", "market_hash_name": "10 Year Veteran Coin", "icon_url": "-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJf2PLacDBA5ciJlY20k_jkI7fUhFRB4MRij7j", "tags": []map[string]string{{"category": "Type", "localized_tag_name": "Collectible"}}},
 			}})
 			return
 		}

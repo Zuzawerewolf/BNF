@@ -338,6 +338,7 @@ var funcs = template.FuncMap{
 	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
 	"mixside":   mixSideOf,
 	"milhar":    milhar,
+	"toint":     func(f float64) int { return int(f + 0.5) },
 	"iconurl":   steam.IconURL,
 	"since":     func(t time.Time) int { return t.Year() },
 	"hrs":       func(m int) string { return fmt.Sprintf("%.0f", float64(m)/60) },

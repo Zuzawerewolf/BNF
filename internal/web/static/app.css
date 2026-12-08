@@ -4533,3 +4533,19 @@ a.mp:hover span:last-child {
     display: none;
   }
 }
+
+.rich {
+  margin: var(--s2) 0 0;
+  font-weight: 700;
+}
+.rich a {
+  color: var(--accent-ink);
+}
+.vit.big {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  margin: 0;
+}
+.vit li small {
+  color: var(--ink-2);
+  font-weight: 600;
+}

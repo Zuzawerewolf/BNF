@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -37,4 +38,40 @@ func (b *Bot) factText(v *stats.View) string {
 	b.lastFact = f.Key
 	b.mu.Unlock()
 	return "💡 <b>Fun fact</b>\n" + renderFact(f)
+}
+
+// skinsText é o top 5 de inventário mais valioso, com a skin mais cara de cada um.
+func skinsText(v *stats.View, site string) string {
+	g := v.Skins
+	if g == nil {
+		return "Ainda não li os inventários. Volta daqui a pouco."
+	}
+	var sb strings.Builder
+	sb.WriteString("💰 <b>Skins da matilha</b>\n")
+	for i, p := range g.Richest[:min(5, len(g.Richest))] {
+		pos := fmt.Sprintf("%d.", i+1)
+		if i < 3 {
+			pos = medal(i)
+		}
+		fmt.Fprintf(&sb, "%s <b>%s</b> · R$ %s", pos, esc(p.Name), reais(p.Wealth.BRL))
+		if len(p.Wealth.Top) > 0 {
+			fmt.Fprintf(&sb, " · %s", esc(p.Wealth.Top[0].Name))
+		}
+		sb.WriteString("\n")
+	}
+	fmt.Fprintf(&sb, "\nA matilha toda: R$ %s em %d skins. Preço de mercado na Skinport.\n%s/skins", reais(g.BRL), g.Skins, site)
+	return sb.String()
+}
+
+// reais escreve 12345.6 como 12.346.
+func reais(v float64) string {
+	s := fmt.Sprintf("%d", int(v+0.5))
+	var out strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out.WriteByte('.')
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
 }

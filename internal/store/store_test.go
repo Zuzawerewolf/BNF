@@ -2,9 +2,11 @@ package store_test
 
 import (
 	"context"
+	"github.com/Zuzawerewolf/BNF/internal/prices"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -67,6 +69,9 @@ func TestRefreshStatuses(t *testing.T) {
 	}
 	if inv := s.Inventory[fake.ID(1)]; len(inv.Knives) != 1 || inv.Veteran != 10 || len(inv.Premier) != 1 || inv.Premier[0] != 2 {
 		t.Errorf("inventário: %+v", inv)
+	}
+	if inv := s.Inventory[fake.ID(1)]; len(inv.Skins) != 2 {
+		t.Errorf("skins vendáveis: %+v", inv.Skins)
 	}
 	if n := len(s.Inventory); n != 6 {
 		t.Errorf("lê no máximo 6 inventários por busca, leu %d", n)
@@ -203,5 +208,25 @@ func TestCompanionsStayOutOfTheGroup(t *testing.T) {
 	}
 	if s.Entries[fake.ID(9)].Status != leetify.StatusNotFound {
 		t.Errorf("sem conta no Leetify: %s", s.Entries[fake.ID(9)].Status)
+	}
+}
+
+func TestInventoryValue(t *testing.T) {
+	w := fake.New(time.Now())
+	r := refresher(t, w)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/rates" {
+			rw.Write([]byte(`{"BRL":5}`))
+			return
+		}
+		rw.Write([]byte(`{"AK-47 | Redline (Field-Tested)":{"starting_at":20},"★ Karambit | Doppler (Factory New)":{"starting_at":1000}}`))
+	}))
+	defer srv.Close()
+	r.Prices = prices.NewClient()
+	r.Prices.PricesURL, r.Prices.RatesURL = srv.URL+"/prices", srv.URL+"/rates"
+	s := r.Refresh(context.Background())
+	wl := s.Wealth[fake.ID(1)]
+	if wl.BRL != 5100 || wl.Skins != 2 || len(wl.Top) != 2 || wl.Top[0].BRL != 5000 {
+		t.Fatalf("valor: %+v", wl)
 	}
 }

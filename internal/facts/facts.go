@@ -180,6 +180,15 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 			add("luva:"+p.ID, nb().p(p.ID).t(" anda de %s.", p.Inv.Gloves[0].Name))
 		}
 	}
+	if g := v.Skins; g != nil && len(g.Richest) > 1 {
+		top := g.Richest[0]
+		add("rico", nb().p(top.ID).t(" tem o inventário mais valioso da matilha: R$ %s em skins.", num(top.Wealth.BRL, 0)))
+		if len(g.TopItems) > 0 {
+			it := g.TopItems[0]
+			add("item_caro", nb().t("O item mais caro da matilha é %s, de ", it.Name).p(it.Owner.ID).t(": R$ %s.", num(it.BRL, 0)))
+		}
+		add("skins_total", nb().t("Somando os inventários de %d pessoas, a matilha tem R$ %s em skins.", g.People, num(g.BRL, 0)))
+	}
 	if maxSeasons >= 2 && len(premier) <= 4 {
 		b := nb()
 		b.parts = append(b.parts, names(v, premier)...)

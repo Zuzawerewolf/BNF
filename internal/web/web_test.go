@@ -488,3 +488,10 @@ func TestFxFireAtThreeIceAtFive(t *testing.T) {
 		}
 	}
 }
+
+func TestSkinsPage(t *testing.T) {
+	w := get(site(t), "GET", "/skins")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Skins da matilha") {
+		t.Fatalf("/skins: %d", w.Code)
+	}
+}

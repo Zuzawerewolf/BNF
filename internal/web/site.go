@@ -308,6 +308,13 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		}
 	}
 
+	skins := base
+	skins.Path, skins.Nav, skins.Title = "/skins", "ranks", "Skins"
+	skins.Desc = "Quanto vale o inventário de CS2 de cada um da matilha e os itens mais caros do grupo."
+	if err := add("/skins", "skins", skins, 200); err != nil {
+		return err
+	}
+
 	nota := base
 	nota.Path, nota.Nav, nota.Title = "/nota", "nota", "Nota do Grupo"
 	nota.Desc = "Como a Nota do Grupo do BNF é calculada: componentes, pesos e fórmula."

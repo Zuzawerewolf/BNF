@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +60,15 @@ type Inventory struct {
 	Veteran int       `json:"veteran,omitempty"`
 	Private bool      `json:"private,omitempty"`
 	At      time.Time `json:"at"`
+	// Skins são os itens que dá para vender no mercado, com quantos de cada.
+	Skins []Owned `json:"skins,omitempty"`
+}
+
+// Owned é um item vendável do inventário e quantos a pessoa tem.
+type Owned struct {
+	Name  string `json:"name"`
+	Icon  string `json:"icon,omitempty"`
+	Count int    `json:"n"`
 }
 
 // Showcase diz se tem algo para mostrar na vitrine.
@@ -109,11 +119,19 @@ func (c *Client) Inventory(ctx context.Context, id string, now time.Time) (Inven
 		return out, fmt.Errorf("steam inventário: HTTP %d", res.StatusCode)
 	}
 	var body struct {
-		Total        int `json:"total_inventory_count"`
+		Total  int `json:"total_inventory_count"`
+		Assets []struct {
+			ClassID    string `json:"classid"`
+			InstanceID string `json:"instanceid"`
+			Amount     string `json:"amount"`
+		} `json:"assets"`
 		Descriptions []struct {
-			Name string `json:"market_hash_name"`
-			Icon string `json:"icon_url"`
-			Tags []struct {
+			ClassID    string `json:"classid"`
+			InstanceID string `json:"instanceid"`
+			Marketable int    `json:"marketable"`
+			Name       string `json:"market_hash_name"`
+			Icon       string `json:"icon_url"`
+			Tags       []struct {
 				Category string `json:"category"`
 				Name     string `json:"localized_tag_name"`
 			} `json:"tags"`
@@ -123,6 +141,26 @@ func (c *Client) Inventory(ctx context.Context, id string, now time.Time) (Inven
 		return out, fmt.Errorf("steam inventário: JSON inválido: %w", err)
 	}
 	out.Count = body.Total
+	counts := map[string]int{}
+	for _, a := range body.Assets {
+		n, _ := strconv.Atoi(a.Amount)
+		counts[a.ClassID+"_"+a.InstanceID] += max(n, 1)
+	}
+	skins := map[string]*Owned{}
+	for _, d := range body.Descriptions {
+		if d.Marketable == 1 && d.Name != "" {
+			o := skins[d.Name]
+			if o == nil {
+				o = &Owned{Name: d.Name, Icon: d.Icon}
+				skins[d.Name] = o
+			}
+			o.Count += max(counts[d.ClassID+"_"+d.InstanceID], 1)
+		}
+	}
+	for _, o := range skins {
+		out.Skins = append(out.Skins, *o)
+	}
+	slices.SortFunc(out.Skins, func(a, b Owned) int { return strings.Compare(a.Name, b.Name) })
 	for _, d := range body.Descriptions {
 		typ := ""
 		for _, t := range d.Tags {

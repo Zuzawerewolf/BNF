@@ -4,6 +4,7 @@
   <h1>Quem tá carregando a matilha</h1>
   <p class="meta">{{len .V.Players}} amigos · {{len .V.Available}} com dados do Leetify · atualizado {{.Ago .V.UpdatedAt}}</p>
   {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{if $p.Lobby}} <a class="lobby" href="/lobby/{{$p.ID}}?l={{$p.Lobby}}" title="Entrar no lobby pela Steam">entrar no lobby</a>{{end}}{{end}}</span></p>{{end}}
+  {{with .V.Skins}}{{with index .Richest 0}}<p class="rich">💰 Mais rico da matilha: <a href="/player/{{.ID}}">{{.Name}}</a>, R$ {{milhar (toint .Wealth.BRL)}} em skins · <a href="/skins">ver as skins</a></p>{{end}}{{end}}
   {{with .Fact}}<p class="card fact"><span class="k">💡 Fun fact do dia</span><span>{{range .Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></p>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}

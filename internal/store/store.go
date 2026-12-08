@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/prices"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
 )
 
@@ -117,6 +119,9 @@ type Snapshot struct {
 	Inventory map[string]steam.Inventory `json:"inventory,omitempty"`
 	// OppBans é o histórico de ban dos adversários das partidas recentes.
 	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
+	// Wealth é o valor de mercado do inventário de cada um, em reais.
+	Wealth   map[string]Wealth `json:"wealth,omitempty"`
+	PricesAt time.Time         `json:"prices_at,omitzero"`
 	// Faceit é o CS2 de cada um na FACEIT. Cada entrada vence pelo Cache-Control da resposta.
 	Faceit  map[string]faceit.Player `json:"faceit,omitempty"`
 	Clips   []allstar.Clip           `json:"clips,omitempty"`
@@ -125,6 +130,21 @@ type Snapshot struct {
 	// Cheaters são as partidas que a matilha marcou como "tinha cheater". Vem de marks.go
 	// na hora de montar a view, e não vai para o cache em disco.
 	Cheaters map[string]Mark `json:"-"`
+}
+
+// Wealth é o inventário de alguém com preço: total, quantas skins e as mais caras.
+type Wealth struct {
+	BRL   float64  `json:"brl"`
+	Skins int      `json:"skins"`
+	Top   []Valued `json:"top,omitempty"`
+}
+
+// Valued é um item com preço de mercado.
+type Valued struct {
+	Name  string  `json:"name"`
+	Icon  string  `json:"icon,omitempty"`
+	Count int     `json:"n"`
+	BRL   float64 `json:"brl"`
 }
 
 // DayMinutes são os minutos totais de CS2 no fim de um dia (horário de Brasília).
@@ -196,6 +216,9 @@ func Save(path string, s *Snapshot) error {
 }
 
 type Refresher struct {
+	// Prices dá preço aos inventários; sem ele não há valor de inventário.
+	Prices *prices.Client
+	table  *prices.Table
 	// Faceit lê a FACEIT Data API; sem chave, nada é buscado.
 	Faceit *faceit.Client
 	// InventoryGap é a pausa entre dois inventários lidos na comunidade da Steam.
@@ -256,6 +279,8 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Inventory:    prev.Inventory,
 		OppBans:      prev.OppBans,
 		Faceit:       prev.Faceit,
+		Wealth:       prev.Wealth,
+		PricesAt:     prev.PricesAt,
 		Clips:        keepClips(prev.Clips, r.Friends),
 		ClipsAt:      prev.ClipsAt,
 		Week:         keepWeek(prev.Week, r.Friends),
@@ -340,6 +365,11 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		}()
 	}
 	wg.Wait()
+	if r.Prices != nil && len(next.Inventory) > 0 {
+		if t := r.priceTable(ctx, now); t != nil {
+			next.Wealth, next.PricesAt = valueInventories(next.Inventory, t), t.At
+		}
+	}
 	if steamDue {
 		next.OppBans = r.checkOppBans(ctx, next, prev.OppBans, now)
 	}
@@ -438,6 +468,54 @@ func recordPlaytime(prev map[string][]DayMinutes, stats map[string]steam.CS2, no
 			list = list[len(list)-120:]
 		}
 		out[id] = list
+	}
+	return out
+}
+
+// PricesEvery é de quanto em quanto tempo a tabela de preços é baixada de novo.
+const PricesEvery = 24 * time.Hour
+
+// priceTable devolve a tabela em memória, baixando de novo quando passou um dia.
+// Se o download falha, fica a anterior.
+func (r *Refresher) priceTable(ctx context.Context, now time.Time) *prices.Table {
+	r.mu.Lock()
+	t := r.table
+	r.mu.Unlock()
+	if t != nil && now.Sub(t.At) < PricesEvery {
+		return t
+	}
+	nt, err := r.Prices.Fetch(ctx, now)
+	if err != nil {
+		r.Log.Warn("tabela de preços não veio", "err", err)
+		return t
+	}
+	r.mu.Lock()
+	r.table = nt
+	r.mu.Unlock()
+	return nt
+}
+
+// valueInventories soma o valor de cada inventário e guarda as 8 skins mais caras.
+func valueInventories(inv map[string]steam.Inventory, t *prices.Table) map[string]Wealth {
+	out := make(map[string]Wealth, len(inv))
+	for id, in := range inv {
+		if in.Private || len(in.Skins) == 0 {
+			continue
+		}
+		var w Wealth
+		var all []Valued
+		for _, s := range in.Skins {
+			w.Skins += s.Count
+			p := t.Price(s.Name)
+			if p <= 0 {
+				continue
+			}
+			w.BRL += p * float64(s.Count)
+			all = append(all, Valued{Name: s.Name, Icon: s.Icon, Count: s.Count, BRL: p})
+		}
+		slices.SortFunc(all, func(a, b Valued) int { return cmp.Compare(b.BRL, a.BRL) })
+		w.Top = all[:min(8, len(all))]
+		out[id] = w
 	}
 	return out
 }

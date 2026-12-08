@@ -75,6 +75,8 @@ type Player struct {
 	ADR   *float64
 	// Faceit é o CS2 da pessoa na FACEIT, quando tem conta e o dado ainda vale.
 	Faceit *faceit.Player
+	// Wealth é o valor de mercado do inventário, em reais.
+	Wealth *store.Wealth
 }
 
 // SteamHas diz se tem número de carreira da Steam.
@@ -173,6 +175,8 @@ type View struct {
 	Week       *allstar.Week
 	// Banned são adversários que levaram ban depois de jogar contra a matilha.
 	Banned []BannedOpp
+	// Skins é o resumo do inventário da matilha toda.
+	Skins *GroupSkins
 }
 
 func (v *View) Available() []*Player {
@@ -242,6 +246,9 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		}
 		if fp, okf := s.Faceit[f.Steam64ID]; okf && fp.ID != "" && fp.Fresh(now) {
 			p.Faceit = &fp
+		}
+		if w, okw := s.Wealth[f.Steam64ID]; okw {
+			p.Wealth = &w
 		}
 		if g := s.Games[f.Steam64ID]; len(g) > 0 {
 			p.Games = g
@@ -321,6 +328,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	})
 	v.Feed = buildFeed(v)
 	v.Banned = buildBannedOpps(v, s)
+	v.Skins = buildSkins(v, s.PricesAt)
 	v.Duos = buildDuos(v)
 	buildMates(v)
 	v.Maps = buildGroupMaps(v)
