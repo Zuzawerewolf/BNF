@@ -48,6 +48,9 @@ type Bot struct {
 	state    *State
 	view     *stats.View
 	clipHits map[int64][]time.Time
+	clipAsk  map[int64]map[string]*clipGate
+	clipTok  map[string]*clipGate
+	clipSeq  uint64
 	markHits map[int64][]time.Time
 	members  map[int64]memberCache
 	lastSub  map[int64]lastSub
@@ -592,6 +595,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		if text := b.cmdEuSou(ctx, q.Message.Chat, q.From, arg, v, q.Message); text != "" {
 			toast = text
 		}
+		return
+	case "k", "z":
+		toast = b.clipDecide(ctx, q, kind == "k", arg, v)
 		return
 	default:
 		return

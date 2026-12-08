@@ -13,7 +13,18 @@ import (
 const (
 	clipBurst       = 5
 	clipBurstWindow = 10 * time.Minute
+	// clipQuiet é a janela em que o mesmo clipe não gera outra pergunta.
+	clipQuiet = 3 * time.Minute
 )
+
+// clipGate lembra a pergunta ainda aberta, ou que já foi enviada ou cancelada.
+type clipGate struct {
+	user  int64
+	key   string
+	token string
+	at    time.Time
+	phase byte // a pergunta, s enviado, x cancelado
+}
 
 // deliverClip manda o vídeo só no privado de quem abriu o link.
 // No grupo não responde: o mesmo link colado lá não vira spam.
@@ -33,18 +44,97 @@ func (b *Bot) deliverClip(ctx context.Context, m *Message, arg string) {
 		b.send(ctx, m.Chat.ID, "Não achei esse clipe na matilha.", m.MessageID)
 		return
 	}
-	if !b.allowClip(m.From.ID, time.Now()) {
-		b.send(ctx, m.Chat.ID, "Já te mandei vários agora. Espera um pouco e tenta de novo.", m.MessageID)
+	now := time.Now()
+	if token, ok := b.noteClipAsk(m.From.ID, key, now); !ok {
 		return
+	} else {
+		b.sendOut(ctx, m.Chat.ID, Out{
+			Text: "Quer o vídeo aqui no privado? Aí é só encaminhar.\n" + clipCaption(v, c),
+			KB: Keyboard{{
+				{Text: "Enviar o vídeo aqui", Data: "k:" + token},
+				{Text: "Cancelar", Data: "z:" + token},
+			}},
+		}, 0)
 	}
-	b.sendOut(ctx, m.Chat.ID, Out{
-		Text:  clipCaption(v, c),
-		Video: c.URL,
-		KB: Keyboard{{
-			{Text: "🌐 Ver no site", URL: b.Site + "/clips#c-" + c.ID},
-			{Text: "▶ No Allstar", URL: "https://allstar.gg/clip?clip=" + c.ID},
-		}},
-	}, 0)
+}
+
+// noteClipAsk abre uma pergunta por pessoa e clipe. Dentro de clipQuiet não empilha outra.
+func (b *Bot) noteClipAsk(user int64, key string, now time.Time) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.clipAsk == nil {
+		b.clipAsk = map[int64]map[string]*clipGate{}
+		b.clipTok = map[string]*clipGate{}
+	}
+	by := b.clipAsk[user]
+	if by == nil {
+		by = map[string]*clipGate{}
+		b.clipAsk[user] = by
+	}
+	if g := by[key]; g != nil && now.Sub(g.at) < clipQuiet {
+		return "", false
+	} else if g != nil {
+		delete(b.clipTok, g.token)
+	}
+	b.clipSeq++
+	g := &clipGate{user: user, key: key, token: strings.ToLower(fmtToken(b.clipSeq)), at: now, phase: 'a'}
+	by[key] = g
+	b.clipTok[g.token] = g
+	return g.token, true
+}
+
+func fmtToken(n uint64) string {
+	const hex = "0123456789abcdef"
+	var buf [16]byte
+	i := len(buf)
+	for {
+		i--
+		buf[i] = hex[n&0xf]
+		n >>= 4
+		if n == 0 || i == 0 {
+			break
+		}
+	}
+	return string(buf[i:])
+}
+
+// clipDecide manda o vídeo só no privado, e só uma vez, quando a pessoa pede.
+// Cancelar ou um segundo toque não manda de novo. O grupo não entra nesse fluxo.
+func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, send bool, token string, v *stats.View) string {
+	if q == nil || q.Message == nil || q.From == nil || token == "" {
+		return ""
+	}
+	if q.Message.Chat.Type != "private" {
+		return ""
+	}
+	b.mu.Lock()
+	g := b.clipTok[token]
+	if g == nil || g.user != q.From.ID {
+		b.mu.Unlock()
+		return ""
+	}
+	if g.phase != 'a' {
+		b.mu.Unlock()
+		return "Já resolvi esse."
+	}
+	g.at = time.Now()
+	key := g.key
+	if !send {
+		g.phase = 'x'
+		b.mu.Unlock()
+		b.replace(ctx, q.Message, Out{Text: "Beleza, não mando."})
+		return ""
+	}
+	g.phase = 's'
+	b.mu.Unlock()
+	c, ok := clipByKey(v, key)
+	if !ok {
+		b.replace(ctx, q.Message, Out{Text: "Não achei esse clipe na matilha."})
+		return ""
+	}
+	b.sendOut(ctx, q.Message.Chat.ID, Out{Text: clipCaption(v, c), Video: c.URL}, 0)
+	b.replace(ctx, q.Message, Out{Text: "Mandei o vídeo aqui. Encaminha essa mensagem."})
+	return ""
 }
 
 func (b *Bot) allowClip(user int64, now time.Time) bool {

@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -583,28 +584,23 @@ func TestClipRequestStaysWithThePerson(t *testing.T) {
 	ask(42, "private", "/start c_ok")
 	ask(-100, "supergroup", "/start c_ok")
 	ask(42, "private", "/start c_ruim")
-	for i := 0; i < clipBurst; i++ {
-		ask(42, "private", "/start c_ok")
-	}
+	ask(42, "private", "/start c_ok")
 	if n := len(ft.sentTo(-100)); n != 0 {
 		t.Fatalf("o grupo recebeu %d mensagens", n)
 	}
 	got := ft.sentTo(42)
-	videos := 0
 	ft.mu.Lock()
+	videos := 0
 	for _, m := range ft.sent {
-		if int64(m["chat_id"].(float64)) == 42 && m["_video"] == true {
+		if m["_video"] == true {
 			videos++
-			if m["video"] != "https://media2.allstar.gg/ok.mp4" {
-				t.Fatalf("vídeo inesperado: %v", m["video"])
-			}
 		}
 	}
 	ft.mu.Unlock()
-	if videos != clipBurst || len(got) != clipBurst+2 {
+	if videos != 0 || len(got) != 2 {
 		t.Fatalf("vídeos=%d mensagens=%q", videos, got)
 	}
-	if !strings.Contains(got[0], "Acey") || !strings.Contains(got[len(got)-1], "Espera um pouco") || !strings.Contains(strings.Join(got, "\n"), "Não achei") {
+	if !strings.Contains(got[0], "Acey") || !strings.Contains(got[0], "privado") || !strings.Contains(got[1], "Não achei") {
 		t.Fatalf("respostas: %q", got)
 	}
 }
@@ -628,40 +624,127 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 			}},
 		},
 	}
-	b.handle(context.Background(), Update{Message: &Message{
-		MessageID: 1, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7},
-		Text: "/start c_" + id,
-	}})
+	ctx := context.Background()
+	priv := &Message{MessageID: 1, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7}}
+	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: priv.Chat, From: priv.From, Text: "/start c_" + id}})
+	b.handle(ctx, Update{Message: &Message{MessageID: 2, Chat: Chat{ID: -100, Type: "supergroup"}, From: priv.From, Text: "/start c_" + id}})
 	ft.mu.Lock()
-	defer ft.mu.Unlock()
-	if len(ft.sent) != 1 {
-		t.Fatalf("mensagens: %#v", ft.sent)
+	if len(ft.sent) != 1 || ft.sent[0]["_video"] == true {
+		t.Fatalf("o start não pode mandar vídeo: %#v", ft.sent)
 	}
-	m := ft.sent[0]
-	if m["_video"] != true || m["video"] != rawURL {
-		t.Fatalf("não foi sendVideo com a URL crua: %#v", m)
+	ask := ft.sent[0]
+	text, _ := ask["text"].(string)
+	if !strings.Contains(text, want) || strings.Contains(text, "%3A") || strings.Contains(text, "+") {
+		t.Fatalf("confirmação: %q", text)
 	}
-	cap, _ := m["caption"].(string)
-	if cap != want || strings.Contains(cap, "%3A") || strings.Contains(cap, "+") {
-		t.Fatalf("legenda: %q", cap)
+	yes := callbackNamed(t, ask, "Enviar o vídeo aqui")
+	ft.mu.Unlock()
+	if len(ft.sentTo(-100)) != 0 {
+		t.Fatal("o grupo recebeu o clipe")
 	}
-	if strings.Contains(fmtAny(m), "share/url") {
-		t.Fatalf("ainda é link de texto: %#v", m)
+
+	msg := &Message{MessageID: 9, Chat: priv.Chat, From: priv.From}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "q1", From: priv.From, Data: yes, Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "q2", From: priv.From, Data: yes, Message: msg}})
+	ft.mu.Lock()
+	videos := 0
+	var cap string
+	for _, m := range ft.sent {
+		if m["_video"] == true {
+			videos++
+			if m["video"] != rawURL {
+				t.Fatalf("url: %v", m["video"])
+			}
+			cap, _ = m["caption"].(string)
+		}
+	}
+	ft.mu.Unlock()
+	if videos != 1 || cap != want || strings.Contains(cap, "%3A") {
+		t.Fatalf("vídeos=%d legenda=%q", videos, cap)
 	}
 
 	b.view.Clips[0].Title = "100% no eco"
-	b.clipHits = nil
-	ft.sent = nil
-	ft.mu.Unlock()
-	b.handle(context.Background(), Update{Message: &Message{
-		MessageID: 2, Chat: Chat{ID: 42, Type: "private"}, From: &User{ID: 7},
-		Text: "/start c_" + id,
-	}})
+	b.view.Clips[0].ID = "pct"
+	b.handle(ctx, Update{Message: &Message{MessageID: 3, Chat: priv.Chat, From: priv.From, Text: "/start c_pct"}})
 	ft.mu.Lock()
-	cap, _ = ft.sent[0]["caption"].(string)
-	if cap != "Clip da matilha, GW: 100% no eco" || strings.Contains(cap, "%25") {
-		t.Fatalf("porcento: %q", cap)
+	var pctAsk map[string]any
+	for _, m := range ft.sent {
+		if m["_video"] != true && strings.Contains(fmt.Sprint(m["text"]), "100%") {
+			pctAsk = m
+		}
 	}
+	ft.mu.Unlock()
+	if pctAsk == nil {
+		t.Fatal("sem pergunta do clipe com porcento")
+	}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "q3", From: priv.From, Data: callbackNamed(t, pctAsk, "Enviar o vídeo aqui"), Message: msg}})
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	found := false
+	for _, m := range ft.sent {
+		if m["_video"] == true && m["caption"] == "Clip da matilha, GW: 100% no eco" {
+			found = true
+			if strings.Contains(fmt.Sprint(m["caption"]), "%25") {
+				t.Fatalf("porcento escapado: %v", m["caption"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("a legenda com % não saiu crua")
+	}
+}
+
+func TestCancelarNaoMandaVideo(t *testing.T) {
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{
+		TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		view: &stats.View{Clips: []allstar.Clip{{
+			ID: "ok", Title: "Ace", SteamID: "1", URL: "https://media2.allstar.gg/ok.mp4",
+		}}},
+	}
+	ctx := context.Background()
+	from := &User{ID: 7}
+	chat := Chat{ID: 42, Type: "private"}
+	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: chat, From: from, Text: "/start c_ok"}})
+	ft.mu.Lock()
+	no := callbackNamed(t, ft.sent[0], "Cancelar")
+	yes := callbackNamed(t, ft.sent[0], "Enviar o vídeo aqui")
+	ft.mu.Unlock()
+	msg := &Message{MessageID: 9, Chat: chat, From: from}
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "c1", From: from, Data: no, Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "c2", From: from, Data: yes, Message: msg}})
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	for _, m := range ft.sent {
+		if m["_video"] == true {
+			t.Fatalf("cancelar mandou vídeo: %#v", m)
+		}
+	}
+}
+
+func callbackNamed(t *testing.T, m map[string]any, label string) string {
+	t.Helper()
+	kb, _ := m["reply_markup"].(map[string]any)
+	rows, _ := kb["inline_keyboard"].([]any)
+	for _, row := range rows {
+		btns, _ := row.([]any)
+		for _, raw := range btns {
+			btn, _ := raw.(map[string]any)
+			if btn["text"] == label {
+				s, _ := btn["callback_data"].(string)
+				if s == "" {
+					t.Fatalf("botão %q sem dados: %#v", label, btn)
+				}
+				return s
+			}
+		}
+	}
+	t.Fatalf("não achei o botão %q em %#v", label, m["reply_markup"])
+	return ""
 }
 
 func fmtAny(m map[string]any) string {
