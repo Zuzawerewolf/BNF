@@ -6,8 +6,8 @@
   {{with .Playing}}<p class="playing"><span class="live">no CS2 agora</span> <span>{{range $i, $p := .}}{{if $i}}, {{end}}<a href="/player/{{$p.ID}}">{{$p.Name}}</a>{{if $p.Lobby}} <a class="lobby" href="/lobby/{{$p.ID}}?l={{$p.Lobby}}" title="Entrar no lobby pela Steam">entrar no lobby</a>{{end}}{{end}}</span></p>{{end}}
   {{with .Facts}}<div class="card fact" data-facts>
     <div class="fact-head"><span class="k">Fun fact</span>{{if gt (len .) 1}}<span class="fact-n" data-fact-n hidden>1 de {{len .}}</span>{{end}}</div>
-    <ul class="fact-list">{{range $i, $f := .}}<li data-fact{{if $i}} hidden{{end}}><span class="fact-emoji" aria-hidden="true">{{$f.Emoji}}</span><span>{{range $f.Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></li>{{end}}</ul>
-    {{if gt (len .) 1}}<button type="button" class="act" data-fact-next hidden>🎲 Outro fato</button>{{end}}
+    <ul class="fact-list">{{range $i, $f := .}}<li data-fact{{if $i}} hidden{{end}}><span>{{range $f.Parts}}{{if .ID}}<a href="/player/{{.ID}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></li>{{end}}</ul>
+    {{if gt (len .) 1}}<button type="button" class="act" data-fact-next hidden>Outro fato</button>{{end}}
   </div>{{end}}
   <div class="pack-faces" aria-label="A matilha">
     {{range $i, $p := .V.Players}}{{if lt $i 14}}<a href="/player/{{$p.ID}}" title="{{$p.Name}}" class="av{{fx $p}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}{{end}}
@@ -157,7 +157,6 @@
   <ul class="rows card">
     {{range .Banned}}
     <li><a class="row" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow">
-      <span class="pos">🔨</span>
       <span class="who"><b>{{.Name}}</b><small>{{if .VAC}}VAC{{else}}ban de jogo{{end}} · contra {{range $i, $n := .With}}{{if $i}}, {{end}}{{$n}}{{end}} na {{mapName .Match.Map}}</small></span>
       <span class="val">{{.Match.MyScore}}–{{.Match.TheirScore}}<small>{{dt .Match.FinishedAt}}</small></span>
     </a></li>

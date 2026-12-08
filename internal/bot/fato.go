@@ -31,10 +31,10 @@ func (b *Bot) factText(v *stats.View) string {
 	b.mu.Unlock()
 	f, ok := facts.Pick(list, rand.IntN, last)
 	if !ok {
-		return "💡 Ainda não tenho número suficiente pra um fun fact. Tenta mais tarde."
+		return "Ainda não tenho número suficiente pra um fun fact. Tenta mais tarde."
 	}
 	b.mu.Lock()
 	b.lastFact = f.Key
 	b.mu.Unlock()
-	return f.Emoji + " <b>Fun fact</b>\n" + renderFact(f)
+	return "<b>Fun fact</b>\n" + renderFact(f)
 }

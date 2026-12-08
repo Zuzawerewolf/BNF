@@ -4765,3 +4765,8 @@ a.mp:hover span:last-child {
 .fact .fact-list li[hidden] {
   display: none;
 }
+
+.tag.ban {
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--loss);
+}

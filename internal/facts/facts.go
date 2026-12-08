@@ -23,15 +23,7 @@ type Part struct {
 // Fact é um fun fact pronto, em pedaços para a bot pôr negrito e o site pôr link.
 type Fact struct {
 	Key   string
-	Emoji string
 	Parts []Part
-}
-
-// emojis dá um emoji para cada tipo de fato (a parte da chave antes de ":").
-var emojis = map[string]string{
-	"horas2w": "⏱️", "horas7": "⏱️", "outro": "🎮", "seq": "🔥", "seql": "🧊", "aces": "💥", "flash": "🔦",
-	"dupla": "🤝", "ban": "🔨", "mira": "🎯", "peito": "👕", "reflexo": "⚡", "preaim": "🧲", "semana": "📅",
-	"jogo": "💪", "mapa": "🗺️", "mapa_ruim": "🪦", "coruja": "🦉", "clutch": "🧠", "premier": "📈",
 }
 
 // Plain é o texto corrido, sem marcação.
@@ -116,12 +108,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	var out []Fact
 	add := func(key string, b *builder) {
 		if len(b.parts) > 0 {
-			k, _, _ := strings.Cut(key, ":")
-			e := emojis[k]
-			if e == "" {
-				e = "💡"
-			}
-			out = append(out, Fact{Key: key, Emoji: e, Parts: b.parts})
+			out = append(out, Fact{Key: key, Parts: b.parts})
 		}
 	}
 	nb := func() *builder { return &builder{v: v} }
@@ -193,7 +180,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 		add("aces", nb().p(r.Entries[0].ID).t(" fez %s aces nas partidas recentes, mais que todo mundo.", num(r.Entries[0].Value, 0)))
 	}
 	if r := v.Ranking("flash_friend"); r != nil && len(r.Entries) > 1 {
-		add("flash", nb().p(r.Entries[0].ID).t(" é quem mais cega o próprio time: %s aliados por flash (Teammates Flashed per Flashbang).", num(r.Entries[0].Value, 2)))
+		add("flash", nb().p(r.Entries[0].ID).t(" é quem mais cega o próprio time, com %s aliados por flash (Teammates Flashed per Flashbang).", num(r.Entries[0].Value, 2)))
 	}
 	if d := v.BestDuo(5); d != nil {
 		add("dupla", nb().p(d.A).t(" e ").p(d.B).t(" ganharam %d das %d partidas que jogaram juntos.", d.Wins, d.Matches))
@@ -202,16 +189,16 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	if r := v.Ranking("hs"); r != nil && len(r.Entries) > 2 {
 		top, last := r.Entries[0], r.Entries[len(r.Entries)-1]
 		add("mira", nb().p(top.ID).t(" acerta a cabeça em %s%% dos tiros que acertam, a melhor Head Accuracy da matilha.", num(top.Value, 1)))
-		add("peito", nb().p(last.ID).t(" tem a menor Head Accuracy da matilha: %s%%. O peito também conta.", num(last.Value, 1)))
+		add("peito", nb().p(last.ID).t(" tem a menor Head Accuracy da matilha, %s%%.", num(last.Value, 1)))
 	}
 	if r := v.Ranking("reaction"); r != nil && len(r.Entries) > 2 {
-		add("reflexo", nb().p(r.Entries[0].ID).t(" tem o reflexo mais rápido da matilha: %s ms de Reaction Time.", num(r.Entries[0].Value, 0)))
+		add("reflexo", nb().p(r.Entries[0].ID).t(" tem o reflexo mais rápido da matilha, com %s ms de Reaction Time.", num(r.Entries[0].Value, 0)))
 	}
 	if r := v.Ranking("preaim"); r != nil && len(r.Entries) > 2 {
-		add("preaim", nb().p(r.Entries[0].ID).t(" já deixa a mira no lugar: %s° de Preaim, o menor da matilha.", num(r.Entries[0].Value, 1)))
+		add("preaim", nb().p(r.Entries[0].ID).t(" tem o menor Preaim da matilha, %s°.", num(r.Entries[0].Value, 1)))
 	}
 	if r := v.Ranking("clutch"); r != nil && len(r.Entries) > 2 {
-		add("clutch", nb().p(r.Entries[0].ID).t(" é quem mais segura round sozinho: o maior Clutch da matilha."))
+		add("clutch", nb().p(r.Entries[0].ID).t(" tem o maior Clutch da matilha, o número do Leetify para round ganho sozinho."))
 	}
 	if r := v.Ranking("week"); r != nil && len(r.Entries) > 1 && r.Entries[0].Value >= 10 {
 		add("semana", nb().p(r.Entries[0].ID).t(" jogou %s partidas nos últimos 7 dias, mais que todo mundo.", num(r.Entries[0].Value, 0)))
@@ -231,10 +218,10 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	for _, p := range v.Available() {
 		for _, pm := range p.Maps {
 			if pm.Matches >= 6 && pm.Wins*100 >= pm.Matches*75 {
-				add("mapa:"+p.ID, nb().p(p.ID).t(" ganhou %d das %d partidas na %s. É o mapa dele.", pm.Wins, pm.Matches, mapName(pm.Map)))
+				add("mapa:"+p.ID, nb().p(p.ID).t(" ganhou %d das %d partidas na %s.", pm.Wins, pm.Matches, mapName(pm.Map)))
 			}
 			if pm.Matches >= 6 && pm.Wins*100 <= pm.Matches*25 {
-				add("mapa_ruim:"+p.ID, nb().p(p.ID).t(" ganhou só %d de %d na %s. Melhor votar outro mapa.", pm.Wins, pm.Matches, mapName(pm.Map)))
+				add("mapa_ruim:"+p.ID, nb().p(p.ID).t(" ganhou só %d das %d partidas na %s.", pm.Wins, pm.Matches, mapName(pm.Map)))
 			}
 		}
 		late, total := 0, 0
@@ -246,7 +233,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 			}
 		}
 		if total >= 15 && late*100 >= total*35 {
-			add("coruja:"+p.ID, nb().p(p.ID).t(" é coruja: %d de %d partidas terminaram depois da meia-noite.", late, total))
+			add("coruja:"+p.ID, nb().p(p.ID).t(" joga de madrugada: %d de %d partidas terminaram depois da meia-noite.", late, total))
 		}
 	}
 

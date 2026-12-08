@@ -3,7 +3,7 @@
 <div class="intro">
   <h1>Mix</h1>
   <p class="note">O mix se marca no grupo com <code>/mix</code>. A Perfeitinha sorteia times equilibrados pela Nota do Grupo e anota o placar. Com gente pra 3 ou 4 times, vira mini torneio.</p>
-  {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">🎯 Como marcar</a></p>{{end}}
+  {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Como marcar</a></p>{{end}}
 </div>
 {{if .Mixes}}
 <ul class="rows card mix-list">
@@ -42,7 +42,6 @@
 {{$champ := $m.Champion}}
 {{if ge $champ 0}}{{$t := index $m.Teams $champ}}
 <div class="card mix-champ team-{{$champ}}">
-  <span class="trophy" aria-hidden="true">🏆</span>
   <div><span class="k">Campeão</span><b>{{teamicon $champ}} {{$t.Name}}</b>
   <span class="names">{{range $i, $p := $t.Players}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</span></div>
 </div>
@@ -75,7 +74,7 @@
     </div>
     {{end}}
   </div>
-  {{if $m.Bench}}<p class="bench"><b>🪑 Reserva:</b> {{range $i, $p := $m.Bench}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</p>{{end}}
+  {{if $m.Bench}}<p class="bench"><b>Reserva:</b> {{range $i, $p := $m.Bench}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</p>{{end}}
 </section>
 {{else if $m.Players}}
 <section aria-labelledby="h-lista">

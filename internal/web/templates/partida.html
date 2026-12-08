@@ -44,7 +44,7 @@
     <tbody>
       {{range .Rows}}
       <tr>
-        <th scope="row">{{if .P}}<a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.Name}}</span></a>{{else}}<a class="mp" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow"><span class="av sm" style="--h:{{hue .ID}}">{{initials .Name}}</span><span>{{.Name}}{{if .Banned}} 🔨{{end}}</span></a>{{end}}</th>
+        <th scope="row">{{if .P}}<a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.Name}}</span></a>{{else}}<a class="mp" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow"><span class="av sm" style="--h:{{hue .ID}}">{{initials .Name}}</span><span>{{.Name}}{{if .Banned}} <small class="tag ban">ban</small>{{end}}</span></a>{{end}}</th>
         <td>{{.M.Kills}}</td><td>{{.M.Deaths}}</td><td>{{.M.Assists}}</td>
         <td>{{kdOf .M.Kills .M.Deaths}}</td>
         <td>{{printf "%.0f" .ADR}}</td><td>{{printf "%.0f" .HS}}%</td>
@@ -81,9 +81,9 @@
 <section aria-labelledby="h-opp">
   <div class="sec-head"><h2 id="h-opp">Do outro lado</h2></div>
   <ul class="chips opp-list">
-    {{range $m.Opps}}<li>{{if .Friend}}<a class="chip" href="/player/{{.Friend.ID}}">{{.Friend.Name}}</a>{{else}}<a class="chip{{if .Banned}} banned{{end}}" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow">{{.Name}}{{if .Banned}} 🔨{{end}}</a>{{end}}</li>{{end}}
+    {{range $m.Opps}}<li>{{if .Friend}}<a class="chip" href="/player/{{.Friend.ID}}">{{.Friend.Name}}</a>{{else}}<a class="chip{{if .Banned}} banned{{end}}" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow">{{.Name}}{{if .Banned}} <small class="tag ban">ban</small>{{end}}</a>{{end}}</li>{{end}}
   </ul>
-  <p class="note">🔨 levou ban da Steam depois da partida.</p>
+  <p class="note">A marca "ban" é de quem levou ban da Steam depois da partida.</p>
 </section>
 {{end}}
 {{template "foot" .}}{{end}}

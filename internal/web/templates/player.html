@@ -11,7 +11,7 @@
       </div>
       {{if .Ring}}<div class="winring">{{.Ring}}</div>{{end}}
     </div>
-    {{with $p.NearPro}}{{if .Gap}}{{$g := gapv .Gap}}{{if le $g 3.0}}<p class="pro-like">🔥 Tá no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}) na régua da matilha</p>{{else if le $g 12.0}}<p class="pro-like">Tá chegando no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}): faltam {{printf "%.0f" $g}} pontos</p>{{end}}{{end}}{{else}}{{if $p.AbovePros}}<p class="pro-like">🔥 Nota acima de todos os pros da lista</p>{{end}}{{end}}
+    {{with $p.NearPro}}{{if .Gap}}{{$g := gapv .Gap}}{{if le $g 3.0}}<p class="pro-like">Tá no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}) na régua da matilha</p>{{else if le $g 12.0}}<p class="pro-like">Tá chegando no nível do <b>{{.Pro.Nick}}</b> ({{.Pro.Team}}): faltam {{printf "%.0f" $g}} pontos</p>{{end}}{{end}}{{else}}{{if $p.AbovePros}}<p class="pro-like">Nota acima de todos os pros da lista</p>{{end}}{{end}}
     <p class="links"><a class="vol" href="{{$p.LeetifyURL}}" rel="noopener">View on Leetify</a><a class="steam" href="{{$p.SteamURL}}" rel="noopener">Perfil na Steam</a></p>
   </div>
 </div>
