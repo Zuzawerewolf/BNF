@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdmaps "maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -123,9 +124,7 @@ func (s *Store) Update(id string, fn func(m *Mix) error) (Mix, error) {
 		if i < 0 {
 			return nil, ErrNotFound
 		}
-		m := list[i]
-		m.Players = slices.Clone(m.Players)
-		m.Games = slices.Clone(m.Games)
+		m := list[i].clone()
 		if err := fn(&m); err != nil {
 			return nil, err
 		}
@@ -172,4 +171,29 @@ func (s *Store) modify(fn func(list []Mix) ([]Mix, error)) error {
 		s.seen = st
 	}
 	return nil
+}
+
+// clone copia tudo o que fn pode mexer, para um erro no meio não sujar a lista em memória.
+func (m Mix) clone() Mix {
+	m.Players = slices.Clone(m.Players)
+	m.Bench = slices.Clone(m.Bench)
+	m.Games = slices.Clone(m.Games)
+	m.Teams = slices.Clone(m.Teams)
+	for i := range m.Teams {
+		m.Teams[i].Players = slices.Clone(m.Teams[i].Players)
+	}
+	m.Votes = stdmaps.Clone(m.Votes)
+	m.MVPVotes = stdmaps.Clone(m.MVPVotes)
+	if m.Draft != nil {
+		d := *m.Draft
+		d.Pool = slices.Clone(d.Pool)
+		m.Draft = &d
+	}
+	if m.Veto != nil {
+		v := *m.Veto
+		v.Pool = slices.Clone(v.Pool)
+		v.Bans = slices.Clone(v.Bans)
+		m.Veto = &v
+	}
+	return m
 }

@@ -45,6 +45,8 @@ type Bot struct {
 	// TGPhotoDir guarda a foto do Telegram de quem entra no mix sem Steam ligada.
 	TGPhotoDir string
 	photoBusy  sync.Map
+	// hourAsk é quando cada chat pediu o Sugerir horário pela última vez (mixtime.go).
+	hourAsk sync.Map
 
 	username string
 	mu       sync.Mutex

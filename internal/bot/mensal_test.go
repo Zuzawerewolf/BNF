@@ -91,12 +91,12 @@ func TestMixDraftAndBenchNotice(t *testing.T) {
 		t.Fatalf("estado: %s", cur.State)
 	}
 	// Capitães: P1 (time 0) e P3 (time 1); o time 1 escolhe primeiro.
-	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "3", From: &User{ID: 3}, Data: "m:" + m.ID + ":pk:0", Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "3", From: &User{ID: 3}, Data: "m:" + m.ID + ":pk:0:0", Message: msg}})
 	cur, _ = ms.Get(m.ID)
 	if cur.State != mix.StateDraft || len(cur.Teams[1].Players) != 2 {
 		t.Fatalf("primeira escolha: %+v", cur.Teams)
 	}
-	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "4", From: &User{ID: 1}, Data: "m:" + m.ID + ":pk:0", Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "4", From: &User{ID: 1}, Data: "m:" + m.ID + ":pk:1:0", Message: msg}})
 	cur, _ = ms.Get(m.ID)
 	if cur.State != mix.StateClosed {
 		t.Fatalf("depois de escolher todo mundo: %s", cur.State)

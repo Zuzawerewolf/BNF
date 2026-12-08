@@ -76,8 +76,9 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 			pl.Profile, pl.Matches, pl.Status = e.Profile, e.Matches, leetify.StatusOK
 			derive(pl, now)
 			// Pro não joga Premier: sem a punição de quem está sem Premier, senão todo pro
-			// perderia 30 pontos por um motivo que não tem a ver com o jogo dele.
-			pl.Score = scoreOne(pl, false)
+			// perderia 30 pontos por um motivo que não tem a ver com o jogo dele. Também sem o
+			// nível 2 de quem não tem FACEIT e sem o bônus de "melhor que a média", que é da matilha.
+			pl.Score = scoreOne(pl, false, 0)
 			pl.HLTV1, pl.ADR = hltv1(pl.Matches)
 		}
 		out = append(out, pv)

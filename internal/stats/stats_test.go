@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
@@ -52,16 +54,29 @@ func TestScoreRange(t *testing.T) {
 
 func ptr(v float64) *float64 { return &v }
 
-// player monta um jogador com todos os componentes do perfil no meio das escalas (50) e sequência 0.
+// player monta um jogador com todos os componentes do perfil no meio das escalas (50) e sequência 0,
+// FACEIT nível 5 e sem patente por mapa nem horas da Steam.
 // Sem partidas do /matches, então sem HLTV: cada teste põe as suas.
 func player(id string, matches float64) *stats.Player {
 	return &stats.Player{ID: id, Name: id, Streak: 0, Form: []string{"tie"},
-		Profile: &leetify.Profile{TotalMatches: matches, Winrate: ptr(0.5),
-			Ranks:  leetify.Ranks{Leetify: ptr(0), Premier: ptr(15000)},
+		Profile: &leetify.Profile{TotalMatches: matches, Winrate: ptr(0.45),
+			Ranks:  leetify.Ranks{Leetify: ptr(-0.5), Premier: ptr(15000), Faceit: ptr(5)},
 			Rating: leetify.Rating{Aim: ptr(50), Positioning: ptr(50), Utility: ptr(50)},
-			Stats: leetify.Stats{AccuracyHead: ptr(17.5), ReactionTimeMs: ptr(600), Preaim: ptr(11), SprayAccuracy: ptr(37.5),
-				CounterStrafingGoodShotsRatio: ptr(75), TradeKillsSuccessPercentage: ptr(45), FlashbangHitFriendPerFlashbang: ptr(0.4),
+			Stats: leetify.Stats{AccuracyHead: ptr(15), ReactionTimeMs: ptr(600), Preaim: ptr(11.5), SprayAccuracy: ptr(32.5),
+				CounterStrafingGoodShotsRatio: ptr(75), TradeKillsSuccessPercentage: ptr(40), FlashbangHitFriendPerFlashbang: ptr(0.475),
 				FlashbangLeadingToKill: ptr(6)}}}
+}
+
+// comp acha o componente da conta pelo id.
+func comp(t *testing.T, s *stats.Score, id string) stats.ComponentScore {
+	t.Helper()
+	for _, c := range s.Components {
+		if c.ID == id {
+			return c
+		}
+	}
+	t.Fatalf("componente %q não está na conta", id)
+	return stats.ComponentScore{}
 }
 
 func scores(ps ...*stats.Player) map[string]*stats.Score { return stats.ComputeScores(ps) }
@@ -110,7 +125,11 @@ func TestScoreMoreMatchesRanksHigher(t *testing.T) {
 }
 
 func TestScoreWeightsOrder(t *testing.T) {
-	want := []string{"premier_peak", "premier", "hltv", "leetify", "multikills", "flash_kill", "aim"}
+	want := []string{"premier_peak", "premier", "hltv", "leetify", "faceit", "hours", "multikills", "map_rank", "flash_kill",
+		"aim", "hs", "preaim", "utility", "positioning", "streak", "reaction", "spray", "strafe", "trades", "flash_friend", "winrate"}
+	if len(stats.ScoreComponents) != len(want) {
+		t.Fatalf("%d componentes, queria %d", len(stats.ScoreComponents), len(want))
+	}
 	for i, id := range want {
 		if stats.ScoreComponents[i].ID != id {
 			t.Fatalf("componente %d é %q, queria %q", i, stats.ScoreComponents[i].ID, id)
@@ -126,17 +145,19 @@ func TestScoreWeightsOrder(t *testing.T) {
 			t.Errorf("%s pesa menos que 1", c.ID)
 		}
 	}
-	for id, x := range map[string]float64{"premier_peak": 1.5, "premier": 1.4, "hltv": 1.35, "leetify": 1.3, "multikills": 1.25, "flash_kill": 1.2,
-		"aim": 1.15, "utility": 1.1, "positioning": 1.1, "streak": 1.05, "hs": 1, "reaction": 1} {
+	for id, x := range map[string]float64{"premier_peak": 1.5, "premier": 1.4, "hltv": 1.35, "leetify": 1.3, "faceit": 1.3, "hours": 1.3,
+		"multikills": 1.25, "map_rank": 1.25, "flash_kill": 1.2, "aim": 1.15, "hs": 1.15, "preaim": 1.15, "utility": 1.1, "positioning": 1.1,
+		"streak": 1.05, "reaction": 1.05, "spray": 1, "strafe": 1, "trades": 1, "flash_friend": 1, "winrate": 1} {
 		if w[id] != x {
 			t.Errorf("%s pesa %v, queria %v", id, w[id], x)
 		}
 	}
-	// O mesmo ganho num componente pesado sobe mais a nota que num leve.
+	// O mesmo ganho num componente pesado sobe mais a nota que num leve. Cada um sozinho,
+	// para o bônus de "melhor que a média" não entrar na comparação.
 	a, b := player("a", 500), player("b", 500)
-	a.Profile.Ranks.Leetify = ptr(2)         // +20 na escala do Leetify Rating (peso 1,3)
-	b.Profile.Stats.AccuracyHead = ptr(22.5) // +20 na escala do Head Accuracy (peso 1)
-	s := scores(a, b)
+	a.Profile.Ranks.Leetify = ptr(1.3)                      // +20 na escala do Leetify Rating (peso 1,3)
+	b.Profile.Stats.CounterStrafingGoodShotsRatio = ptr(85) // +20 na escala do Counter-Strafing (peso 1)
+	s := map[string]*stats.Score{"a": scores(a)["a"], "b": scores(b)["b"]}
 	if *s["a"].Value <= *s["b"].Value {
 		t.Errorf("Leetify Rating pesa mais que Head Accuracy: %v vs %v", *s["a"].Value, *s["b"].Value)
 	}
@@ -165,7 +186,8 @@ func TestScoreMissingComponentIsNotZero(t *testing.T) {
 }
 
 func TestScoreScaleIsFixed(t *testing.T) {
-	// A nota de um não muda porque outro entrou na matilha.
+	// A régua não muda porque outro entrou na matilha. Aqui os números do perfil que entram
+	// no "melhor que a média" são iguais, então o bônus também não muda.
 	a := player("a", 500)
 	alone := *scores(a)["a"].Value
 	b := player("b", 5000)
@@ -358,5 +380,271 @@ func TestEmptySnapshot(t *testing.T) {
 	v := stats.Build(s, now)
 	if len(v.Available()) != 0 || len(v.Feed) != 0 {
 		t.Error("sem dados, a view tem que ficar vazia sem quebrar")
+	}
+}
+
+func TestScoreNewScales(t *testing.T) {
+	type rule struct{ w, lo, hi float64 }
+	want := map[string]rule{
+		"hltv":         {1.35, 0.6, 1.4},
+		"leetify":      {1.3, -5, 4},
+		"faceit":       {1.3, 0, 10},
+		"hours":        {1.3, 0, 4000},
+		"map_rank":     {1.25, 0, 18},
+		"hs":           {1.15, 5, 25},
+		"preaim":       {1.15, 16, 7},
+		"reaction":     {1.05, 750, 450},
+		"spray":        {1, 20, 45},
+		"trades":       {1, 20, 60},
+		"winrate":      {1, 0.2, 0.7},
+		"flash_friend": {1, 0.95, 0},
+	}
+	for _, c := range stats.ScoreComponents {
+		r, ok := want[c.ID]
+		if !ok {
+			continue
+		}
+		delete(want, c.ID)
+		if c.Weight != r.w || c.Lo != r.lo || c.Hi != r.hi {
+			t.Errorf("%s: peso %v, régua %v→%v; queria %v, %v→%v", c.ID, c.Weight, c.Lo, c.Hi, r.w, r.lo, r.hi)
+		}
+	}
+	for id := range want {
+		t.Errorf("componente %q sumiu", id)
+	}
+	// Na ponta da régua nova vale 100: HLTV 1.4, Leetify +4, 25% de cabeça.
+	p := player("a", 500)
+	p.Profile.Ranks.Leetify, p.Profile.Stats.AccuracyHead = ptr(4), ptr(25)
+	p.Matches = []store.PlayerMatch{{Rounds: 20, Kills: 40, Deaths: 0, Multi2k: 20}}
+	s := scores(p)["a"]
+	for _, id := range []string{"leetify", "hs", "hltv"} {
+		if c := comp(t, s, id); c.Normalized == nil || *c.Normalized != 100 {
+			t.Errorf("%s no topo devia valer 100; veio %v", id, c.Normalized)
+		}
+	}
+}
+
+func TestMapRankUsesPeakAndSkipsUnranked(t *testing.T) {
+	ct, wm, pr := 12, 7, 11
+	p := player("a", 500)
+	p.Profile.Ranks.Competitive = []leetify.MapRank{
+		{MapName: "de_mirage", Rank: 10},
+		{MapName: "de_anubis", Rank: 12},
+		{MapName: "de_inferno", Rank: 0},  // sem patente agora
+		{MapName: "de_ancient", Rank: 0},  // sem patente e sem partida: sai da média
+		{MapName: "de_vertigo", Rank: 18}, // fora da lista de mapas
+	}
+	p.Profile.RecentMatches = []leetify.RecentMatch{
+		{ID: "1", DataSource: "matchmaking_competitive", MapName: "de_mirage", Rank: ptr(15), RankType: &ct}, // pico no Mirage
+		{ID: "2", DataSource: "matchmaking_competitive", MapName: "de_mirage", Rank: ptr(11)},
+		{ID: "3", DataSource: "matchmaking_competitive", MapName: "de_inferno", Rank: ptr(8)},          // teve patente no Inferno
+		{ID: "4", DataSource: "matchmaking_competitive", MapName: "de_anubis", Rank: ptr(30)},          // fora de 1–18
+		{ID: "5", DataSource: "matchmaking", MapName: "de_dust2", Rank: ptr(20000)},                    // Premier
+		{ID: "6", DataSource: "matchmaking_wingman", MapName: "de_nuke", Rank: ptr(18), RankType: &wm}, // Wingman
+		{ID: "7", DataSource: "matchmaking_competitive", MapName: "de_nuke", Rank: ptr(17), RankType: &wm},
+		{ID: "8", DataSource: "matchmaking", MapName: "de_anubis", Rank: ptr(14), RankType: &ct}, // Competitivo como chega da API
+		{ID: "9", DataSource: "matchmaking", MapName: "de_cache", Rank: ptr(16), RankType: &pr},  // Premier com rank baixo
+		{ID: "10", DataSource: "matchmaking", MapName: "de_ancient", Rank: ptr(9)},               // sem rank_type: não é Competitivo
+	}
+	peaks := stats.MapPeaks(p)
+	got := map[string]float64{}
+	for _, m := range peaks {
+		got[m.Map] = m.Rank
+	}
+	want := map[string]float64{"de_anubis": 14, "de_inferno": 8, "de_mirage": 15}
+	if len(got) != len(want) {
+		t.Fatalf("mapas com patente: %+v, queria %v", peaks, want)
+	}
+	for m, r := range want {
+		if got[m] != r {
+			t.Errorf("%s: pico %v, queria %v", m, got[m], r)
+		}
+	}
+	if peaks[0].Map != "de_anubis" || peaks[2].Map != "de_mirage" {
+		t.Errorf("ordem errada: %+v", peaks)
+	}
+	c := comp(t, scores(p)["a"], "map_rank")
+	if c.Raw == nil || math.Abs(*c.Raw-37.0/3) > 1e-9 {
+		t.Fatalf("Patente por mapa = %v, queria a média dos picos (14+8+15)/3", c.Raw)
+	}
+	if math.Abs(*c.Normalized-37.0/3/18*100) > 1e-9 {
+		t.Errorf("régua 0→18: %v", *c.Normalized)
+	}
+
+	// Um mapa só no Global Elite vale 100: os mapas sem patente não puxam para baixo.
+	ge := player("ge", 500)
+	ge.Profile.Ranks.Competitive = []leetify.MapRank{{MapName: "de_nuke", Rank: 18}, {MapName: "de_mirage", Rank: 0}}
+	if c := comp(t, scores(ge)["ge"], "map_rank"); c.Normalized == nil || *c.Normalized != 100 {
+		t.Errorf("Global Elite num mapa só devia valer 100; veio %v", c.Normalized)
+	}
+	// Sem patente em nenhum mapa, o componente sai da conta.
+	if c := comp(t, scores(player("x", 500))["x"], "map_rank"); c.Raw != nil || c.Weight != 0 {
+		t.Errorf("sem patente o componente sai da conta; veio %v com peso %v", c.Raw, c.Weight)
+	}
+}
+
+func TestHoursComponent(t *testing.T) {
+	for _, tc := range []struct {
+		min  int
+		has  bool
+		want *float64
+	}{
+		{2000 * 60, true, ptr(50)},
+		{4000 * 60, true, ptr(100)},
+		{9000 * 60, true, ptr(100)}, // acima de 4000 h trava em 100
+		{0, true, ptr(0)},
+		{5000 * 60, false, nil}, // sem horas, sai da conta
+	} {
+		p := player("a", 500)
+		p.SteamCS = &steam.CS2{Minutes: tc.min, HasTime: tc.has}
+		c := comp(t, scores(p)["a"], "hours")
+		switch {
+		case tc.want == nil && (c.Normalized != nil || c.Weight != 0):
+			t.Errorf("%d min sem HasTime: queria fora da conta, veio %v", tc.min, c.Normalized)
+		case tc.want != nil && (c.Normalized == nil || math.Abs(*c.Normalized-*tc.want) > 1e-9):
+			t.Errorf("%d min: queria %v, veio %v", tc.min, *tc.want, c.Normalized)
+		}
+	}
+	if c := comp(t, scores(player("b", 500))["b"], "hours"); c.Raw != nil {
+		t.Error("sem SteamCS não há horas")
+	}
+}
+
+func TestFaceitLevel(t *testing.T) {
+	// Sem FACEIT nenhum: nível 2, marcado como valor de quem não tem o dado.
+	p := player("a", 500)
+	p.Profile.Ranks.Faceit = nil
+	c := comp(t, scores(p)["a"], "faceit")
+	if c.Raw == nil || *c.Raw != stats.NoFaceitLevel || *c.Normalized != 20 || !c.Fallback || c.Weight == 0 {
+		t.Fatalf("sem FACEIT devia valer nível 2 (20 na régua) e contar peso; veio %+v", c)
+	}
+	// Nível 0 do Leetify é sem FACEIT também.
+	p.Profile.Ranks.Faceit = ptr(0)
+	if c := comp(t, scores(p)["a"], "faceit"); !c.Fallback || *c.Raw != 2 {
+		t.Errorf("nível 0 é sem FACEIT; veio %+v", c)
+	}
+	// Leetify sozinho.
+	p.Profile.Ranks.Faceit = ptr(7)
+	if c := comp(t, scores(p)["a"], "faceit"); c.Fallback || *c.Raw != 7 || *c.Normalized != 70 {
+		t.Errorf("ranks.faceit 7: %+v", c)
+	}
+	// A FACEIT Data API vem antes do Leetify.
+	p.Faceit = &faceit.Player{ID: "x", Level: 9}
+	if c := comp(t, scores(p)["a"], "faceit"); *c.Raw != 9 {
+		t.Errorf("com a FACEIT Data API, vale o nível dela; veio %v", *c.Raw)
+	}
+	// Fora da Nota do Grupo (partida de pro), sem dado o componente sai da conta.
+	m := &leetify.Match{Stats: []leetify.MatchPlayerStats{{Steam64ID: "1", Name: "pro", RoundsCount: 24, TotalKills: 20, TotalDeaths: 15, LeetifyRating: ptr(0.05)}}}
+	notes := stats.ScoreMatch(m)
+	if c := comp(t, notes[0].Score, "faceit"); c.Raw != nil {
+		t.Errorf("na conta de uma partida o FACEIT ausente não vira nível 2; veio %v", *c.Raw)
+	}
+	// Só o nível 2 não basta para ter nota.
+	empty := &stats.Player{ID: "vazio", Profile: &leetify.Profile{TotalMatches: 50}}
+	if s := scores(empty)["vazio"]; s.Value != nil {
+		t.Errorf("perfil sem nenhum número não tem nota; veio %v", *s.Value)
+	}
+}
+
+func TestBetterBonus(t *testing.T) {
+	// Os números do bônus que não estão na régua (Flashbangs Thrown e HE Damage) mudam só o
+	// bônus: a base fica igual e a diferença na nota é 0,5 por linha.
+	a, b, c := player("a", 500), player("b", 500), player("c", 500)
+	for _, p := range []*stats.Player{a, b, c} {
+		p.Profile.Stats.FlashbangThrown, p.Profile.Stats.HEFoesDamageAvg = ptr(5), ptr(7)
+	}
+	a.Profile.Stats.FlashbangThrown, a.Profile.Stats.HEFoesDamageAvg = ptr(8), ptr(10)
+	pack := []*stats.Player{a, b, c}
+	if len(stats.CompareLines) != 13 {
+		t.Errorf("%d linhas comparadas; a página /nota fala em 13 (até 6,5 pontos)", len(stats.CompareLines))
+	}
+	s := scores(a, b, c)
+	if s["a"].Better != 2 || s["a"].Bonus != 2*stats.BetterBonus {
+		t.Fatalf("a: %d linhas melhores, bônus %v; queria 2 e %v", s["a"].Better, s["a"].Bonus, 2*stats.BetterBonus)
+	}
+	if s["b"].Better != 0 || s["b"].Bonus != 0 {
+		t.Errorf("b está abaixo da média: %d linhas, bônus %v", s["b"].Better, s["b"].Bonus)
+	}
+	if s["a"].Base != s["b"].Base {
+		t.Errorf("a base não depende do bônus: %v vs %v", s["a"].Base, s["b"].Base)
+	}
+	if d := *s["a"].Value - *s["b"].Value; math.Abs(d-1) > 1e-6 {
+		t.Errorf("duas linhas melhores valem 1 ponto; diferença %v", d)
+	}
+	// A contagem do bônus é a mesma da tela.
+	for _, p := range pack {
+		if n := stats.CountBetter(stats.CompareToPack(p, pack)); n != s[p.ID].Better {
+			t.Errorf("%s: tela conta %d, nota conta %d", p.ID, n, s[p.ID].Better)
+		}
+	}
+	// K/D (Nas partidas recentes) também conta.
+	a.KD, b.KD, c.KD = ptr(1.5), ptr(1), ptr(1)
+	if got := scores(a, b, c)["a"].Better; got != 3 {
+		t.Errorf("com K/D acima da média, queria 3 linhas; veio %d", got)
+	}
+	// A média não depende da ordem da matilha.
+	get := func(p *stats.Player) *float64 { return p.KD }
+	x, y := stats.Average([]*stats.Player{a, b, c}, get), stats.Average([]*stats.Player{c, a, b}, get)
+	if x == nil || *x != *y {
+		t.Errorf("média depende da ordem: %v vs %v", x, y)
+	}
+	if stats.Average(nil, get) != nil || stats.Compare(ptr(1), ptr(0), true) != "" || stats.Compare(nil, ptr(1), true) != "" ||
+		stats.Compare(ptr(math.NaN()), ptr(1), true) != "" || stats.Compare(ptr(1.04), ptr(1), true) != "" {
+		t.Error("sem média, média zero, NaN ou diferença abaixo de 5% não marcam a linha")
+	}
+	if stats.Compare(ptr(1.06), ptr(1), true) != "up" || stats.Compare(ptr(1.06), ptr(1), false) != "down" {
+		t.Error("6% acima é melhor quando maior é melhor e pior quando menor é melhor")
+	}
+}
+
+func TestBonusRespectsLimits(t *testing.T) {
+	// Tudo no topo, com bônus: a nota não passa de 100.
+	pack := []*stats.Player{}
+	for _, id := range []string{"top", "m1", "m2"} {
+		p := player(id, 5000)
+		p.Profile.Stats.FlashbangThrown, p.Profile.Stats.HEFoesDamageAvg = ptr(5), ptr(7)
+		pack = append(pack, p)
+	}
+	top := pack[0]
+	top.Profile.Ranks.Premier, top.Profile.Ranks.Leetify, top.Profile.Ranks.Faceit = ptr(30000), ptr(4), ptr(10)
+	top.Profile.Rating = leetify.Rating{Aim: ptr(100), Positioning: ptr(100), Utility: ptr(100)}
+	top.Profile.Stats.FlashbangThrown, top.Profile.Stats.HEFoesDamageAvg = ptr(9), ptr(12)
+	st := &top.Profile.Stats
+	st.AccuracyHead, st.ReactionTimeMs, st.Preaim, st.SprayAccuracy = ptr(25), ptr(450), ptr(7), ptr(45)
+	st.CounterStrafingGoodShotsRatio, st.TradeKillsSuccessPercentage, st.FlashbangHitFriendPerFlashbang, st.FlashbangLeadingToKill = ptr(100), ptr(60), ptr(0), ptr(12)
+	top.Profile.Winrate, top.Streak, top.Form = ptr(0.7), 5, []string{"win"}
+	s := scores(pack...)
+	if math.Abs(s["top"].Base-100) > 1e-9 {
+		t.Fatalf("tudo no topo devia dar base 100; veio %v", s["top"].Base)
+	}
+	if s["top"].Better == 0 || *s["top"].Value != stats.MaxScore {
+		t.Errorf("topo com bônus trava em %v; veio %v (bônus %v)", stats.MaxScore, *s["top"].Value, s["top"].Bonus)
+	}
+	// Tudo no fundo e sem Premier, mesmo com uma linha melhor que a média: fica no mínimo.
+	low := &stats.Player{ID: "low", KD: ptr(3), Profile: &leetify.Profile{TotalMatches: 3, Ranks: leetify.Ranks{Leetify: ptr(-9)}, Rating: leetify.Rating{Aim: ptr(0)}}}
+	other := &stats.Player{ID: "o", KD: ptr(1), Profile: &leetify.Profile{TotalMatches: 3}}
+	sl := scores(low, other)["low"]
+	if sl.Better != 1 || *sl.Value != stats.MinScore {
+		t.Errorf("fundo com bônus fica em %v; veio %v (linhas %d)", stats.MinScore, *sl.Value, sl.Better)
+	}
+}
+
+func TestViewBonusMatchesProfile(t *testing.T) {
+	v, _ := view(t)
+	any := false
+	for _, p := range v.Available() {
+		n := stats.CountBetter(stats.CompareToPack(p, v.Available()))
+		if p.Score == nil || p.Score.Better != n {
+			t.Errorf("%s: o perfil marca %d linhas, a nota contou %v", p.Name, n, p.Score)
+		}
+		if n > 0 {
+			any = true
+			if p.Score.Bonus != float64(n)*stats.BetterBonus {
+				t.Errorf("%s: bônus %v para %d linhas", p.Name, p.Score.Bonus, n)
+			}
+		}
+	}
+	if !any {
+		t.Error("os dados falsos deviam ter alguém melhor que a média")
 	}
 }

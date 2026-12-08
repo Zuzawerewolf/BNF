@@ -436,12 +436,17 @@ func (t *Telegram) SendMsg(ctx context.Context, chatID int64, o Out, replyTo int
 }
 
 // SendPhotoFile sobe uma imagem PNG gerada aqui, com legenda em HTML.
-func (t *Telegram) SendPhotoFile(ctx context.Context, chatID int64, png []byte, caption string) error {
+func (t *Telegram) SendPhotoFile(ctx context.Context, chatID int64, png []byte, caption string, kb ...Keyboard) error {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	w.WriteField("chat_id", strconv.FormatInt(chatID, 10))
 	w.WriteField("caption", caption)
 	w.WriteField("parse_mode", "HTML")
+	if len(kb) > 0 && len(kb[0]) > 0 {
+		if js, err := json.Marshal(map[string]any{"inline_keyboard": kb[0]}); err == nil {
+			w.WriteField("reply_markup", string(js))
+		}
+	}
 	part, err := w.CreateFormFile("photo", "card.png")
 	if err != nil {
 		return err
