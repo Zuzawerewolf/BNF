@@ -1,0 +1,5 @@
+Quicksand (Quicksand-Bold.ttf) e Noto Sans (NotoSans-Bold.ttf, NotoSans-Regular.ttf)
+são distribuídas sob a SIL Open Font License 1.1: https://openfontlicense.org
+Quicksand: Copyright 2011 The Quicksand Project Authors.
+Noto Sans: Copyright 2022 The Noto Project Authors.
+Cópias tiradas dos pacotes fonts-quicksand e fonts-noto-core do Debian.

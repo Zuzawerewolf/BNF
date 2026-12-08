@@ -274,10 +274,9 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 		}
 	}
 	if monthly {
-		text := monthlyText(v, mStart, mEnd, b.Site)
 		for _, id := range chats {
 			if id < 0 {
-				b.send(ctx, id, text, 0)
+				b.sendMonthly(ctx, id, v, mStart, mEnd, "")
 			}
 		}
 	}

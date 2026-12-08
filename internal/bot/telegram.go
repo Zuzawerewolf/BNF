@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -431,4 +433,41 @@ func (t *Telegram) SendMsg(ctx context.Context, chatID int64, o Out, replyTo int
 		return 0, err
 	}
 	return m.MessageID, nil
+}
+
+// SendPhotoFile sobe uma imagem PNG gerada aqui, com legenda em HTML.
+func (t *Telegram) SendPhotoFile(ctx context.Context, chatID int64, png []byte, caption string) error {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	w.WriteField("chat_id", strconv.FormatInt(chatID, 10))
+	w.WriteField("caption", caption)
+	w.WriteField("parse_mode", "HTML")
+	part, err := w.CreateFormFile("photo", "card.png")
+	if err != nil {
+		return err
+	}
+	part.Write(png)
+	w.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.BaseURL+"/bot"+t.Token+"/sendPhoto", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	res, err := t.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("telegram sendPhoto: %s", strings.ReplaceAll(err.Error(), t.Token, "***"))
+	}
+	defer res.Body.Close()
+	var env struct {
+		OK          bool   `json:"ok"`
+		ErrorCode   int    `json:"error_code"`
+		Description string `json:"description"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&env); err != nil {
+		return fmt.Errorf("telegram sendPhoto: resposta inválida (HTTP %d)", res.StatusCode)
+	}
+	if !env.OK {
+		return &APIError{Method: "sendPhoto", Code: env.ErrorCode, Description: env.Description}
+	}
+	return nil
 }
