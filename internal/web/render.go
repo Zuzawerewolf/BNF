@@ -97,8 +97,10 @@ type pageData struct {
 	MixElo []mixKing
 	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
 	WeekClips []allstar.Clip
-	Match     *matchView
-	Banned    []stats.BannedOpp
+	// Best é o pódio de melhores partidas recentes da home.
+	Best   []stats.BestMatch
+	Match  *matchView
+	Banned []stats.BannedOpp
 
 	Mixes []mix.Mix
 	Mix   *mix.Mix
@@ -113,11 +115,6 @@ type pageData struct {
 
 // TGPhoto é a foto do Telegram de alguém do mix, ou "".
 func (d pageData) TGPhoto(id int64) string { return d.TGPhotos[id] }
-
-type mixPl struct {
-	Pl mix.Player
-	D  pageData
-}
 
 // mixSide é um dos lados de um jogo na chave.
 type mixSide struct {
@@ -173,6 +170,8 @@ func mixState(st string) string {
 	switch st {
 	case mix.StateOpen:
 		return "lista aberta"
+	case mix.StateDraft:
+		return "capitães escolhendo"
 	case mix.StateClosed:
 		return "em jogo"
 	case mix.StateDone:
@@ -352,7 +351,6 @@ var funcs = template.FuncMap{
 	"teamicon":  mix.Icon,
 	"mixstate":  mixState,
 	"mul2":      func(n int) int { return 2 * n },
-	"mixp":      func(p mix.Player, d pageData) mixPl { return mixPl{Pl: p, D: d} },
 	"mixmvp": func(m *mix.Mix) string {
 		name, n := m.MVP()
 		if n == 0 {
@@ -364,6 +362,8 @@ var funcs = template.FuncMap{
 		return fmt.Sprintf("%s (%d votos)", name, n)
 	},
 	"mixside": mixSideOf,
+	"lobby":   lobbyOf,
+	"mixhora": mixTimesOf,
 	"milhar":  milhar,
 	"teams":   proTeams,
 	"gapv": func(g *float64) float64 {
@@ -632,35 +632,6 @@ func highlights(v *stats.View, now time.Time) []highlight {
 	return out
 }
 
-func avgOf(players []*stats.Player, get func(*stats.Player) *float64) *float64 {
-	sum, n := 0.0, 0
-	for _, p := range players {
-		if v := get(p); valid(v) {
-			sum += *v
-			n++
-		}
-	}
-	if n == 0 {
-		return nil
-	}
-	a := sum / float64(n)
-	return &a
-}
-
-func compare(v, avg *float64, higherBetter bool) string {
-	if !valid(v) || !valid(avg) || *avg == 0 {
-		return ""
-	}
-	diff := (*v - *avg) / math.Abs(*avg)
-	if math.Abs(diff) < 0.05 {
-		return ""
-	}
-	if (diff > 0) == higherBetter {
-		return "up"
-	}
-	return "down"
-}
-
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
 	d.MineSubs = subsFor(d.Subs, p.ID)
@@ -678,7 +649,7 @@ func playerData(d pageData, p *stats.Player) pageData {
 	}
 	all := d.V.Available()
 	pr := func(get func(*stats.Player) *float64) (*float64, *float64) {
-		return get(p), avgOf(all, get)
+		return get(p), stats.Average(all, get)
 	}
 	for _, b := range []struct {
 		label string
@@ -693,37 +664,20 @@ func playerData(d pageData, p *stats.Player) pageData {
 		bl.Diff, bl.Rank = barDelta(all, p, b.get, v, a)
 		d.Bars = append(d.Bars, bl)
 	}
-	type line struct {
-		label  string
-		unit   stats.Unit
-		digits int
-		higher bool
-		get    func(*stats.Player) *float64
-	}
-	for _, l := range []line{
-		{"Head Accuracy", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.AccuracyHead }},
-		{"Reaction Time", stats.UnitMs, 0, false, func(x *stats.Player) *float64 { return x.Profile.Stats.ReactionTimeMs }},
-		{"Preaim", stats.UnitDegrees, 1, false, func(x *stats.Player) *float64 { return x.Profile.Stats.Preaim }},
-		{"Spray Accuracy", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.SprayAccuracy }},
-		{"Counter-Strafing", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.CounterStrafingGoodShotsRatio }},
-		{"Trade Kill Success", stats.UnitPercent, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.TradeKillsSuccessPercentage }},
-		{"Flashbangs Thrown", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangThrown }},
-		{"Enemies Flashed per Flashbang", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangHitFoePerFlashbang }},
-		{"Teammates Flashed per Flashbang", stats.UnitPlain, 2, false, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangHitFriendPerFlashbang }},
-		{"Flashbangs Leading to Kill", stats.UnitPlain, 2, true, func(x *stats.Player) *float64 { return x.Profile.Stats.FlashbangLeadingToKill }},
-		{"HE Damage", stats.UnitPlain, 1, true, func(x *stats.Player) *float64 { return x.Profile.Stats.HEFoesDamageAvg }},
-		{"Winrate", stats.UnitFraction, 1, true, func(x *stats.Player) *float64 { return x.Profile.Winrate }},
-	} {
-		v, a := pr(l.get)
-		d.Leetify = append(d.Leetify, statLine{l.label, FormatPtr(v, l.unit, l.digits), compare(v, a, l.higher)})
+	// A comparação com a média é a mesma que dá o bônus da Nota do Grupo (stats.CompareLines).
+	var recent []statLine
+	for _, c := range stats.CompareToPack(p, all) {
+		sl := statLine{c.Line.Label, FormatPtr(c.Value, c.Line.Unit, c.Line.Digits), c.Cmp}
+		if !c.Line.Recent {
+			d.Leetify = append(d.Leetify, sl)
+		} else if c.Value != nil {
+			recent = append(recent, sl)
+		}
 	}
 	tm := p.Profile.TotalMatches
 	d.Leetify = append(d.Leetify, statLine{Label: "Partidas no Leetify", Value: FormatValue(tm, stats.UnitPremier, 0)})
 
-	if p.KD != nil {
-		v, a := pr(func(x *stats.Player) *float64 { return x.KD })
-		d.Ours = append(d.Ours, statLine{"K/D", FormatPtr(v, stats.UnitPlain, 2), compare(v, a, true)})
-	}
+	d.Ours = append(d.Ours, recent...)
 	if len(p.Matches) > 0 {
 		d.Ours = append(d.Ours,
 			statLine{Label: "Aces", Value: fmt.Sprint(p.Aces)},

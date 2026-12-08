@@ -240,6 +240,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Feed = v.Feed[:min(10, len(v.Feed))]
 	home.Banned = v.Banned[:min(5, len(v.Banned))]
 	home.WeekClips = weekClips(v, now, 4)
+	home.Best = bestPodium(v, 3)
 	home.Facts = facts.Daily(facts.All(v, now, MapName), now, 10)
 	for _, p := range v.Players {
 		if p.Playing {

@@ -16,12 +16,26 @@
 </div>
 
 {{$nota := .V.Ranking "nota"}}
-{{if and $nota (ge (len $nota.Entries) 3)}}
-<section aria-labelledby="h-podio">
-  <h2 id="h-podio" class="skip">Pódio da Nota do Grupo</h2>
+{{$hasNota := and $nota (ge (len $nota.Entries) 3)}}
+{{$hasBest := ge (len .Best) 3}}
+{{if or $hasNota $hasBest}}
+<section class="podsw{{if and $hasNota $hasBest}} has-switch{{end}}" aria-labelledby="h-podio">
+  <h2 id="h-podio" class="skip">Pódios da matilha</h2>
+  {{if and $hasNota $hasBest}}
+  <input type="radio" name="podio" id="podio-nota" class="podsw-in" checked>
+  <input type="radio" name="podio" id="podio-best" class="podsw-in">
+  <div class="podsw-bar">
+    <span class="podsw-seg">
+      <label for="podio-nota">Nota do Grupo</label>
+      <label for="podio-best">Melhores partidas</label>
+    </span>
+  </div>
+  {{end}}
+  {{if $hasNota}}
+  <div class="podsw-panel podsw-nota">
   <div class="podium">
     {{range $i, $e := first 3 $nota.Entries}}{{$p := $d.Player $e.ID}}
-    <a class="card pod{{if eq $i 0}} first{{end}}{{fx $p}}" href="/player/{{$p.ID}}">{{template "fxl" $p}}
+    <a class="card pod{{if eq $i 0}} first{{end}}{{fx $p}}" href="/player/{{$p.ID}}">{{template "fxl" $p}}{{if eq $i 0}}<span class="pod-glint" aria-hidden="true"></span>{{end}}
       {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
       <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
       <span class="ring tier-{{tier $p.Profile.Ranks.Premier}}"><span class="av {{if eq $i 0}}xl{{else}}lg{{end}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></span>
@@ -33,6 +47,32 @@
     </a>
     {{end}}
   </div>
+  </div>
+  {{end}}
+  {{if $hasBest}}
+  <div class="podsw-panel podsw-best">
+  <div class="podium">
+    {{range $i, $b := .Best}}{{$p := $d.Player $b.PlayerID}}
+    <div class="card pod pod-best{{if eq $i 0}} first{{end}}{{fx $p}}">{{template "fxl" $p}}{{if eq $i 0}}<span class="pod-glint" aria-hidden="true"></span>{{end}}
+      {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
+      <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
+      <a class="pod-who" href="/player/{{$p.ID}}">
+        <span class="ring tier-{{tier $p.Profile.Ranks.Premier}}"><span class="av {{if eq $i 0}}xl{{else}}lg{{end}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></span>
+        <span class="name">{{$p.Name}}</span>
+      </a>
+      {{if eq $i 0}}<span class="title-tag alfa">Partidão</span>{{end}}
+      <span class="score">{{signed $b.Rating 2}}<small>Leetify Rating</small></span>
+      <a class="pod-match" href="/partida/{{$b.MatchID}}" title="Ver a partida">
+        <span class="map">{{with mapIcon $b.Map}}<img src="{{.}}" alt="" width="24" height="24" loading="lazy">{{end}}</span>
+        <span class="pm-what"><b>{{mapName $b.Map}}</b><small>{{dt $b.At}}</small></span>
+        <span class="res {{$b.Outcome}}">{{$b.MyScore}}–{{$b.TheirScore}}<small>{{outcome $b.Outcome}}</small></span>
+      </a>
+    </div>
+    {{end}}
+  </div>
+  <p class="note podsw-note">Entre as últimas {{.BestWindow}} partidas da matilha, sem Wingman. Cada pessoa aparece uma vez, com a melhor partida dela.</p>
+  </div>
+  {{end}}
 </section>
 {{end}}
 
@@ -86,7 +126,7 @@
     {{range $i, $c := .WeekClips}}{{$p := $d.Player $c.SteamID}}
     <a class="clip-tease" href="/clips#c-{{$c.ID}}">
       <video muted loop playsinline preload="none" poster="{{$c.Thumb}}" width="640" height="360" data-reel="{{$c.URL}}"></video>
-      <span>{{if $p}}{{$p.Name}}{{end}}</span>
+      <span class="tease-who">{{if $p}}<span class="av sm" style="--h:{{hue $p.ID}}" aria-hidden="true">{{template "avatar" $p}}</span>{{$p.Name}}{{end}}</span>
       <b>{{$c.Title}}</b>
     </a>
     {{end}}

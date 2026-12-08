@@ -138,6 +138,10 @@ type Mix struct {
 	MVPVotes map[string]string `json:"mvp_votes,omitempty"`
 	// Draft guarda a escolha de times pelos capitães: a fila de quem falta e de quem é a vez.
 	Draft *Draft `json:"draft,omitempty"`
+	// Veto é o veto de mapas pelos capitães (veto.go). Mix antigo não tem.
+	Veto *Veto `json:"veto,omitempty"`
+	// How diz como os times saíram: HowDraw, HowDraft ou HowEven (even.go). Mix antigo não tem.
+	How string `json:"how,omitempty"`
 }
 
 // Draft é a escolha de times pelos capitães, um de cada vez, na ordem 1-2-2-1.
@@ -174,7 +178,9 @@ func (m *Mix) StartDraft(now time.Time) error {
 	m.Teams = []Team{{Name: TeamNames[0], Players: []Player{playing[0]}}, {Name: TeamNames[1], Players: []Player{playing[1]}}}
 	m.Draft = &Draft{Pool: playing[2:]}
 	m.State = StateDraft
-	if m.Map == "" {
+	m.How = HowDraft
+	// Com veto, voto de mapa não vale: o mapa sai dos capitães.
+	if m.Map == "" && !m.AutoVeto(2) {
 		m.Map = m.VoteWinner()
 	}
 	if len(m.Draft.Pool) == 0 {
@@ -215,6 +221,7 @@ func (m *Mix) finishDraft(now time.Time) {
 	m.Games = bracket(2)
 	m.State = StateClosed
 	m.ClosedAt = now
+	m.autoVeto()
 }
 
 // VoteMVP guarda o voto de MVP depois que sai o campeão.
@@ -412,7 +419,12 @@ func (m Mix) VoteWinner() string {
 
 // Rematch abre um mix novo com a mesma galera, para a revanche.
 func Rematch(old Mix, now time.Time) Mix {
-	m := Mix{ID: newID(), Size: old.Size, Map: old.Map, State: StateOpen, CreatedAt: now, Chat: old.Chat,
+	// O mapa que sobrou do veto não vira mapa marcado: a revanche veta de novo.
+	mp := old.Map
+	if old.Veto != nil {
+		mp = old.Veto.Prev
+	}
+	m := Mix{ID: newID(), Size: old.Size, Map: mp, State: StateOpen, CreatedAt: now, Chat: old.Chat,
 		Title: "revanche", Players: slices.Clone(old.Players)}
 	return m
 }
@@ -439,7 +451,7 @@ func Wins(list []Mix) map[string]int {
 var maps = map[string]string{
 	"mirage": "de_mirage", "inferno": "de_inferno", "nuke": "de_nuke", "ancient": "de_ancient",
 	"anubis": "de_anubis", "dust2": "de_dust2", "dust": "de_dust2", "d2": "de_dust2", "train": "de_train",
-	"overpass": "de_overpass", "vertigo": "de_vertigo", "office": "cs_office", "italy": "cs_italy",
+	"overpass": "de_overpass", "cache": "de_cache", "vertigo": "de_vertigo", "office": "cs_office", "italy": "cs_italy",
 }
 
 // FindMap reconhece o nome curto de um mapa ("mirage", "de_mirage", "d2").
@@ -543,6 +555,11 @@ func Shape(n, size int) (teams, per int) {
 // sobra fica na reserva. Os times saem equilibrados pela nota de cada um, e
 // rng mexe um pouco na ordem para "sortear de novo" dar outro resultado.
 func (m *Mix) Draw(rng *mrand.Rand, now time.Time) error {
+	return m.form(now, HowDraw, func(ps []Player, k int) []Team { return balance(ps, k, rng) })
+}
+
+// form fecha a lista e monta os times com split. Serve ao sorteio e ao equilíbrio.
+func (m *Mix) form(now time.Time, how string, split func([]Player, int) []Team) error {
 	if m.State != StateOpen && !(m.State == StateClosed && !m.anyPlayed()) {
 		return ErrState
 	}
@@ -550,15 +567,19 @@ func (m *Mix) Draw(rng *mrand.Rand, now time.Time) error {
 	if k < 2 {
 		return ErrFew
 	}
-	if m.Map == "" {
+	// Times novos, veto novo: o veto de antes cai e o mapa volta ao que era.
+	m.resetVeto()
+	if m.Map == "" && !m.AutoVeto(k) {
 		m.Map = m.VoteWinner()
 	}
 	playing := slices.Clone(m.Players[:k*per])
 	m.Bench = slices.Clone(m.Players[k*per:])
-	m.Teams = balance(playing, k, rng)
+	m.Teams = split(playing, k)
 	m.Games = bracket(k)
 	m.State = StateClosed
+	m.How = how
 	m.ClosedAt = now
+	m.autoVeto()
 	return nil
 }
 
@@ -572,9 +593,11 @@ func (m *Mix) Reopen() error {
 		return ErrState
 	}
 	m.Draft = nil
+	m.resetVeto()
 	m.State = StateOpen
 	m.Teams, m.Bench, m.Games = nil, nil, nil
 	m.ClosedAt = time.Time{}
+	m.How = ""
 	return nil
 }
 
@@ -605,30 +628,24 @@ func balance(ps []Player, k int, rng *mrand.Rand) []Team {
 		}
 		teams[pos].Players = append(teams[pos].Players, c.p)
 	}
-	sum := func(t Team) float64 {
-		s := 0.0
-		for _, p := range t.Players {
-			s += p.Rating
-		}
-		return s
-	}
-	spread := func() float64 {
-		lo, hi := math.Inf(1), math.Inf(-1)
-		for _, t := range teams {
-			s := sum(t)
-			lo, hi = min(lo, s), max(hi, s)
-		}
-		return hi - lo
-	}
-	for pass := 0; pass < 20; pass++ {
-		best, improved := spread(), false
-		for a := 0; a < k; a++ {
-			for b := a + 1; b < k; b++ {
+	swaps(teams)
+	sortTeams(teams)
+	return teams
+}
+
+// swaps troca jogadores entre times enquanto a soma dos quadrados dos desvios
+// (de cada time para a média) cair. Olhar todos os times, e não só o maior e o
+// menor, evita empacar quando são 3 ou 4.
+func swaps(teams []Team) {
+	for pass := 0; pass < 50; pass++ {
+		best, improved := deviation(teams), false
+		for a := range teams {
+			for b := a + 1; b < len(teams); b++ {
 				for i := range teams[a].Players {
 					for j := range teams[b].Players {
 						teams[a].Players[i], teams[b].Players[j] = teams[b].Players[j], teams[a].Players[i]
-						if s := spread(); s < best-0.01 {
-							best, improved = s, true
+						if d := deviation(teams); d < best-1e-6 {
+							best, improved = d, true
 							continue
 						}
 						teams[a].Players[i], teams[b].Players[j] = teams[b].Players[j], teams[a].Players[i]
@@ -637,13 +654,46 @@ func balance(ps []Player, k int, rng *mrand.Rand) []Team {
 			}
 		}
 		if !improved {
-			break
+			return
 		}
 	}
+}
+
+// deviation é a soma dos quadrados da diferença entre a soma de cada time e a média.
+func deviation(teams []Team) float64 {
+	sums := make([]float64, len(teams))
+	mean := 0.0
+	for i, t := range teams {
+		for _, p := range t.Players {
+			sums[i] += p.Rating
+		}
+		mean += sums[i] / float64(len(teams))
+	}
+	d := 0.0
+	for _, s := range sums {
+		d += (s - mean) * (s - mean)
+	}
+	return d
+}
+
+// spread é a diferença entre a maior e a menor soma de nota dos times.
+func spread(teams []Team) float64 {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, t := range teams {
+		s := 0.0
+		for _, p := range t.Players {
+			s += p.Rating
+		}
+		lo, hi = min(lo, s), max(hi, s)
+	}
+	return hi - lo
+}
+
+// sortTeams põe cada time em ordem de nota, do maior para o menor.
+func sortTeams(teams []Team) {
 	for i := range teams {
 		slices.SortStableFunc(teams[i].Players, func(a, b Player) int { return cmp.Compare(b.Rating, a.Rating) })
 	}
-	return teams
 }
 
 // bracket monta a chave: 2 times jogam uma vez; 3 times fazem rei da mesa
@@ -704,6 +754,8 @@ func (m *Mix) Result(gi, side, scoreA, scoreB int, match string, auto bool, now 
 	if gi < 0 || gi >= len(m.Games) || !m.Games[gi].Ready() || side < 0 || side > 1 {
 		return ErrGame
 	}
+	// Placar no meio do veto: o veto para e o mapa volta ao de antes (ou ao da partida, via PlayedOn).
+	m.PlayedOn("")
 	g := &m.Games[gi]
 	g.Winner = g.A
 	if side == 1 {

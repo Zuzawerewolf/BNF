@@ -173,7 +173,8 @@ func TestStore(t *testing.T) {
 
 func TestHourVotesRematchWins(t *testing.T) {
 	now := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC) // 12h em Brasília
-	m := New("hoje 22h", now)
+	// 2x2: sem veto, o mapa sai da votação.
+	m := New("hoje 22h 2x2", now)
 	if m.At.In(brt).Hour() != 22 || m.At.In(brt).Day() != 8 {
 		t.Fatalf("horário: %v", m.At.In(brt))
 	}

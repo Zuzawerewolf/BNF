@@ -5,6 +5,52 @@
   <p class="note">O mix se marca no grupo com <code>/mix</code>. O Bad News Furs Bot sorteia times equilibrados pela Nota do Grupo, anota o placar e, com horário marcado, chama a galera 15 minutos antes. Com gente pra 3 ou 4 times, vira mini torneio.</p>
   {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Como marcar</a></p>{{end}}
 </div>
+{{if .Mixes}}
+<section aria-labelledby="h-lobbies">
+  <div class="sec-head"><h2 id="h-lobbies">Lobbies</h2><span class="note">do mais novo pro mais velho</span></div>
+  <ul class="rows card mix-list">
+    {{range .Mixes}}
+    <li><a class="row" href="/mix/{{.ID}}">
+      <span class="mix-pic">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="40" height="40" loading="lazy">{{else}}<svg aria-hidden="true"><use href="#paw"/></svg>{{end}}</span>
+      <span class="who"><b>{{if .Title}}{{.Title}}{{else}}Mix{{end}}{{with .Map}} · {{mapname .}}{{end}}</b>
+        <small><span class="mix-dot st-{{.State}}" aria-hidden="true"></span>{{dt .CreatedAt}} · {{.Size}}x{{.Size}} · {{len .Players}} {{if eq (len .Players) 1}}pessoa{{else}}pessoas{{end}}</small></span>
+      <span class="val">{{$c := .Champion}}{{if ge $c 0}}<i class="tdot team-{{$c}}" aria-hidden="true"></i>{{(index .Teams $c).Name}}{{if and (eq (len .Games) 1) (index .Games 0).Scored}}<small>{{(index .Games 0).ScoreA}} × {{(index .Games 0).ScoreB}}</small>{{else}}<small>campeão</small>{{end}}
+        {{else if eq .State "open"}}{{len .Players}}/{{mul2 .Size}}<small>lista aberta</small>
+        {{else if .Vetoing}}{{len .Veto.Bans}}/{{sub (len .Veto.Pool) 1}}<small>veto de mapas</small>
+        {{else}}<small>{{mixstate .State}}</small>{{end}}</span>
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#paw"/></svg>
+  <h2>Nenhum mix marcado ainda</h2>
+  <p>Manda <code>/mix hoje 22h mirage</code> no grupo e a lista abre ali mesmo.</p>
+</div>
+{{end}}
+{{with mixhora .}}{{$t := .}}
+<section class="mix-times" aria-labelledby="h-times">
+  <div class="sec-head"><h2 id="h-times">Sugerir horário pro Mix</h2><span class="note">estimativa nossa, não é agenda</span></div>
+  {{if .Slots}}
+  <ol class="mt-list">
+    {{range .Slots}}
+    <li class="card mt-slot{{if not .Missing}} full{{end}}">
+      <p class="mt-when">{{.When}}</p>
+      <p class="mt-count"><b>{{.Count}} {{if eq .Count 1}}provável{{else}}prováveis{{end}}</b> · {{if .Missing}}faltam {{.Missing}} pro 5x5{{else}}fecha o 5x5{{end}}{{if and $t.Open .InList}}<br>{{.InList}} já na lista aberta{{end}}</p>
+      <ul class="lb-chips">{{range .People}}<li{{if .In}} class="in-list"{{end}}><a class="mp" href="/player/{{.SP.ID}}"><span class="av sm" style="--h:{{hue .SP.ID}}">{{template "avatar" .SP}}</span><span>{{.SP.Name}} <small>{{.Pct}}%</small>{{if .In}}<span class="lb-sr"> (na lista)</span>{{end}}</span></a></li>{{end}}</ul>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p class="note">Ainda não tem partida recente o bastante pra sugerir um horário.</p>
+  {{end}}
+  <details class="mt-how">
+    <summary>Como a gente chega nesses horários</summary>
+    <p>Pegamos o começo de cada partida da matilha nas últimas 8 semanas (o fim da partida menos 2 minutos por round), no horário de Brasília, com 1 hora de folga pra cada lado. O número ao lado do nome é a fatia das semanas em que a pessoa jogou que tiveram partida naquela hora; entra quem chega a 50%. Convidado e quem jogou em menos de 2 semanas ficam de fora. Mostramos as três horas dos próximos 7 dias que juntam mais gente, com pelo menos 3 horas entre elas.</p>
+  </details>
+</section>
+{{end}}
 {{with .MixKings}}
 <section aria-labelledby="h-rei">
   <div class="sec-head"><h2 id="h-rei">Rei do mix</h2></div>
@@ -35,36 +81,18 @@
   </ol>
 </section>
 {{end}}
-{{if .Mixes}}
-<ul class="rows card mix-list">
-  {{range .Mixes}}
-  <li><a class="row" href="/mix/{{.ID}}">
-    <span class="mix-dot st-{{.State}}" aria-hidden="true"></span>
-    <span class="who"><b>{{if .Title}}{{.Title}}{{else}}Mix{{end}}{{with .Map}} · {{mapname .}}{{end}}</b>
-      <small>{{dt .CreatedAt}} · {{.Size}}x{{.Size}} · {{len .Players}} {{if eq (len .Players) 1}}pessoa{{else}}pessoas{{end}}</small></span>
-    <span class="val">{{$c := .Champion}}{{if ge $c 0}}<i class="tdot team-{{$c}}" aria-hidden="true"></i>{{(index .Teams $c).Name}}{{else}}<small>{{mixstate .State}}</small>{{end}}</span>
-  </a></li>
-  {{end}}
-</ul>
-{{else}}
-<div class="card empty">
-  <svg aria-hidden="true"><use href="#paw"/></svg>
-  <h2>Nenhum mix marcado ainda</h2>
-  <p>Manda <code>/mix hoje 22h mirage</code> no grupo e a lista abre ali mesmo.</p>
-</div>
-{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "mix"}}{{template "head" .}}
-{{$d := .}}{{$m := .Mix}}
+{{$d := .}}{{$m := .Mix}}{{$l := lobby $m $d}}
 <div class="intro">
   <p class="crumb"><a href="/mix">Mix</a></p>
   <h1>{{if $m.Title}}{{$m.Title}}{{else}}Mix de {{dt $m.CreatedAt}}{{end}}</h1>
   <p class="mix-meta">
-    <span class="tag st-{{$m.State}}">{{mixstate $m.State}}</span>
+    <span class="tag st-{{$l.StateClass}}">{{$l.StateWord}}</span>
     <span>{{$m.Size}}x{{$m.Size}}</span>
     {{with $m.Map}}<span>{{mapname .}}</span>{{end}}
-    <span>{{dt $m.CreatedAt}}</span>
+    <span>{{if not $m.At.IsZero}}marcado para {{dt $m.At}}{{else}}{{dt $m.CreatedAt}}{{end}}</span>
     {{with $m.ByName}}<span>marcado por {{.}}</span>{{end}}
   </p>
 </div>
@@ -77,12 +105,76 @@
 </div>
 {{end}}
 
-{{if $m.Games}}
+<section class="mix-lobby card{{if $l.Canceled}} is-canceled{{end}}" aria-labelledby="h-lobby">
+  <header class="lb-top">
+    <h2 id="h-lobby" class="lb-title">
+      {{if $l.MapIcon}}<img src="{{$l.MapIcon}}" alt="" width="40" height="40">{{else}}<span class="lb-mapless" aria-hidden="true"><svg><use href="#paw"/></svg></span>{{end}}
+      <span><small>Lobby{{if $l.Canceled}} · cancelado{{end}}</small>{{if $l.MapName}}{{$l.MapName}}{{else if and $l.Veto $l.Veto.Live}}Mapa no veto{{else}}Mapa a definir{{end}}</span>
+    </h2>
+    {{if not $l.Canceled}}<ol class="lb-steps" aria-label="Passos do mix">
+      {{range $l.Steps}}<li class="{{if .Here}}here{{else if .Done}}done{{end}}"{{if .Here}} aria-current="step"{{end}}>{{.Name}}</li>{{end}}
+    </ol>{{end}}
+  </header>
+
+  <div class="lb-board{{if $l.Duel}} duel{{else}} multi{{end}}">
+    {{range $i, $s := $l.Sides}}
+    {{if and (eq $i 1) $l.Duel}}{{template "lb-center" $l}}{{end}}
+    <div class="lb-side{{if ge $s.I 0}} team-{{$s.I}}{{else}} lb-open{{end}}{{if $s.Turn}} is-turn{{end}}{{if $s.Won}} won{{end}}{{if $s.Lost}} lost{{end}}">
+      <div class="lb-head">
+        <b>{{if ge $s.I 0}}<i class="tdot team-{{$s.I}}" aria-hidden="true"></i>{{end}}{{$s.Name}}</b>
+        {{if $s.Turn}}<span class="lb-turn">{{$s.TurnWord}}</span>{{end}}
+        {{if $s.Won}}<span class="lb-turn win">venceu</span>{{end}}
+        <span class="lb-count">{{if $s.Rated}}nota {{printf "%.0f" $s.Rating}}{{else}}{{$s.Filled}}/{{len $s.Slots}}{{end}}</span>
+      </div>
+      <ol class="lb-slots" aria-label="{{$s.Name}}: {{$s.Filled}} de {{len $s.Slots}} vagas ocupadas">
+        {{range $s.Slots}}{{template "lb-slot" .}}{{end}}
+      </ol>
+    </div>
+    {{end}}
+  </div>
+  {{with $l.Even}}<p class="lb-even">{{.}}{{with $l.EvenNote}} <span class="note">{{.}}</span>{{end}}</p>{{end}}
+
+  {{if $l.Pool}}
+  <div class="lb-wait">
+    <b>Falta escolher</b>{{with $l.TurnName}} <span class="note">vez do {{.}}</span>{{end}}
+    <ul class="lb-chips">{{range $l.Pool}}<li>{{template "lb-mini" .}}</li>{{end}}</ul>
+  </div>
+  {{end}}
+  {{if $l.Waiting}}
+  <div class="lb-wait">
+    <b>{{$l.WaitLabel}}</b>
+    <ul class="lb-chips">{{range $l.Waiting}}<li>{{template "lb-mini" .}}</li>{{end}}</ul>
+  </div>
+  {{end}}
+  {{with mixmvp $m}}<p class="lb-wait"><b>MVP</b> {{.}}</p>{{end}}
+</section>
+
+{{with $l.Veto}}
+<section class="veto" aria-labelledby="h-veto">
+  <div class="sec-head"><h2 id="h-veto">Veto de mapas</h2><span class="note">{{if .Done}}acabou: sobrou {{.Final}}{{else}}{{.Bans}} de {{.Total}} bans{{end}}</span></div>
+  {{if .Live}}<p class="veto-turn team-{{.Turn}}"><i class="tdot team-{{.Turn}}" aria-hidden="true"></i>Vez do <b>{{.TurnName}}</b>: o capitão {{.Captain}} bane pelo botão no grupo.</p>
+  {{else if not .Done}}<p class="note">Veto parado: o jogo já tem placar ou o mix saiu desse passo.</p>{{end}}
+  <ol class="veto-pool card">
+    {{range .Maps}}
+    <li class="vm{{if .Order}} banned team-{{.Team}}{{end}}{{if .Final}} final{{end}}">
+      <span class="vm-pic">{{if .Icon}}<img src="{{.Icon}}" alt="" width="56" height="56" loading="lazy">{{end}}</span>
+      <span class="vm-name">{{if .Order}}<s>{{.Name}}</s><span class="lb-sr"> banido</span>{{else}}{{.Name}}{{end}}</span>
+      {{if .Order}}<small class="vm-by"><span class="vm-n">{{.Order}}º ban</span> <i class="tdot team-{{.Team}}" aria-hidden="true"></i>{{if .Proxy}}{{.TeamName}} (por {{.By}}){{else}}{{.By}} · {{.TeamName}}{{end}}</small>
+      {{else if .Final}}<small class="vm-by"><b>mapa do mix</b></small>
+      {{else}}<small class="vm-by">no páreo</small>{{end}}
+    </li>
+    {{end}}
+  </ol>
+  <p class="note">Os capitães banem um mapa cada, alternando, até sobrar um. Começou o {{.First}}, o time de nota média menor{{if eq .Last .First}}, que também dá o último ban{{else}}; o último ban é do {{.Last}}{{end}}.</p>
+</section>
+{{end}}
+
+{{if and $m.Games (not $l.Duel)}}
 <section aria-labelledby="h-chave">
   <div class="sec-head"><h2 id="h-chave">{{if gt (len $m.Games) 1}}Chave{{else}}Jogo{{end}}</h2></div>
   <div class="bracket n{{len $m.Games}}">
     {{range $i, $g := $m.Games}}
-    <div class="card game{{if $g.Played}} played{{else if $g.Ready}} live{{end}}">
+    <div class="card game{{if $g.Played}} played{{else if $g.Ready}} is-live{{end}}">
       {{if or (gt (len $m.Games) 1) $g.Auto}}<span class="k">{{if gt (len $m.Games) 1}}{{$m.GameLabel $i}}{{end}}{{if $g.Auto}}{{if gt (len $m.Games) 1}} · {{end}}placar do Leetify{{end}}</span>{{end}}
       {{template "mix-side" (mixside $m $g.A $g.Winner $g.ScoreA $g.Scored)}}
       {{template "mix-side" (mixside $m $g.B $g.Winner $g.ScoreB $g.Scored)}}
@@ -90,29 +182,6 @@
     </div>
     {{end}}
   </div>
-</section>
-{{end}}
-
-{{if $m.Teams}}
-<section aria-labelledby="h-times">
-  <div class="sec-head"><h2 id="h-times">Times</h2><span class="note">nota média do time</span></div>
-  <div class="teams">
-    {{range $i, $t := $m.Teams}}
-    <div class="card team team-{{$i}}">
-      <div class="team-head"><b><i class="tdot team-{{$i}}" aria-hidden="true"></i>{{$t.Name}}</b><span class="score-pill">{{printf "%.0f" $t.Rating}}</span></div>
-      <ul>{{range $t.Players}}<li>{{template "mix-player" (mixp . $d)}}</li>{{end}}</ul>
-    </div>
-    {{end}}
-  </div>
-  {{with mixmvp $m}}<p class="bench"><b>MVP:</b> {{.}}</p>{{end}}
-  {{if $m.Bench}}<p class="bench"><b>Reserva:</b> {{range $i, $p := $m.Bench}}{{if $i}}, {{end}}{{$p.Name}}{{end}}</p>{{end}}
-</section>
-{{else if $m.Players}}
-<section aria-labelledby="h-lista">
-  <div class="sec-head"><h2 id="h-lista">Lista</h2><span class="note">{{len $m.Players}} de {{mul2 $m.Size}}</span></div>
-  <ol class="card mix-roster">
-    {{range $m.Players}}<li>{{template "mix-player" (mixp . $d)}}</li>{{end}}
-  </ol>
 </section>
 {{end}}
 
@@ -126,14 +195,48 @@
 </section>
 {{template "foot" .}}{{end}}
 
+{{define "lb-center"}}
+<div class="lb-center{{if .Played}} played{{end}}">
+  {{if .Canceled}}
+    <p class="lb-vs" aria-hidden="true">VS</p>
+    <p class="lb-sub">Mix cancelado</p>
+  {{else if .Played}}
+    {{if .Scored}}<p class="lb-score" aria-label="Placar {{.ScoreA}} a {{.ScoreB}}"><span>{{.ScoreA}}</span><i aria-hidden="true">:</i><span>{{.ScoreB}}</span></p>{{else}}<p class="lb-vs">fim</p>{{end}}
+    <p class="lb-sub">venceu o {{.Winner}}{{if .Auto}} · placar do Leetify{{end}}</p>
+  {{else if .Open}}
+    <p class="lb-vs" aria-hidden="true">VS</p>
+    {{if gt .Need 0}}<p class="lb-need"><b>{{.Need}}</b> {{if eq .Need 1}}vaga aberta{{else}}vagas abertas{{end}}</p>{{else}}<p class="lb-need"><b>cheio</b> pronto pro sorteio</p>{{end}}
+    <p class="lb-sub">Times saem no sorteio do grupo</p>
+  {{else if .Draft}}
+    <p class="lb-vs" aria-hidden="true">VS</p>
+    <p class="lb-sub">Capitães escolhendo</p>
+  {{else if and .Veto .Veto.Live}}
+    <p class="lb-vs" aria-hidden="true">VS</p>
+    <p class="lb-sub">Veto de mapas: {{.Veto.Bans}} de {{.Veto.Total}}</p>
+  {{else}}
+    <p class="lb-vs" aria-hidden="true">VS</p>
+    <p class="lb-sub">Em jogo{{with .MapName}} na {{.}}{{end}}. Placar no grupo: <code>/placar 13 9</code></p>
+  {{end}}
+</div>
+{{end}}
+
+{{define "lb-slot"}}
+{{if .Empty}}<li class="lb-slot empty"><span class="lb-n">{{.N}}</span><span class="av sm lb-hole" aria-hidden="true"></span><span class="lb-who">vaga aberta</span></li>
+{{else}}{{$p := .P}}<li class="lb-slot{{if .Captain}} cap{{end}}">
+  <span class="lb-n">{{.N}}</span>
+  {{if .SP}}<a class="lb-who" href="/player/{{.SP.ID}}"><span class="av sm" style="--h:{{hue .SP.ID}}">{{template "avatar" .SP}}</span><span class="lb-name"><b>{{.SP.Name}}</b>{{if .Captain}}<span class="lb-cap" title="Capitão"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18h18l1-11-5.5 4L12 4l-4.5 7L2 7z"/></svg>capitão</span>{{end}}</span></a>
+  {{else}}<span class="lb-who"><span class="av sm" style="--h:{{hue $p.Name}}">{{with .Photo}}<img src="{{.}}" alt="" width="160" height="160" loading="lazy" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span><span class="lb-name"><b>{{$p.Name}}</b>{{if .Captain}}<span class="lb-cap" title="Capitão"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18h18l1-11-5.5 4L12 4l-4.5 7L2 7z"/></svg>capitão</span>{{end}}<small class="tag">convidado</small></span></span>{{end}}
+  <span class="lb-stats">{{if .SP}}<span class="lb-nota" title="Nota do Grupo">{{fmt .SP.ScoreValue 0 1}}<small>nota</small></span>{{template "prem" .Premier}}{{end}}</span>
+</li>{{end}}
+{{end}}
+
+{{define "lb-mini"}}{{$p := .P}}{{if .SP}}<a class="mp" href="/player/{{.SP.ID}}"><span class="av sm" style="--h:{{hue .SP.ID}}">{{template "avatar" .SP}}</span><span>{{.SP.Name}}</span></a>
+{{else}}<span class="mp"><span class="av sm" style="--h:{{hue $p.Name}}">{{with .Photo}}<img src="{{.}}" alt="" width="160" height="160" loading="lazy" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span><span>{{$p.Name}} <small class="tag">convidado</small></span></span>{{end}}
+{{end}}
+
 {{define "mix-side"}}
 <div class="gside{{if .Won}} won{{end}}{{if .Lost}} lost{{end}}">
   {{if .Known}}<span class="name"><i class="tdot team-{{.I}}" aria-hidden="true"></i>{{.Name}}</span>{{else}}<span class="name tbd">a definir</span>{{end}}
   {{if .ShowScore}}<span class="pts">{{.Score}}</span>{{else if .Won}}<span class="pts">✓</span>{{end}}
 </div>
-{{end}}
-
-{{define "mix-player"}}{{$p := .Pl}}{{$sp := .D.Player $p.Steam}}
-{{if $sp}}<a class="mp" href="/player/{{$sp.ID}}"><span class="av sm" style="--h:{{hue $sp.ID}}">{{template "avatar" $sp}}</span><span>{{$sp.Name}}</span></a>
-{{else}}<span class="mp"><span class="av sm" style="--h:{{hue $p.Name}}">{{with $.D.TGPhoto $p.TG}}<img src="{{.}}" alt="" width="160" height="160" loading="lazy" decoding="async">{{else}}{{initials $p.Name}}{{end}}</span><span>{{$p.Name}} <small class="tag">convidado</small></span></span>{{end}}
 {{end}}

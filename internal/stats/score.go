@@ -15,14 +15,17 @@ import (
 //
 // A conta, em ordem:
 //  1. Cada componente vira 0–100 numa escala fixa: Lo vale 0, Hi vale 100, e o que passa
-//     disso trava na ponta. A escala não depende da matilha, então a nota de um não muda
+//     disso trava na ponta. A escala não depende da matilha, então a base de um não muda
 //     porque outro jogou, e o último do grupo não vira 0 só por ser o último.
 //  2. Base = média ponderada dos componentes que o jogador tem. Componente sem dado sai da
-//     conta junto com o peso dele: não vira 0 e não pune.
+//     conta junto com o peso dele: não vira 0 e não pune. A exceção é o nível FACEIT, que
+//     vale NoFaceitLevel para quem não tem FACEIT (Fallback).
 //  3. Volume: + VolumeBonus × partidas ÷ (partidas + VolumeHalf), com o total de partidas
 //     do Leetify. Cresce sempre, mas devagar: quem joga mais passa na frente sem disparar.
-//  4. Sem Premier (ranks.premier vazio, o "sem Premier" do site): − NoPremierPenalty.
-//  5. Trava em [MinScore, MaxScore].
+//  4. Melhor que a média: + BetterBonus por número marcado "melhor que a média" no perfil
+//     (CompareLines contra a média da matilha). É a única parte que depende dos outros.
+//  5. Sem Premier (ranks.premier vazio, o "sem Premier" do site): − NoPremierPenalty.
+//  6. Trava em [MinScore, MaxScore].
 
 type ScoreComponent struct {
 	ID     string
@@ -31,9 +34,13 @@ type ScoreComponent struct {
 	Weight float64
 	// Lo vale 0 e Hi vale 100. Quando menor é melhor (tempo de reação, flash no time), Lo > Hi.
 	Lo, Hi float64
-	// Ours marca componente calculado pelo BNF a partir das partidas.
-	Ours bool
-	Get  func(*Player) *float64
+	// Ours marca componente calculado pelo BNF; Steam, componente que vem da Steam.
+	Ours  bool
+	Steam bool
+	Get   func(*Player) *float64
+	// Fallback é o valor de quem não tem o dado, só na Nota do Grupo. Sem ele, o
+	// componente sai da conta.
+	Fallback *float64
 }
 
 const (
@@ -48,6 +55,23 @@ const (
 // premierRankType é o rank_type do Premier nas partidas recentes do Leetify.
 const premierRankType = 11
 
+// competitiveRankType é o rank_type do Competitivo (patente por mapa) nas partidas recentes.
+// Nos dados reais do Leetify essas partidas chegam como data_source "matchmaking" (às vezes
+// "matchmaking_competitive") com rank_type 12.
+const competitiveRankType = 12
+
+const (
+	// GlobalElite é a patente mais alta do Competitivo; 0 é "sem patente".
+	GlobalElite = 18
+	// NoFaceitLevel é o nível que vale para quem não tem FACEIT, só na Nota do Grupo.
+	NoFaceitLevel = 2
+	// BetterBonus é o que cada número "melhor que a média" do perfil soma na nota.
+	BetterBonus = 0.5
+)
+
+// RankedMaps são os mapas que entram na Patente por mapa.
+var RankedMaps = []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"}
+
 // ScoreComponents em ordem de peso. Os pesos são relativos: a conta divide pelo total
 // dos componentes que o jogador tem.
 var ScoreComponents = []ScoreComponent{
@@ -56,15 +80,25 @@ var ScoreComponents = []ScoreComponent{
 	{ID: "premier", Label: "Premier (temporada atual)", Field: "ranks.premier",
 		Weight: 1.4, Lo: 0, Hi: 30000, Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Premier })},
 	{ID: "hltv", Label: "HLTV Rating 1.0", Field: "kills, deaths, rounds e multikills (/matches)",
-		Weight: 1.35, Lo: 0.5, Hi: 1.5, Ours: true, Get: func(p *Player) *float64 { return HLTV(p.Matches) }},
+		Weight: 1.35, Lo: 0.6, Hi: 1.4, Ours: true, Get: func(p *Player) *float64 { return HLTV(p.Matches) }},
 	{ID: "leetify", Label: "Leetify Rating", Field: "ranks.leetify",
-		Weight: 1.3, Lo: -5, Hi: 5, Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Leetify })},
+		Weight: 1.3, Lo: -5, Hi: 4, Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Leetify })},
+	{ID: "faceit", Label: "Nível FACEIT", Field: "games.cs2.skill_level (FACEIT Data API) ou ranks.faceit; sem FACEIT vale nível 2",
+		Weight: 1.3, Lo: 0, Hi: 10, Get: FaceitLevel, Fallback: f(NoFaceitLevel)},
+	{ID: "hours", Label: "Tempo de jogo no CS", Field: "horas de CS2 na Steam (playtime_forever)",
+		Weight: 1.3, Lo: 0, Hi: 4000, Steam: true, Get: hours},
 	{ID: "multikills", Label: "Multikills", Field: "rounds com 3+ kills a cada 100 rounds (multi3k + multi4k + multi5k, /matches)",
 		Weight: 1.25, Lo: 0, Hi: 8, Ours: true, Get: func(p *Player) *float64 { return Multikills(p.Matches) }},
+	{ID: "map_rank", Label: "Patente por mapa", Field: "média, nos mapas com patente, do maior rank entre ranks.competitive e as partidas do Competitivo em recent_matches",
+		Weight: 1.25, Lo: 0, Hi: GlobalElite, Ours: true, Get: mapRank},
 	{ID: "flash_kill", Label: "Flashbangs Leading to Kill", Field: "stats.flashbang_leading_to_kill",
 		Weight: 1.2, Lo: 0, Hi: 12, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangLeadingToKill })},
 	{ID: "aim", Label: "Aim", Field: "rating.aim",
 		Weight: 1.15, Lo: 0, Hi: 100, Get: prof(func(p *Player) *float64 { return p.Profile.Rating.Aim })},
+	{ID: "hs", Label: "Head Accuracy", Field: "stats.accuracy_head",
+		Weight: 1.15, Lo: 5, Hi: 25, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.AccuracyHead })},
+	{ID: "preaim", Label: "Preaim", Field: "stats.preaim",
+		Weight: 1.15, Lo: 16, Hi: 7, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.Preaim })},
 	{ID: "utility", Label: "Utility", Field: "rating.utility",
 		Weight: 1.1, Lo: 0, Hi: 100, Get: prof(func(p *Player) *float64 { return p.Profile.Rating.Utility })},
 	{ID: "positioning", Label: "Positioning", Field: "rating.positioning",
@@ -76,22 +110,18 @@ var ScoreComponents = []ScoreComponent{
 			}
 			return f(float64(p.Streak))
 		}},
-	{ID: "hs", Label: "Head Accuracy", Field: "stats.accuracy_head",
-		Weight: 1, Lo: 5, Hi: 30, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.AccuracyHead })},
 	{ID: "reaction", Label: "Reaction Time", Field: "stats.reaction_time_ms",
-		Weight: 1, Lo: 750, Hi: 450, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.ReactionTimeMs })},
-	{ID: "preaim", Label: "Preaim", Field: "stats.preaim",
-		Weight: 1, Lo: 16, Hi: 6, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.Preaim })},
+		Weight: 1.05, Lo: 750, Hi: 450, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.ReactionTimeMs })},
 	{ID: "spray", Label: "Spray Accuracy", Field: "stats.spray_accuracy",
-		Weight: 1, Lo: 20, Hi: 55, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.SprayAccuracy })},
+		Weight: 1, Lo: 20, Hi: 45, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.SprayAccuracy })},
 	{ID: "strafe", Label: "Counter-Strafing", Field: "stats.counter_strafing_good_shots_ratio",
 		Weight: 1, Lo: 50, Hi: 100, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.CounterStrafingGoodShotsRatio })},
 	{ID: "trades", Label: "Trade Kill Success", Field: "stats.trade_kills_success_percentage",
-		Weight: 1, Lo: 20, Hi: 70, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
+		Weight: 1, Lo: 20, Hi: 60, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.TradeKillsSuccessPercentage })},
 	{ID: "flash_friend", Label: "Teammates Flashed per Flashbang", Field: "stats.flashbang_hit_friend_per_flashbang",
-		Weight: 1, Lo: 0.8, Hi: 0, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFriendPerFlashbang })},
+		Weight: 1, Lo: 0.95, Hi: 0, Get: prof(func(p *Player) *float64 { return p.Profile.Stats.FlashbangHitFriendPerFlashbang })},
 	{ID: "winrate", Label: "Winrate", Field: "winrate",
-		Weight: 1, Lo: 0.3, Hi: 0.7, Get: prof(func(p *Player) *float64 { return p.Profile.Winrate })},
+		Weight: 1, Lo: 0.2, Hi: 0.7, Get: prof(func(p *Player) *float64 { return p.Profile.Winrate })},
 }
 
 type ComponentScore struct {
@@ -102,13 +132,17 @@ type ComponentScore struct {
 	Normalized   *float64
 	Weight       float64 // fração do peso total que este jogador tem (0 quando falta o dado)
 	Contribution float64
+	// Fallback diz que Raw é o valor de quem não tem o dado (FACEIT ausente vale nível 2).
+	Fallback bool
 }
 
 type Score struct {
 	Value      *float64
 	LowData    bool
-	Base       float64 // média ponderada 0–100, antes de volume e punição
+	Base       float64 // média ponderada 0–100, antes de volume, bônus e punição
 	Volume     float64 // bônus de volume
+	Better     int     // números do perfil "melhor que a média" (CountBetter)
+	Bonus      float64 // Better × BetterBonus
 	Penalty    float64 // 0 ou NoPremierPenalty
 	Components []ComponentScore
 }
@@ -177,6 +211,91 @@ func Multikills(ms []store.PlayerMatch) *float64 {
 	return f(100 * float64(multi) / float64(rounds))
 }
 
+// mapRank é a média da patente de pico nos RankedMaps em que o jogador tem patente.
+// Mapa sem patente sai da média; sem nenhum mapa, o componente sai da conta.
+func mapRank(p *Player) *float64 {
+	sum, n := 0.0, 0
+	for _, m := range MapPeaks(p) {
+		sum += m.Rank
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	return f(sum / float64(n))
+}
+
+// MapPeak é a maior patente do Competitivo que a API mostra num mapa.
+type MapPeak struct {
+	Map  string
+	Rank float64
+}
+
+// MapPeaks devolve o pico de patente de cada um dos RankedMaps em que o jogador tem
+// patente, na ordem de RankedMaps. O pico é o maior entre ranks.competitive (a patente
+// atual) e o rank das partidas do Competitivo daquele mapa em recent_matches: a API não
+// manda o pico de todos os tempos, e o cache não guarda histórico.
+func MapPeaks(p *Player) []MapPeak {
+	if p == nil || p.Profile == nil {
+		return nil
+	}
+	valid := func(v float64) bool {
+		return !math.IsNaN(v) && v >= 1 && v <= GlobalElite
+	}
+	peak := map[string]*MapPeak{}
+	for _, m := range RankedMaps {
+		peak[m] = &MapPeak{Map: m}
+	}
+	for _, c := range p.Profile.Ranks.Competitive {
+		if mp := peak[c.MapName]; mp != nil && valid(c.Rank) {
+			mp.Rank = math.Max(mp.Rank, c.Rank)
+		}
+	}
+	for _, m := range p.Profile.RecentMatches {
+		comp := (m.DataSource == "matchmaking" && m.RankType != nil && *m.RankType == competitiveRankType) ||
+			(m.DataSource == "matchmaking_competitive" && (m.RankType == nil || *m.RankType == competitiveRankType))
+		if !comp || !ok(m.Rank) {
+			continue
+		}
+		if mp := peak[m.MapName]; mp != nil && valid(*m.Rank) {
+			mp.Rank = math.Max(mp.Rank, *m.Rank)
+		}
+	}
+	var out []MapPeak
+	for _, m := range RankedMaps {
+		if mp := peak[m]; mp.Rank > 0 {
+			out = append(out, *mp)
+		}
+	}
+	return out
+}
+
+// FaceitLevel é o nível FACEIT de CS2 (1 a 10). Vale primeiro o da FACEIT Data API, que
+// é a fonte do número e chega com prazo de validade; sem ele, o ranks.faceit do Leetify.
+// Nível 0 ou fora de 1–10 conta como sem FACEIT.
+func FaceitLevel(p *Player) *float64 {
+	if p == nil {
+		return nil
+	}
+	if p.Faceit != nil && p.Faceit.Level >= 1 && p.Faceit.Level <= 10 {
+		return f(float64(p.Faceit.Level))
+	}
+	if p.Profile != nil {
+		if v := p.Profile.Ranks.Faceit; ok(v) && *v >= 1 && *v <= 10 {
+			return f(*v)
+		}
+	}
+	return nil
+}
+
+// hours são as horas de CS2 na Steam, quando o perfil mostra.
+func hours(p *Player) *float64 {
+	if p == nil || p.SteamCS == nil || !p.SteamCS.HasTime || p.SteamCS.Minutes < 0 {
+		return nil
+	}
+	return f(float64(p.SteamCS.Minutes) / 60)
+}
+
 func scale(v, lo, hi float64) float64 {
 	if hi == lo {
 		return 50
@@ -190,33 +309,48 @@ func HasPremier(p *Player) bool {
 }
 
 // ComputeScores calcula a nota de cada jogador com perfil. Recebe os Players já montados:
-// Profile e Matches sem as partidas com cheater, e Streak/Form calculados delas.
+// Profile e Matches sem as partidas com cheater, e Streak/Form/KD calculados delas.
+// A lista recebida é a matilha da comparação "melhor que a média": precisa ser a mesma
+// que a página do jogador usa (View.Available), para o bônus e o rótulo baterem.
 func ComputeScores(players []*Player) map[string]*Score {
 	out := make(map[string]*Score, len(players))
+	pack := make([]*Player, 0, len(players))
 	for _, p := range players {
-		if p == nil || p.Profile == nil {
-			continue
+		if p != nil && p.Profile != nil {
+			pack = append(pack, p)
 		}
-		out[p.ID] = scoreOne(p, true)
+	}
+	avgs := PackAverages(pack)
+	for _, p := range pack {
+		out[p.ID] = scoreOne(p, true, CountBetter(CompareWith(p, avgs)))
 	}
 	return out
 }
 
-// scoreOne aplica a fórmula. premierPenalty liga a punição de quem está sem Premier:
-// a Nota do Grupo usa; a conta de uma partida de pro não, porque Premier não é número do mapa.
-func scoreOne(p *Player, premierPenalty bool) *Score {
+// scoreOne aplica a fórmula. matilha liga o que é só da Nota do Grupo: a punição de quem
+// está sem Premier e o nível 2 de quem não tem FACEIT. A conta de uma partida ou de um pro
+// não usa, porque Premier não é número do mapa e pro sem dado não é pro sem FACEIT.
+// better é quantos números do perfil estão "melhor que a média" (0 fora da matilha).
+func scoreOne(p *Player, matilha bool, better int) *Score {
 	s := &Score{LowData: p.Profile.TotalMatches < LowDataMatches}
-	total := 0.0
+	total, have := 0.0, 0
 	for _, c := range ScoreComponents {
 		cs := ComponentScore{ID: c.ID, Label: c.Label, Field: c.Field}
-		if v := c.Get(p); ok(v) {
+		v := c.Get(p)
+		if ok(v) {
+			have++
+		} else if matilha && ok(c.Fallback) {
+			v, cs.Fallback = c.Fallback, true
+		}
+		if ok(v) {
 			raw, n := *v, scale(*v, c.Lo, c.Hi)
 			cs.Raw, cs.Normalized = &raw, &n
 			total += c.Weight
 		}
 		s.Components = append(s.Components, cs)
 	}
-	if total > 0 {
+	// Só o valor de quem não tem o dado não basta para ter nota.
+	if total > 0 && have > 0 {
 		for i := range s.Components {
 			cs := &s.Components[i]
 			if cs.Normalized != nil {
@@ -228,10 +362,14 @@ func scoreOne(p *Player, premierPenalty bool) *Score {
 		if n := p.Profile.TotalMatches; n > 0 && !math.IsInf(n, 0) {
 			s.Volume = VolumeBonus * n / (n + VolumeHalf)
 		}
-		if premierPenalty && !HasPremier(p) {
+		if better > 0 {
+			s.Better = better
+			s.Bonus = BetterBonus * float64(better)
+		}
+		if matilha && !HasPremier(p) {
 			s.Penalty = NoPremierPenalty
 		}
-		v := math.Max(MinScore, math.Min(MaxScore, s.Base+s.Volume-s.Penalty))
+		v := math.Max(MinScore, math.Min(MaxScore, s.Base+s.Volume+s.Bonus-s.Penalty))
 		v = math.Round(v*10) / 10
 		s.Value = &v
 	}

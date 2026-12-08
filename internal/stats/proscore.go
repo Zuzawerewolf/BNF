@@ -15,9 +15,9 @@ import (
 
 const (
 	// MatchGaps é o que a conta de uma partida deixa de fora de propósito.
-	MatchGaps = "Premier, Premier Peak, Aim, Utility, Positioning, sequência e winrate de carreira ficam de fora. A fórmula pede isso do perfil, e este mapa não traz. Flashbangs Leading to Kill também fica de fora: a partida manda uma contagem, a régua é a do perfil, e as duas medidas não se misturam. Sem o total de partidas do Leetify não tem bônus de volume. Os 30 pontos de quem está sem Premier também não entram. Essa conta é do mapa, e a punição é da Nota do Grupo."
+	MatchGaps = "Premier, Premier Peak, Aim, Utility, Positioning, sequência e winrate de carreira ficam de fora. A fórmula pede isso do perfil, e este mapa não traz. Flashbangs Leading to Kill também fica de fora: a partida manda uma contagem, a régua é a do perfil, e as duas medidas não se misturam. Patente por mapa, nível FACEIT e tempo de jogo também ficam de fora, porque a partida não traz. Sem o total de partidas do Leetify não tem bônus de volume. Os 30 pontos de quem está sem Premier, o nível 2 de quem não tem FACEIT e o bônus de “melhor que a média” também não entram. Essa conta é do mapa, e isso é da Nota do Grupo."
 	// ProfileGaps é o que uma consulta só do perfil não alcança.
-	ProfileGaps = "HLTV Rating e Multikills ficam de fora. A fórmula soma as partidas, e aqui a consulta é só a do perfil. O resto é a fórmula da matilha, com o bônus de volume e os 30 pontos a menos de quem está sem Premier."
+	ProfileGaps = "HLTV Rating e Multikills ficam de fora. A fórmula soma as partidas, e aqui a consulta é só a do perfil. O tempo de jogo também fica de fora, porque vem da Steam da matilha, e o bônus de “melhor que a média” não entra, porque compara com a matilha. O resto é a fórmula da matilha, com o bônus de volume, o nível 2 de quem não tem FACEIT e os 30 pontos a menos de quem está sem Premier."
 )
 
 // MatchNote é a conta de um jogador dentro de uma partida do Leetify.
@@ -66,7 +66,7 @@ func ScoreMatch(m *leetify.Match) []MatchNote {
 			},
 			Matches: []store.PlayerMatch{pm},
 		}
-		sc := scoreOne(p, false)
+		sc := scoreOne(p, false, 0)
 		sc.LowData = false
 		out = append(out, MatchNote{
 			Name: s.Name, Steam: s.Steam64ID, Team: int(s.InitialTeamNumber),
