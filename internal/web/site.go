@@ -224,9 +224,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Feed = v.Feed[:min(10, len(v.Feed))]
 	home.Banned = v.Banned[:min(5, len(v.Banned))]
 	home.WeekClips = weekClips(v, now, 4)
-	if f, ok := facts.OfTheDay(facts.All(v, now, MapName), now); ok {
-		home.Fact = &f
-	}
+	home.Facts = facts.Daily(facts.All(v, now, MapName), now, 3)
 	for _, p := range v.Players {
 		if p.Playing {
 			home.Playing = append(home.Playing, p)

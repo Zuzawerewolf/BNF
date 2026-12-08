@@ -4611,3 +4611,10 @@ a.mp:hover span:last-child {
 .mlink:hover b {
   text-decoration: underline;
 }
+
+.fact ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.1em;
+}

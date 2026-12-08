@@ -466,7 +466,7 @@ func TestLobbyRedirect(t *testing.T) {
 			t.Errorf("%s devia dar 404", bad)
 		}
 	}
-	if !strings.Contains(get(s, "GET", "/").Body.String(), "Fun fact do dia") {
+	if !strings.Contains(get(s, "GET", "/").Body.String(), "Fun facts do dia") {
 		t.Error("home sem o fun fact do dia")
 	}
 }

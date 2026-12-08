@@ -120,13 +120,6 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 		if top.Value >= 5 {
 			add("horas2w", nb().p(top.ID).t(" jogou %s h de CS2 nas últimas duas semanas, mais que qualquer um da matilha.", num(top.Value, 0)))
 		}
-		total := 0.0
-		for _, e := range r.Entries {
-			total += e.Value
-		}
-		if total >= 10 {
-			add("horas_total", nb().t("A matilha somou %s h de CS2 nas últimas duas semanas.", num(total, 0)))
-		}
 	}
 	var best7 *stats.Player
 	for _, p := range ms {
@@ -136,70 +129,6 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	}
 	if best7 != nil && *best7.Hours7 >= 5 {
 		add("horas7", nb().p(best7.ID).t(" passou %s h no CS2 nos últimos 7 dias.", num(*best7.Hours7, 0)))
-	}
-
-	// Carreira na Steam.
-	if r := v.Ranking("hs_steam"); r != nil && len(r.Entries) > 2 {
-		add("hs_steam", nb().p(r.Entries[0].ID).t(" acerta %s%% das kills na cabeça na carreira, o maior HS%% da matilha.", num(r.Entries[0].Value, 1)))
-	}
-	kills, withStats := 0, 0
-	for _, p := range ms {
-		if p.SteamHas() {
-			kills += p.SteamCS.Kills
-			withStats++
-		}
-	}
-	if withStats >= 3 {
-		add("kills_total", nb().t("Somando a carreira de %d pessoas da matilha na Steam, são %s kills.", withStats, num(float64(kills), 0)))
-	}
-	if r := v.Ranking("anos"); r != nil && len(r.Entries) > 1 {
-		p := v.ByID[r.Entries[0].ID]
-		add("anos", nb().p(p.ID).t(" tem a conta Steam mais antiga da matilha, criada em %d.", p.Since.Year()))
-	}
-
-	// Inventário.
-	var premier []string
-	maxSeasons := 0
-	vet, vetYears := "", 0
-	for _, p := range ms {
-		if p.Inv == nil {
-			continue
-		}
-		if n := len(p.Inv.Premier); n > maxSeasons {
-			maxSeasons, premier = n, []string{p.ID}
-		} else if n == maxSeasons && n > 0 {
-			premier = append(premier, p.ID)
-		}
-		if p.Inv.Veteran > vetYears {
-			vet, vetYears = p.ID, p.Inv.Veteran
-		}
-		if len(p.Inv.Knives) > 0 {
-			add("faca:"+p.ID, nb().p(p.ID).t(" tem %s no inventário.", p.Inv.Knives[0].Name))
-		}
-		if len(p.Inv.Gloves) > 0 {
-			add("luva:"+p.ID, nb().p(p.ID).t(" anda de %s.", p.Inv.Gloves[0].Name))
-		}
-	}
-	if g := v.Skins; g != nil && len(g.Richest) > 1 {
-		top := g.Richest[0]
-		add("rico", nb().p(top.ID).t(" tem o inventário mais valioso da matilha: R$ %s em skins.", num(top.Wealth.BRL, 0)))
-		if len(g.TopItems) > 0 {
-			it := g.TopItems[0]
-			add("item_caro", nb().t("O item mais caro da matilha é %s, de ", it.Name).p(it.Owner.ID).t(": R$ %s.", num(it.BRL, 0)))
-		}
-		add("skins_total", nb().t("Somando os inventários de %d pessoas, a matilha tem R$ %s em skins.", g.People, num(g.BRL, 0)))
-	}
-	if maxSeasons >= 2 && len(premier) <= 4 {
-		b := nb()
-		b.parts = append(b.parts, names(v, premier)...)
-		verb := "tem"
-		if len(premier) > 1 {
-			verb = "têm"
-		}
-		add("premier", b.t(" %s medalha de %d temporadas do Premier, o máximo na matilha.", verb, maxSeasons))
-	}
-	if vetYears >= 5 {
-		add("veterano", nb().p(vet).t(" tem a moeda de veterano de %d anos de CS.", vetYears))
 	}
 
 	// Outros jogos.
@@ -238,16 +167,6 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 			add("outro:"+p.ID, nb().p(p.ID).t(" jogou %s h de %s e %s h de CS2 nas últimas duas semanas.", num(float64(other.min)/60, 0), other.name, num(float64(cs)/60, 0)))
 		}
 	}
-	var top *gameSum
-	for _, gs := range sums {
-		if gs.people >= 2 && (top == nil || gs.minutes > top.minutes) {
-			top = gs
-		}
-	}
-	if top != nil && top.minutes >= 5*60 {
-		add("outro_jogo", nb().t("Fora o CS2, o jogo que a matilha mais jogou nas duas semanas foi %s: %s h, de %d pessoas.", top.name, num(float64(top.minutes)/60, 0), top.people))
-	}
-
 	// Leetify.
 	for _, p := range v.Available() {
 		if p.Streak >= 4 {
@@ -266,17 +185,6 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	if d := v.BestDuo(5); d != nil {
 		add("dupla", nb().p(d.A).t(" e ").p(d.B).t(" ganharam %d das %d partidas que jogaram juntos.", d.Wins, d.Matches))
 	}
-	var bestMap *stats.GroupMap
-	for i := range v.Maps {
-		m := &v.Maps[i]
-		if m.Matches >= 10 && (bestMap == nil || m.Wins*bestMap.Matches > bestMap.Wins*m.Matches) {
-			bestMap = m
-		}
-	}
-	if bestMap != nil {
-		add("mapa", nb().t("O melhor mapa da matilha é %s: %s%% de vitória em %d partidas.", mapName(bestMap.Map), num(100*float64(bestMap.Wins)/float64(bestMap.Matches), 0), bestMap.Matches))
-	}
-
 	// Ban de adversário.
 	if len(v.Banned) > 0 {
 		b := v.Banned[0]
@@ -324,12 +232,18 @@ func Pick(list []Fact, r func(int) int, avoid string) (Fact, bool) {
 	return list[0], true
 }
 
-// OfTheDay é o fato do dia, o mesmo para todo mundo até a meia-noite.
-func OfTheDay(list []Fact, now time.Time) (Fact, bool) {
+// Daily são os fatos do dia: até n, os mesmos para todo mundo até a meia-noite.
+func Daily(list []Fact, now time.Time, n int) []Fact {
 	if len(list) == 0 {
-		return Fact{}, false
+		return nil
 	}
-	h := fnv.New32a()
-	h.Write([]byte(now.In(brt).Format("2006-01-02")))
-	return list[int(h.Sum32()%uint32(len(list)))], true
+	day := now.In(brt).Format("2006-01-02")
+	ranked := slices.Clone(list)
+	key := func(f Fact) uint32 {
+		h := fnv.New32a()
+		h.Write([]byte(day + "|" + f.Key))
+		return h.Sum32()
+	}
+	slices.SortStableFunc(ranked, func(a, b Fact) int { return cmp.Compare(key(a), key(b)) })
+	return ranked[:min(n, len(ranked))]
 }

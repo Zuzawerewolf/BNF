@@ -90,7 +90,7 @@ type pageData struct {
 	Form     *formState
 
 	Playing []*stats.Player
-	Fact    *facts.Fact
+	Facts   []facts.Fact
 	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
 	WeekClips []allstar.Clip
 	Match     *matchView

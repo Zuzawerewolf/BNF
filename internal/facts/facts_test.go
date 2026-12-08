@@ -24,15 +24,19 @@ func TestFactsComeFromData(t *testing.T) {
 			t.Errorf("texto quebrado: %q", txt)
 		}
 	}
-	for _, k := range []string{"horas2w", "kills_total", "faca", "premier", "veterano", "outro"} {
+	for _, k := range []string{"horas2w", "outro"} {
 		if !keys[k] {
 			t.Errorf("faltou o fato %q", k)
 		}
 	}
-	a, _ := OfTheDay(list, now)
-	b, _ := OfTheDay(list, now.Add(time.Hour))
-	if a.Key != b.Key {
-		t.Error("o fato do dia mudou no mesmo dia")
+	for _, bad := range []string{"faca", "luva", "rico", "item_caro", "skins_total", "premier", "veterano", "kills_total"} {
+		if keys[bad] {
+			t.Errorf("fato de inventário ou seco não devia sair: %s", bad)
+		}
+	}
+	a, b := Daily(list, now, 3), Daily(list, now.Add(time.Hour), 3)
+	if len(a) != 3 || a[0].Key != b[0].Key || a[2].Key != b[2].Key {
+		t.Error("os fatos do dia mudaram no mesmo dia")
 	}
 	if num(1234567.5, 1) != "1.234.567,5" {
 		t.Errorf("num = %s", num(1234567.5, 1))

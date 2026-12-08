@@ -26,7 +26,7 @@ func renderFact(f facts.Fact) string {
 
 // factText sorteia um fun fact, sem repetir o último que saiu.
 func (b *Bot) factText(v *stats.View) string {
-	list := facts.All(v, time.Now(), web.MapName)
+	list := facts.Daily(facts.All(v, time.Now(), web.MapName), time.Now(), 3)
 	b.mu.Lock()
 	last := b.lastFact
 	b.mu.Unlock()
