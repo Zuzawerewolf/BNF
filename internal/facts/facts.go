@@ -185,6 +185,9 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 	if d := v.BestDuo(5); d != nil {
 		add("dupla", nb().p(d.A).t(" e ").p(d.B).t(" ganharam %d das %d partidas que jogaram juntos.", d.Wins, d.Matches))
 	}
+	// Carreira na Steam: o que a Steam guarda desde o CS:GO de quem deixa aberto.
+	steamFacts(v, ms, add, nb)
+
 	// Mira e reflexo, pelos ranks do Leetify.
 	if r := v.Ranking("hs"); r != nil && len(r.Entries) > 2 {
 		top, last := r.Entries[0], r.Entries[len(r.Entries)-1]
@@ -312,4 +315,85 @@ func Daily(list []Fact, now time.Time, n int) []Fact {
 	}
 	out = append(out, rest...)
 	return out[:min(n, len(out))]
+}
+
+// weaponNames são os nomes das armas como o jogo mostra.
+var weaponNames = map[string]string{
+	"ak47": "AK-47", "aug": "AUG", "awp": "AWP", "bizon": "PP-Bizon", "deagle": "Desert Eagle", "elite": "Dual Berettas",
+	"famas": "FAMAS", "fiveseven": "Five-SeveN", "g3sg1": "G3SG1", "galilar": "Galil AR", "glock": "Glock-18",
+	"hkp2000": "P2000/USP-S", "m249": "M249", "m4a1": "M4A4/M4A1-S", "mac10": "MAC-10", "mag7": "MAG-7", "mp7": "MP7",
+	"mp9": "MP9", "negev": "Negev", "nova": "Nova", "p250": "P250", "p90": "P90", "sawedoff": "Sawed-Off",
+	"scar20": "SCAR-20", "sg556": "SG 553", "ssg08": "SSG 08", "tec9": "Tec-9", "ump45": "UMP-45", "xm1014": "XM1014",
+}
+
+// steamFacts tira fatos dos números de carreira da Steam: quem mais fez cada coisa.
+func steamFacts(v *stats.View, ms []*stats.Player, add func(string, *builder), nb func() *builder) {
+	top := func(key string) (*stats.Player, int) {
+		var best *stats.Player
+		n := 0
+		for _, p := range ms {
+			if p.SteamCS == nil || p.SteamCS.Fun == nil {
+				continue
+			}
+			if x := p.SteamCS.Fun[key]; x > n {
+				best, n = p, x
+			}
+		}
+		return best, n
+	}
+	one := func(fact, key string, min int, tpl string) {
+		if p, n := top(key); p != nil && n >= min {
+			add(fact, nb().p(p.ID).t(tpl, num(float64(n), 0)))
+		}
+	}
+	one("faca", "total_kills_knife", 50, " matou %s na faca, mais que qualquer um da matilha.")
+	one("faca_duelo", "total_kills_knife_fight", 10, " ganhou %s duelos de faca contra faca.")
+	one("zeus", "total_kills_taser", 10, " matou %s com o Zeus.")
+	one("he", "total_kills_hegrenade", 100, " matou %s com HE.")
+	one("molotov", "total_kills_molotov", 100, " matou %s com molotov e incendiária.")
+	one("cego", "total_kills_enemy_blinded", 500, " matou %s inimigos que estavam cegos de flash.")
+	one("anti_awp", "total_kills_against_zoomed_sniper", 300, " matou %s inimigos que estavam de scope aberto.")
+	one("arma_inimigo", "total_kills_enemy_weapon", 500, " matou %s com arma pega do inimigo.")
+	one("bomba", "total_planted_bombs", 500, " plantou %s bombas.")
+	one("defuse", "total_defused_bombs", 200, " desarmou %s bombas.")
+	one("janela", "total_broken_windows", 100, " quebrou %s janelas jogando CS.")
+	one("doador", "total_weapons_donated", 300, " deu %s armas pros amigos.")
+	one("pistol", "total_wins_pistolround", 300, " ganhou %s rounds de pistol.")
+	if p, n := top("total_dominations"); p != nil && n >= 100 {
+		add("dominacao", nb().p(p.ID).t(" dominou alguém %s vezes e se vingou de quem dominava ele %s vezes.", num(float64(n), 0), num(float64(p.SteamCS.Fun["total_revenges"]), 0)))
+	}
+	if p, n := top("total_money_earned"); p != nil && n >= 1000000 {
+		add("dinheiro", nb().p(p.ID).t(" já ganhou $%s de dinheiro de jogo, o maior saldo da matilha.", num(float64(n), 0)))
+	}
+	// Pontaria: tiros que acertam sobre tiros dados, com volume mínimo.
+	var aim *stats.Player
+	aimPct := 0.0
+	for _, p := range ms {
+		if p.SteamCS == nil || p.SteamCS.Fun == nil {
+			continue
+		}
+		f, h := p.SteamCS.Fun["total_shots_fired"], p.SteamCS.Fun["total_shots_hit"]
+		if f >= 50000 && float64(h)/float64(f) > aimPct {
+			aim, aimPct = p, float64(h)/float64(f)
+		}
+	}
+	if aim != nil {
+		add("pontaria", nb().p(aim.ID).t(" acerta %s%% dos tiros que dá, a melhor pontaria da matilha.", num(100*aimPct, 1)))
+	}
+	// Arma favorita fora do comum: a que mais matou não é rifle nem pistola padrão.
+	common := map[string]bool{"ak47": true, "m4a1": true, "awp": true, "deagle": true, "glock": true, "hkp2000": true}
+	for _, p := range ms {
+		if p.SteamCS == nil || p.SteamCS.Fun == nil {
+			continue
+		}
+		best, n := "", 0
+		for w := range weaponNames {
+			if x := p.SteamCS.Fun["total_kills_"+w]; x > n {
+				best, n = w, x
+			}
+		}
+		if best != "" && !common[best] && n >= 300 {
+			add("arma:"+p.ID, nb().p(p.ID).t(" mata mais de %s do que de qualquer outra arma: %s kills.", weaponNames[best], num(float64(n), 0)))
+		}
+	}
 }

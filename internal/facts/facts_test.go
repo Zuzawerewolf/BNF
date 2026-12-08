@@ -55,3 +55,20 @@ func TestDailyMixesKinds(t *testing.T) {
 		t.Fatalf("os três do dia têm que ser de tipos diferentes: %+v", got)
 	}
 }
+
+func TestSteamFunFacts(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	s := fake.New(now).Snapshot(now)
+	c := s.SteamStats[fake.ID(1)]
+	c.Fun = map[string]int{"total_kills_knife": 120, "total_kills_negev": 900, "total_kills_ak47": 100, "total_broken_windows": 400}
+	s.SteamStats[fake.ID(1)] = c
+	v := stats.Build(s, now)
+	keys := map[string]string{}
+	for _, f := range All(v, now, func(m string) string { return m }) {
+		k, _, _ := strings.Cut(f.Key, ":")
+		keys[k] = f.Plain()
+	}
+	if !strings.Contains(keys["faca"], "120 na faca") || !strings.Contains(keys["arma"], "Negev") || !strings.Contains(keys["janela"], "400 janelas") {
+		t.Fatalf("fatos da Steam: %v", keys)
+	}
+}

@@ -26,6 +26,8 @@ type CS2 struct {
 	Matches    int  `json:"matches,omitempty"`
 	MatchesWon int  `json:"matches_won,omitempty"`
 	HasStats   bool `json:"has_stats,omitempty"`
+	// Fun são números de carreira para os fun facts: kills por arma, bombas, janelas...
+	Fun map[string]int `json:"fun,omitempty"`
 
 	Level   int `json:"level,omitempty"`
 	VACBans int `json:"vac_bans,omitempty"`
@@ -123,6 +125,12 @@ func (c *Client) Stats(ctx context.Context, id string, now time.Time) (CS2, erro
 	}
 	if err := c.get(ctx, "/ISteamUserStats/GetUserStatsForGame/v2/", url.Values{"steamid": {id}, "appid": {"730"}}, &stats); err == nil {
 		for _, s := range stats.PlayerStats.Stats {
+			if funStat(s.Name) {
+				if out.Fun == nil {
+					out.Fun = map[string]int{}
+				}
+				out.Fun[s.Name] = s.Value
+			}
 			switch s.Name {
 			case "total_kills":
 				out.Kills = s.Value
@@ -150,6 +158,20 @@ func (c *Client) Stats(ctx context.Context, id string, now time.Time) (CS2, erro
 		out.Level = level.Response.Level
 	}
 	return out, nil
+}
+
+// funStat diz se o número entra nos fun facts.
+func funStat(name string) bool {
+	if strings.HasPrefix(name, "total_kills_") {
+		return true
+	}
+	switch name {
+	case "total_planted_bombs", "total_defused_bombs", "total_broken_windows", "total_weapons_donated",
+		"total_dominations", "total_revenges", "total_money_earned", "total_shots_fired", "total_shots_hit",
+		"total_wins_pistolround", "total_rescued_hostages":
+		return true
+	}
+	return false
 }
 
 // Ban é o histórico de ban de uma conta.
