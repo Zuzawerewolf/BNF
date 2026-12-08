@@ -124,6 +124,16 @@ func TestSubmitLinkAndReplyInGroup(t *testing.T) {
 	}
 }
 
+func TestMandeAPerfeitinha(t *testing.T) {
+	ft := &fakeTelegram{members: map[int64]string{7: "member"}}
+	b, _, _ := subBot(t, ft)
+	ctx := context.Background()
+	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: Chat{ID: 7, Type: "private"}, From: &User{ID: 7}, Text: "Mande a Perfeitinha!"}})
+	if got := strings.Join(ft.sentTo(7), " "); !strings.Contains(got, "Manda o clipe aqui mesmo") {
+		t.Fatalf("a frase não abriu o envio: %q", got)
+	}
+}
+
 func TestEuSouLinksAndMentions(t *testing.T) {
 	ft := &fakeTelegram{}
 	b, _, _ := subBot(t, ft)

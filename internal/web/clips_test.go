@@ -112,7 +112,7 @@ func TestClipsPageWithSubs(t *testing.T) {
 		`id="m-` + vid.ID + `"`, `src="/m/` + vid.File + `"`, `id="m-` + link.ID + `"`, "Abrir no YouTube",
 		`data-value="enviado"`, `<span class="t">Da galera</span><span class="n">2</span>`,
 		`data-copy="https://exemplo.test/clips#m-` + vid.ID + `"`, `data-copy="https://exemplo.test/m/` + vid.File + `"`,
-		`id="clip-q"`, `href="/enviar"`, ">da galera<",
+		`id="clip-q"`, `href="/enviar"`, ">da galera<", "mande a perfeitinha", "https://t.me/BadNewsFursapp",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a página de clips com clipes da galera perdeu %q", want)
@@ -121,6 +121,9 @@ func TestClipsPageWithSubs(t *testing.T) {
 	grid := body[strings.Index(body, `data-clips>`):]
 	if n := strings.Count(grid, `<details class="more-acts">`); n != 3 {
 		t.Errorf("o card da galera também usa o menu de mais ações: vieram %d menus para 3 clipes", n)
+	}
+	if strings.Contains(body, "start=enviar") || strings.Contains(body, "Mandar pela Perfeitinha") {
+		t.Error("a página ainda manda abrir o bot com start=enviar")
 	}
 	if !strings.Contains(body, `Mostrando <b>3</b> de 3 clipes`) {
 		t.Error("a contagem tinha que somar o Allstar e a galera")

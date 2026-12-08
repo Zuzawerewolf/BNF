@@ -284,7 +284,6 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	clips := base
 	clips.Path, clips.Nav, clips.Title = "/clips", "clips", "Clips"
 	clips.Desc = "Os melhores clips de CS2 da matilha: os do Allstar e os que a galera manda."
-	clips.BotLink = s.botLink("enviar")
 	if err := add("/clips", "clips", clips, 200); err != nil {
 		return err
 	}

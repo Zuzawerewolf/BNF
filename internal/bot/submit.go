@@ -204,8 +204,17 @@ func (b *Bot) cmdEnviar(ctx context.Context, m *Message, arg string, v *stats.Vi
 }
 
 // captionTitle ignora a legenda quando ela é só o comando.
+func pedePerfeitinha(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.Trim(s, " \t.!?…")
+	return s == "mande a perfeitinha" || s == "manda a perfeitinha"
+}
+
 func captionTitle(c string) string {
 	c = strings.TrimSpace(c)
+	if pedePerfeitinha(c) {
+		return ""
+	}
 	if strings.HasPrefix(c, "/") {
 		_, rest, _ := strings.Cut(c, " ")
 		return rest

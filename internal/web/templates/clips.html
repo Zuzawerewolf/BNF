@@ -5,9 +5,8 @@
   <p class="note">Até quatro highlights de cada um no <a href="https://allstar.gg/" rel="noopener">Allstar</a>, mais os clipes que a galera manda pela Perfeitinha ou por aqui. O Encaminhar abre a Perfeitinha no privado. Se ela não responder, abre a Perfeitinha uma vez.</p>
   {{if .Upload}}
   <div class="card call send">
-    <p>Tem clipe fora do Allstar? Manda o vídeo ou o link e ele aparece aqui na hora.</p>
+    <p>Tem clipe fora do Allstar? Na {{if .Bot}}<a href="https://t.me/{{.Bot}}" rel="noopener">Perfeitinha</a>{{else}}Perfeitinha{{end}}, manda <b>mande a perfeitinha</b>. Aí manda o vídeo ou o link, que aparece aqui na hora.</p>
     <span class="acts">
-      {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">📤 Mandar pela Perfeitinha</a>{{end}}
       <a class="act" href="/enviar">Mandar pelo site</a>
     </span>
   </div>

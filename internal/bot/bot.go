@@ -546,9 +546,18 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	}
 	text := strings.TrimSpace(m.Text)
-	if text == "" && m.VideoFile() != nil && strings.HasPrefix(strings.TrimSpace(m.Caption), "/") {
-		// Vídeo mandado com /enviar na legenda.
-		text = strings.TrimSpace(m.Caption)
+	if text == "" && m.VideoFile() != nil {
+		cap := strings.TrimSpace(m.Caption)
+		if strings.HasPrefix(cap, "/") || pedePerfeitinha(cap) {
+			text = cap
+		}
+	}
+	if pedePerfeitinha(text) {
+		b.mu.Lock()
+		v := b.view
+		b.mu.Unlock()
+		b.cmdEnviar(ctx, m, "", v)
+		return
 	}
 	if !strings.HasPrefix(text, "/") {
 		if m.Chat.Type == "private" {
@@ -913,7 +922,7 @@ func helpText(site, username string) string {
 	var sb strings.Builder
 	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha 🐾\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
-	sb.WriteString("• Manda o vídeo ou o link no meu privado e ele vai pro site. No grupo, responde o vídeo com /enviar.\n")
+	sb.WriteString("• Manda <b>mande a perfeitinha</b> e depois o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
 	if username != "" {
 		sb.WriteString("• Em qualquer chat, escreve @" + username + " e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
