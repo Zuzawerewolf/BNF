@@ -4520,3 +4520,16 @@ a.mp:hover span:last-child {
   background: color-mix(in oklab, #ff5500 20%, transparent);
   color: var(--ink);
 }
+
+/* No celular o menu de baixo mostra só "Nota". */
+.nav .nav-long {
+  display: none;
+}
+@media (min-width: 760px) {
+  .nav .nav-long {
+    display: inline;
+  }
+  .nav .nav-short {
+    display: none;
+  }
+}
