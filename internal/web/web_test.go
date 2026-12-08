@@ -551,6 +551,36 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 	}
 }
 
+func TestMatchClipUsesCreatedWhenPlayedAtIsLate(t *testing.T) {
+	at := now.Add(-time.Hour)
+	v := &stats.View{
+		Feed: []stats.FeedItem{{
+			MatchID: "cache-1", At: at,
+			Players: []stats.FeedPlayer{{ID: fake.ID(1)}},
+		}, {
+			MatchID: "depois", At: at.Add(50 * time.Minute),
+			Players: []stats.FeedPlayer{{ID: fake.ID(1)}},
+		}},
+		Clips: []allstar.Clip{{
+			ID: "m4", Title: "M4A4 4K", SteamID: fake.ID(1),
+			URL: "https://media2.allstar.gg/clips/m4.mp4", Play: 80,
+			PlayedAt: at.Add(26 * time.Minute), CreatedAt: at.Add(30 * time.Minute),
+		}, {
+			ID: "outro", Title: "do jogo seguinte", SteamID: fake.ID(1),
+			URL: "https://media2.allstar.gg/clips/next.mp4", Play: 90,
+			PlayedAt: at.Add(70 * time.Minute), CreatedAt: at.Add(80 * time.Minute),
+		}},
+	}
+	c, ok := matchClip(v, "cache-1")
+	if !ok || c.ID != "m4" {
+		t.Fatalf("a jogada da cache: %+v ok=%v", c, ok)
+	}
+	c, ok = matchClip(v, "depois")
+	if !ok || c.ID != "outro" {
+		t.Fatalf("a jogada do jogo seguinte: %+v ok=%v", c, ok)
+	}
+}
+
 func fakePtr(v float64) *float64 { return &v }
 
 func TestWeekClipsPreferThisWeek(t *testing.T) {

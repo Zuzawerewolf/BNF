@@ -371,7 +371,11 @@ func clipNoHorario(v *stats.View, it stats.FeedItem, c allstar.Clip) bool {
 		if d < 0 {
 			d = -d
 		}
-		return d <= 3*time.Minute
+		if d <= 3*time.Minute {
+			return true
+		}
+		// O Allstar manda a hora da jogada bem depois do fim que o Leetify grava.
+		// Aí vale a hora em que o clipe foi criado, e a partida mais recente da pessoa.
 	}
 	if c.CreatedAt.IsZero() {
 		return false
