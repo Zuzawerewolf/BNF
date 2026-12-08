@@ -1,7 +1,10 @@
 package web
 
 import (
+	"time"
+
 	"cmp"
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"slices"
 
 	"github.com/Zuzawerewolf/BNF/internal/stats"
@@ -46,7 +49,7 @@ func buildMatch(v *stats.View, id string) *matchView {
 	mv := &matchView{ID: id}
 	sides := map[[2]int]*matchSide{}
 	var opps []store.Opp
-	for _, p := range v.Players {
+	for _, p := range append(slices.Clone(v.Players), v.Companions...) {
 		for _, m := range p.Matches {
 			if m.ID != id {
 				continue
@@ -88,4 +91,34 @@ func buildMatch(v *stats.View, id string) *matchView {
 	}
 	mv.OT = mv.First.MyScore+mv.First.TheirScore > 24
 	return mv
+}
+
+// weekClips escolhe os melhores clips dos últimos 7 dias: o clip da semana na frente,
+// depois os outros pela nota da jogada. Se a semana tiver menos de n, completa com os
+// mais recentes.
+func weekClips(v *stats.View, now time.Time, n int) []allstar.Clip {
+	var week, rest []allstar.Clip
+	for _, c := range v.Clips {
+		if !c.CreatedAt.IsZero() && now.Sub(c.CreatedAt) <= 7*24*time.Hour {
+			week = append(week, c)
+		} else {
+			rest = append(rest, c)
+		}
+	}
+	featured := ""
+	if v.Week != nil {
+		featured = v.Week.Clip.ID
+	}
+	slices.SortStableFunc(week, func(a, b allstar.Clip) int {
+		if (a.ID == featured) != (b.ID == featured) {
+			if a.ID == featured {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(b.Play, a.Play)
+	})
+	slices.SortStableFunc(rest, func(a, b allstar.Clip) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	out := append(week, rest...)
+	return out[:min(n, len(out))]
 }

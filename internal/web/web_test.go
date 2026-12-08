@@ -495,3 +495,17 @@ func TestSkinsPage(t *testing.T) {
 		t.Fatalf("/skins: %d", w.Code)
 	}
 }
+
+func TestWeekClipsPreferThisWeek(t *testing.T) {
+	v := &stats.View{Week: &allstar.Week{Clip: allstar.Clip{ID: "semana"}}, Clips: []allstar.Clip{
+		{ID: "velho-bom", Play: 99, CreatedAt: now.Add(-30 * 24 * time.Hour)},
+		{ID: "novo-fraco", Play: 10, CreatedAt: now.Add(-2 * 24 * time.Hour)},
+		{ID: "semana", Play: 20, CreatedAt: now.Add(-3 * 24 * time.Hour)},
+		{ID: "novo-bom", Play: 50, CreatedAt: now.Add(-1 * 24 * time.Hour)},
+	}}
+	got := weekClips(v, now, 4)
+	ids := []string{got[0].ID, got[1].ID, got[2].ID, got[3].ID}
+	if strings.Join(ids, ",") != "semana,novo-bom,novo-fraco,velho-bom" {
+		t.Fatalf("ordem: %v", ids)
+	}
+}

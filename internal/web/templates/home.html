@@ -78,15 +78,15 @@
 
 {{if .V.Clips}}
 <section aria-labelledby="h-clips">
-  <div class="sec-head"><h2 id="h-clips">Clips</h2><a href="/clips">Ver todos</a></div>
+  <div class="sec-head"><h2 id="h-clips">Melhores da semana</h2><a href="/clips">Ver todos</a></div>
   <div class="clip-row">
-    {{range $i, $c := .V.Clips}}{{if lt $i 4}}{{$p := $d.Player $c.SteamID}}
+    {{range $i, $c := .WeekClips}}{{$p := $d.Player $c.SteamID}}
     <a class="clip-tease" href="/clips#c-{{$c.ID}}">
       <video muted loop playsinline preload="none" poster="{{$c.Thumb}}" width="640" height="360" data-reel="{{$c.URL}}"></video>
       <span>{{if $p}}{{$p.Name}}{{end}}</span>
       <b>{{$c.Title}}</b>
     </a>
-    {{end}}{{end}}
+    {{end}}
   </div>
 </section>
 {{end}}

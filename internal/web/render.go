@@ -91,8 +91,10 @@ type pageData struct {
 
 	Playing []*stats.Player
 	Fact    *facts.Fact
-	Match   *matchView
-	Banned  []stats.BannedOpp
+	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
+	WeekClips []allstar.Clip
+	Match     *matchView
+	Banned    []stats.BannedOpp
 
 	Mixes    []mix.Mix
 	Mix      *mix.Mix
