@@ -629,6 +629,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	case "mensal":
 		b.cmdMensal(ctx, m, arg, v)
 		return
+	case "novidades":
+		b.cmdNovidades(ctx, m)
+		return
 	case "placar":
 		b.cmdPlacar(ctx, m, arg)
 		return

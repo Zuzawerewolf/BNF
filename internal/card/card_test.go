@@ -3,6 +3,7 @@ package card
 import (
 	"bytes"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -21,5 +22,15 @@ func TestRenderMonthly(t *testing.T) {
 	}
 	if b := img.Bounds(); b.Dx() != 1080 || b.Dy() != 1350 {
 		t.Fatalf("tamanho: %v", b)
+	}
+}
+
+func TestRenderGuide(t *testing.T) {
+	png, err := RenderGuide(Guide{Title: "Mix", Subtitle: "teste", Steps: []Step{
+		{Title: "Marca", Body: "um texto", Pills: []Pill{{"/mix 22h", PillCode}, {"Tô dentro", PillButton}}},
+		{Title: "Joga", Body: strings.Repeat("palavra ", 60)},
+	}, Footer: "badnewsfurs.com.br/mix"})
+	if err != nil || len(png) < 1000 {
+		t.Fatalf("guia: %v %d", err, len(png))
 	}
 }

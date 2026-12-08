@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/card"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -334,12 +335,21 @@ func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 
 func mixHelp() string {
 	return "<b>Mix</b>\n" +
-		"<code>/mix hoje 22h mirage</code> marca um mix aqui. Dá pra pôr 2x2, 3x3 ou 4x4; sem isso é 5x5.\n" +
-		"Com horário, eu marco a galera 15 minutos antes e na hora. Sem mapa, cada um vota nos botões e vale o mais votado.\n" +
-		"Cada um entra no botão Tô dentro. Quem não tem Telegram: <code>/mix add Nome</code>.\n" +
-		"No Sortear times eu monto times equilibrados pela Nota do Grupo. Com gente pra 3 ou 4 times, vira mini torneio. Quem sobra fica na reserva.\n" +
-		"Placar: <code>/placar 13 9</code> ou o botão do time que ganhou. Se a partida aparecer no Leetify, eu anoto sozinha.\n" +
-		"Clipe mandado até 12 horas depois entra na página do mix. No fim, o botão Revanche abre outro mix com a mesma galera."
+		"<code>/mix hoje 22h mirage</code> marca. Cada um entra no Tô dentro.\n" +
+		"Sortear times ou Capitães escolhem. Placar: <code>/placar 13 9</code> ou o botão do time.\n" +
+		"Depois, voto de MVP e Revanche."
+}
+
+// sendMixGuide manda o passo a passo do mix em imagem; se a imagem falhar, vai o texto.
+func (b *Bot) sendMixGuide(ctx context.Context, chat int64, g card.Guide, caption string, reply int64) {
+	png, err := card.RenderGuide(g)
+	if err == nil {
+		if err = b.TG.SendPhotoFile(ctx, chat, png, caption); err == nil {
+			return
+		}
+	}
+	b.Log.Warn("guia do mix não foi em imagem", "err", err)
+	b.send(ctx, chat, caption+"\n\n"+mixHelp(), reply)
 }
 
 // cmdMix trata /mix, /mix texto, /mix add nome e /mix tira nome.
@@ -348,7 +358,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 		return
 	}
 	if m.Chat.Type == "private" {
-		b.send(ctx, m.Chat.ID, mixHelp()+"\n\nO mix se marca no grupo, pra todo mundo ver a lista.", m.MessageID)
+		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "O mix se marca no grupo, pra todo mundo ver a lista.", m.MessageID)
 		return
 	}
 	now := time.Now().UTC()
@@ -356,7 +366,7 @@ func (b *Bot) cmdMix(ctx context.Context, m *Message, arg string, v *stats.View)
 	word, rest, _ := strings.Cut(arg, " ")
 	switch strings.ToLower(word) {
 	case "ajuda", "help", "?":
-		b.send(ctx, m.Chat.ID, mixHelp(), m.MessageID)
+		b.sendMixGuide(ctx, m.Chat.ID, mixGuide(b.Site), "<b>Como marcar mix</b>", m.MessageID)
 		return
 	case "add", "+", "bota", "põe", "poe", "tira", "-":
 		if !active {
