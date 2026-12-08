@@ -504,6 +504,11 @@ func (b *Bot) cmdEuSou(ctx context.Context, chat Chat, from *User, arg string, v
 	}
 	b.state.Links[uid] = p.ID
 	b.syncLinks()
+	if b.state.Atos == nil {
+		b.state.Atos = map[string]ato{}
+	}
+	b.state.Atos[p.ID] = ato{ID: from.ID, User: from.Username, At: time.Now().Unix()}
+	b.syncAtos()
 	delete(b.members, from.ID)
 	b.saveState()
 	b.mu.Unlock()

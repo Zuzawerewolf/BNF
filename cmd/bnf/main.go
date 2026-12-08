@@ -168,7 +168,8 @@ func run(log *slog.Logger, listen string) error {
 			tg.BaseURL = u
 		}
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
-			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS"))}
+			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS")),
+			PartyGap: 3 * time.Minute}
 		b.Init()
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {

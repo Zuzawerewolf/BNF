@@ -186,12 +186,8 @@ func (b *Bot) clipLine(v *stats.View, c allstar.Clip) string {
 
 // who é o clipWho que também conhece quem se ligou pelo /eusou.
 func (b *Bot) who(v *stats.View, id string) string {
-	if v != nil {
-		if p := v.ByID[id]; p != nil && p.Telegram == "" {
-			if tg := b.linkFor(id); tg != "" {
-				return mention(clipName(v, id), tg)
-			}
-		}
+	if tg := b.tgDe(v, id); tg != "" {
+		return mention(clipName(v, id), tg)
 	}
 	return clipWho(v, id)
 }

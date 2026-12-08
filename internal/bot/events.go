@@ -27,6 +27,10 @@ type State struct {
 	TeamInvite bool              `json:"team_invite,omitempty"`
 	// Links liga o id do Telegram (em texto) ao steam64 de quem mandou /eusou.
 	Links map[string]string `json:"links,omitempty"`
+	// Atos é o id do Telegram de quem a bot já viu no grupo, por steam64.
+	Atos map[string]ato `json:"atos,omitempty"`
+	// AtosAt é a última vez que a bot conferiu quem ainda está no grupo.
+	AtosAt int64 `json:"atos_at,omitempty"`
 	// Jogadas guarda a mensagem do aviso no grupo, para o clipe responder nela quando sair.
 	Jogadas map[string]jogadaPost `json:"jogadas,omitempty"`
 }
@@ -40,7 +44,7 @@ type jogadaPost struct {
 }
 
 func NewState() *State {
-	return &State{Chats: map[int64]string{}, Leaders: map[string]string{}, Premier: map[string]int{}, Announced: map[string]int64{}, Links: map[string]string{}}
+	return &State{Chats: map[int64]string{}, Leaders: map[string]string{}, Premier: map[string]int{}, Announced: map[string]int64{}, Links: map[string]string{}, Atos: map[string]ato{}}
 }
 
 const (
@@ -64,6 +68,8 @@ type Event struct {
 	ClipID    string
 	ClipPlay  float64
 	ClipTitle string
+	// ClipSteam é de quem é a jogada, para marcar a pessoa.
+	ClipSteam string
 	// URL é o link do botão, quando o aviso tem uma página certa. Vazio abre o site.
 	URL string
 }

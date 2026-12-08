@@ -288,13 +288,18 @@ func marcarJogada(e *Event, c allstar.Clip) {
 	e.ClipID = c.ID
 	e.ClipPlay = c.Play
 	e.ClipTitle = c.Title
+	e.ClipSteam = c.SteamID
 }
 
-func jogadaLegenda(title, raw string) string {
+func jogadaLegenda(who, title, raw string) string {
 	if title == "" {
 		title = "a jogada"
 	}
-	return "Jogada da partida: " + esc(title) + "\n" + esc(raw)
+	head := "Jogada da partida"
+	if who != "" {
+		head += ", " + who
+	}
+	return head + ": " + esc(title) + "\n" + esc(raw)
 }
 
 func clipsDoView(v *stats.View) []allstar.Clip {

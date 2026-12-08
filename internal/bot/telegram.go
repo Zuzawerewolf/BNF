@@ -334,11 +334,38 @@ func (t *Telegram) Download(ctx context.Context, filePath string) (io.ReadCloser
 
 // MemberStatus devolve o status de alguém num chat: creator, administrator, member, restricted, left ou kicked.
 func (t *Telegram) MemberStatus(ctx context.Context, chatID, userID int64) (string, error) {
+	_, status, err := t.Member(ctx, chatID, userID)
+	return status, err
+}
+
+// Member devolve a pessoa e o status dela no chat.
+func (t *Telegram) Member(ctx context.Context, chatID, userID int64) (User, string, error) {
 	var m struct {
 		Status string `json:"status"`
+		User   User   `json:"user"`
 	}
 	err := t.call(ctx, "getChatMember", map[string]any{"chat_id": chatID, "user_id": userID}, &m)
-	return m.Status, err
+	if m.User.ID == 0 {
+		m.User.ID = userID
+	}
+	return m.User, m.Status, err
+}
+
+// Admins lista quem administra o grupo. A bot não consegue listar o grupo inteiro.
+func (t *Telegram) Admins(ctx context.Context, chatID int64) ([]User, error) {
+	var ms []struct {
+		User User `json:"user"`
+	}
+	if err := t.call(ctx, "getChatAdministrators", map[string]any{"chat_id": chatID}, &ms); err != nil {
+		return nil, err
+	}
+	out := make([]User, 0, len(ms))
+	for _, m := range ms {
+		if m.User.ID != 0 && !m.User.IsBot {
+			out = append(out, m.User)
+		}
+	}
+	return out, nil
 }
 
 // AnswerInline responde uma busca do modo inline.

@@ -55,6 +55,7 @@ type Bot struct {
 	members  map[int64]memberCache
 	lastSub  map[int64]lastSub
 	links    atomic.Pointer[map[string]string]
+	atos     atomic.Pointer[map[string]ato]
 
 	// Marks guarda as partidas marcadas como "tinha cheater"; sem ele a bot não aceita marcação.
 	// OnMarks é chamado depois de marcar ou desmarcar, para o site remontar a view e a nota.
@@ -63,6 +64,9 @@ type Bot struct {
 
 	// lastFact é o último fun fact mandado, para o próximo ser outro.
 	lastFact string
+	// PartyGap é a espera entre avisos de partida. Em produção são 3 minutos. Zero não espera.
+	PartyGap  time.Duration
+	lastParty time.Time
 }
 
 // Init carrega o estado salvo; chamar antes de Run e OnView.
@@ -71,6 +75,7 @@ func (b *Bot) Init() {
 	defer b.mu.Unlock()
 	b.loadState()
 	b.syncLinks()
+	b.syncAtos()
 }
 
 func (b *Bot) loadState() {
@@ -98,6 +103,9 @@ func (b *Bot) loadState() {
 	}
 	if b.state.Links == nil {
 		b.state.Links = map[string]string{}
+	}
+	if b.state.Atos == nil {
+		b.state.Atos = map[string]ato{}
 	}
 }
 
@@ -250,6 +258,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.saveState()
 	b.mu.Unlock()
 
+	b.refreshAtos(ctx, v)
 	b.checkMixes(ctx, v, now)
 	for _, id := range callChats {
 		b.sendOut(ctx, id, b.mixCall(playing), 0)
@@ -334,6 +343,7 @@ func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
 	var rest []Event
 	for _, e := range events {
 		if strings.HasPrefix(e.Key, "party:") {
+			b.paceParty(ctx)
 			b.sendParty(ctx, chats, e)
 			continue
 		}
@@ -388,7 +398,7 @@ func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
 
 // sendParty manda o texto do jogo e, se o clipe já saiu, responde essa mensagem com o vídeo.
 func (b *Bot) sendParty(ctx context.Context, chats []int64, ev Event) {
-	o := Out{Text: ev.Text, Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}
+	o := Out{Text: b.comMencoes(ev.Text), Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}
 	msgs := map[string]int64{}
 	for _, id := range chats {
 		if mid := b.sendOutID(ctx, id, o, 0); mid != 0 {
@@ -401,7 +411,7 @@ func (b *Bot) sendParty(ctx context.Context, chats []int64, ev Event) {
 	b.saveState()
 	b.mu.Unlock()
 	if ev.Video != "" {
-		b.enviarJogada(ctx, match, ev.ClipID, ev.ClipPlay, ev.Video, ev.ClipTitle, chats)
+		b.enviarJogada(ctx, match, ev.ClipID, ev.ClipPlay, ev.Video, ev.ClipTitle, ev.ClipSteam, chats)
 	}
 }
 
@@ -457,7 +467,7 @@ func (b *Bot) jogadasAtrasadas(ctx context.Context, v *stats.View, now time.Time
 		if !posted && !(announced && len(it.Players) >= min) {
 			continue
 		}
-		b.enviarJogada(ctx, it.MatchID, c.ID, c.Play, c.URL, c.Title, chats)
+		b.enviarJogada(ctx, it.MatchID, c.ID, c.Play, c.URL, c.Title, c.SteamID, chats)
 	}
 }
 
@@ -474,7 +484,7 @@ func (s *State) partyAnunciada(id string) bool {
 	return false
 }
 
-func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float64, raw, title string, chats []int64) {
+func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float64, raw, title, steam string, chats []int64) {
 	if match == "" || raw == "" {
 		return
 	}
@@ -489,7 +499,14 @@ func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float
 		msgs[id] = mid
 	}
 	b.mu.Unlock()
-	legenda := jogadaLegenda(title, raw)
+	who := ""
+	if steam != "" {
+		b.mu.Lock()
+		v := b.view
+		b.mu.Unlock()
+		who = b.who(v, steam)
+	}
+	legenda := jogadaLegenda(who, title, raw)
 	for _, id := range chats {
 		b.sendOut(ctx, id, Out{Text: legenda, Video: raw}, msgs[fmt.Sprint(id)])
 	}
@@ -545,6 +562,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	if m == nil || (m.From != nil && m.From.IsBot) {
 		return
 	}
+	b.noteUser(m)
 	text := strings.TrimSpace(m.Text)
 	if text == "" && m.VideoFile() != nil {
 		cap := strings.TrimSpace(m.Caption)

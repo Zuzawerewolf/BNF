@@ -180,7 +180,9 @@ type fakeTelegram struct {
 	toasts   []string
 	files    map[string][]byte // file_id -> conteúdo
 	members  map[int64]string  // user_id -> status no grupo
-	block    int               // responde 403 para este chat
+	users    map[int64]User
+	admins   []User
+	block    int // responde 403 para este chat
 	badPhoto bool
 	answered int
 }
@@ -203,11 +205,24 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id, _ := body["file_id"].(string)
 		reply(map[string]any{"file_id": id, "file_path": "videos/" + id})
 	case "getChatMember":
-		st := f.members[int64(body["user_id"].(float64))]
+		id := int64(body["user_id"].(float64))
+		st := f.members[id]
 		if st == "" {
 			st = "left"
 		}
-		reply(map[string]any{"status": st})
+		u := User{ID: id}
+		if f.users != nil {
+			if x, ok := f.users[id]; ok {
+				u = x
+			}
+		}
+		reply(map[string]any{"status": st, "user": u})
+	case "getChatAdministrators":
+		out := make([]any, 0, len(f.admins))
+		for _, u := range f.admins {
+			out = append(out, map[string]any{"status": "administrator", "user": u})
+		}
+		reply(out)
 	case "editMessageText", "editMessageMedia":
 		body["_method"] = method
 		f.edits = append(f.edits, body)
