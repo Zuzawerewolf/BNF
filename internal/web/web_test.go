@@ -507,7 +507,7 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 		ID: mid, Map: "de_mirage", DataSource: "matchmaking", FinishedAt: now.Add(-time.Hour),
 		Scores: []store.BoardScore{{Team: 2, Score: 13}, {Team: 3, Score: 7}},
 		Players: []store.BoardPlayer{
-			{ID: fake.ID(1), Name: "steam_alfa", Team: 2, Kills: 25, Deaths: 15, Assists: 4, Rounds: 20, Damage: 2000, Rating: fakePtr(0.1), FlashFoe: 8, Preaim: fakePtr(8.2), Reaction: fakePtr(0.48), Accuracy: fakePtr(0.42), CTRating: fakePtr(0.08), TRating: fakePtr(0.02), TradeKills: 4, TradeOpp: 6},
+			{ID: fake.ID(1), Name: "steam_alfa", Team: 2, Kills: 28, Deaths: 15, Assists: 4, Rounds: 20, Damage: 2000, Rating: fakePtr(0.1), FlashFoe: 8, Preaim: fakePtr(8.2), Reaction: fakePtr(0.48), Accuracy: fakePtr(0.42), CTRating: fakePtr(0.08), TRating: fakePtr(0.02), TradeKills: 4, TradeOpp: 6},
 			{ID: fake.ID(2), Name: "steam_bravo", Team: 2, Kills: 18, Deaths: 15, Rounds: 20, Damage: 1500, FlashFoe: 3, Preaim: fakePtr(9.4), Reaction: fakePtr(0.52), Accuracy: fakePtr(0.36), CTRating: fakePtr(0.01), TRating: fakePtr(-0.02), TradeKills: 2, TradeOpp: 5},
 			{ID: fake.ID(4), Name: "steam_delta", Team: 3, Kills: 10, Deaths: 18, Rounds: 20, Damage: 900, FlashFoe: 2, Preaim: fakePtr(11), Reaction: fakePtr(0.6), Accuracy: fakePtr(0.3), CTRating: fakePtr(-0.04), TRating: fakePtr(-0.08), TradeKills: 1, TradeOpp: 4},
 			{ID: "76561198000000999", Name: "steam_fora", Team: 3, Kills: 8, Deaths: 16, Rounds: 20, Damage: 700, FlashFoe: 1, Preaim: fakePtr(12), Reaction: fakePtr(0.62), Accuracy: fakePtr(0.28), CTRating: fakePtr(-0.1), TRating: fakePtr(-0.05), TradeKills: 1, TradeOpp: 5},
@@ -523,7 +523,7 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 	}
 	body := get(s, "GET", "/partida/"+mid).Body.String()
 	for _, want := range []string{"A matilha", "Do outro lado", "Alfa", "Bravo", "Delta", "steam_fora",
-		"Lado a lado", "ficou na frente", "Quem puxou", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
+		"Lado a lado", "ficou na frente", "Quem carregou", "Alfa fez 28. Nem Noé.", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("faltou %q", want)
 		}

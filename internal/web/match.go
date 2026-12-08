@@ -61,7 +61,7 @@ type matchBar struct {
 	Lead   string
 }
 
-// matchStar é quem mais puxou aquele número em cada time.
+// matchStar é quem mais carregou aquele número em cada time.
 type matchStar struct {
 	Label  string
 	Ours   string
@@ -87,6 +87,8 @@ type matchView struct {
 	Lead  string
 	Bars  []matchBar
 	Stars []matchStar
+	// Carry é a frase curta quando alguém fez um absurdo de abate e carregou o time.
+	Carry string
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
@@ -241,7 +243,7 @@ func buildMatchBoard(v *stats.View, b store.MatchBoard) *matchView {
 	return mv
 }
 
-// compareSides monta o lado a lado e quem puxou cada número. Só com os dois times.
+// compareSides monta o lado a lado e quem carregou cada número. Só com os dois times.
 func compareSides(mv *matchView) {
 	a, b := roll(mv.Sides[0].Rows), roll(mv.Sides[1].Rows)
 	mv.Sides[0].Tot, mv.Sides[1].Tot = a.tot(), b.tot()
@@ -311,6 +313,38 @@ func compareSides(mv *matchView) {
 	star("Assistências", func(l matchLine) (float64, bool) { return float64(l.M.Assists), l.M.Assists > 0 }, func(l matchLine) string {
 		return fmt.Sprintf("%s · %d", l.Name, l.M.Assists)
 	})
+	var notes []string
+	for _, side := range mv.Sides {
+		if line, ok := absurdCarry(side.Rows); ok {
+			notes = append(notes, line)
+		}
+	}
+	mv.Carry = strings.Join(notes, " ")
+}
+
+// absurdCarry marca quem fez abate demais e ficou bem na frente do próprio time.
+// 25 já é muito. Oito a mais que o próximo é carregada, não só um jogo bom.
+func absurdCarry(rows []matchLine) (string, bool) {
+	if len(rows) == 0 {
+		return "", false
+	}
+	top := rows[0]
+	second := -1
+	for _, row := range rows[1:] {
+		if row.M.Kills > top.M.Kills {
+			second = top.M.Kills
+			top = row
+		} else if row.M.Kills > second {
+			second = row.M.Kills
+		}
+	}
+	if second < 0 {
+		second = 0
+	}
+	if top.M.Kills < 25 || top.M.Kills <= top.M.Deaths || top.M.Kills < second+8 {
+		return "", false
+	}
+	return top.Name + " fez " + fmt.Sprint(top.M.Kills) + ". Nem Noé.", true
 }
 
 type meanAcc struct {

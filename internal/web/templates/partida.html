@@ -60,7 +60,8 @@
 
 {{if $m.Stars}}
 <section class="card match-stars" aria-labelledby="h-stars">
-  <div class="card-head"><h2 id="h-stars">Quem puxou</h2></div>
+  <div class="card-head"><h2 id="h-stars">Quem carregou</h2></div>
+  {{if $m.Carry}}<p class="note">{{$m.Carry}}</p>{{end}}
   <ul class="stars">
     {{range $m.Stars}}
     <li><span class="k">{{.Label}}</span><span>{{.Ours}}</span><span class="vs">×</span><span>{{.Theirs}}</span></li>
