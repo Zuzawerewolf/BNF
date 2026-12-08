@@ -23,7 +23,7 @@ var now = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
 func site(t testing.TB) *Site {
 	t.Helper()
-	s, err := New("https://exemplo.test", "aperfeitinhabot", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	if !strings.Contains(body, "Ace na Mirage") || strings.Contains(body, "Nao entra") || !strings.Contains(body, "https://media2.allstar.gg/ok.mp4") {
 		t.Fatal("a página de clips não ficou só com quem está na lista")
 	}
-	if !strings.Contains(body, "https://t.me/share/url?url=") || strings.Contains(body, "t.me/aperfeitinhabot?start=") || !strings.Contains(body, ">Encaminhar<") || !strings.Contains(body, `data-tags="ace"`) || !strings.Contains(body, `data-filter="tag"`) {
+	if !strings.Contains(body, "https://t.me/share/url?url=") || strings.Contains(body, "t.me/BadNewsFursapp?start=") || !strings.Contains(body, ">Encaminhar<") || !strings.Contains(body, `data-tags="ace"`) || !strings.Contains(body, `data-filter="tag"`) {
 		t.Fatal("o clipe não encaminha nem deixa filtrar a jogada")
 	}
 	if !strings.Contains(body, `class="row"`) || !strings.Contains(body, `class="shot"`) || !strings.Contains(body, `href="#c-ok"`) {

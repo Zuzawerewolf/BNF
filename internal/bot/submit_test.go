@@ -28,7 +28,7 @@ func subBot(t *testing.T, ft *fakeTelegram) (*Bot, *subs.Store, *int) {
 	}
 	refreshed := 0
 	b := &Bot{TG: tg, StatePath: filepath.Join(t.TempDir(), "bot.json"), Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Subs: st, OnSubs: func() { refreshed++ }, username: "aperfeitinhabot"}
+		Subs: st, OnSubs: func() { refreshed++ }, username: "BadNewsFursapp"}
 	b.Init()
 	b.state.Chats[-100] = "grupo"
 	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
@@ -114,7 +114,7 @@ func TestSubmitLinkAndReplyInGroup(t *testing.T) {
 
 	// No grupo: responder o vídeo com /enviar.
 	posted := &Message{MessageID: 10, Chat: Chat{ID: -100, Type: "supergroup"}, From: &User{ID: 5}, Video: &File{FileID: "vid2", FileSize: 503}}
-	b.handle(ctx, Update{Message: &Message{MessageID: 11, Chat: Chat{ID: -100, Type: "supergroup"}, From: &User{ID: 7}, Text: "/enviar@aperfeitinhabot faca no meio", ReplyTo: posted}})
+	b.handle(ctx, Update{Message: &Message{MessageID: 11, Chat: Chat{ID: -100, Type: "supergroup"}, From: &User{ID: 7}, Text: "/enviar@BadNewsFursapp faca no meio", ReplyTo: posted}})
 	list = st.List()
 	if len(list) != 2 || list[0].TGFile != "vid2" || list[0].Title != "faca no meio" {
 		t.Fatalf("vídeo respondido no grupo: %+v", list)

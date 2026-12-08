@@ -109,10 +109,10 @@ func TestEscapesNames(t *testing.T) {
 
 func TestReplies(t *testing.T) {
 	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
-	b := &Bot{Site: "https://x", StatePath: filepath.Join(t.TempDir(), "bot.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b := &Bot{Site: "https://x", username: "BadNewsFursapp", StatePath: filepath.Join(t.TempDir(), "bot.json"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	b.Init()
 	cases := map[string][]string{
-		"ajuda":           {"Perfeitinha", "/assinar"},
+		"ajuda":           {"Perfeitinha", "/assinar", "@BadNewsFursapp"},
 		"top":             {"Nota do Grupo", "Alfa", "🥇"},
 		"rank aim":        {"Aim", "Alfa"},
 		"rank reaction":   {"menor é melhor", "Eco"},
@@ -207,7 +207,7 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(true)
 	case "getMe":
-		reply(User{ID: 1, Username: "aperfeitinhabot"})
+		reply(User{ID: 1, Username: "BadNewsFursapp"})
 	case "setMyCommands":
 		reply(true)
 	case "getUpdates":
@@ -335,7 +335,7 @@ func TestPhotoFallsBackToText(t *testing.T) {
 
 func TestRunSubscribeAndBroadcast(t *testing.T) {
 	ft := &fakeTelegram{block: -300, updates: []Update{
-		{UpdateID: 10, Message: &Message{MessageID: 1, Chat: Chat{ID: -100, Type: "group", Title: "Matilha"}, Text: "/assinar@aperfeitinhabot"}},
+		{UpdateID: 10, Message: &Message{MessageID: 1, Chat: Chat{ID: -100, Type: "group", Title: "Matilha"}, Text: "/assinar@BadNewsFursapp"}},
 		{UpdateID: 11, Message: &Message{MessageID: 2, Chat: Chat{ID: -200, Type: "group"}, Text: "/top@outrobot"}},
 		{UpdateID: 12, Message: &Message{MessageID: 3, Chat: Chat{ID: -300, Type: "group"}, Text: "/assinar"}},
 		{UpdateID: 13, Message: &Message{MessageID: 4, Chat: Chat{ID: -100, Type: "group"}, Text: "oi gente"}},

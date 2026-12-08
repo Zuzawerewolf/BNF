@@ -1,6 +1,6 @@
 # Bad News Furs 🐾
 
-Ranking de CS2 da matilha Bad News Furs, no ar em [badnewsfurs.com.br](https://badnewsfurs.com.br). Mostra a Nota do Grupo, Premier, Aim, as métricas do Leetify, mapas, duplas e as últimas partidas, e vem com a Perfeitinha ([@aperfeitinhabot](https://t.me/aperfeitinhabot)), a bot do Telegram que avisa quando alguém vira o topo, faz ACE ou emenda sequência.
+Ranking de CS2 da matilha Bad News Furs, no ar em [badnewsfurs.com.br](https://badnewsfurs.com.br). Mostra a Nota do Grupo, Premier, Aim, as métricas do Leetify, mapas, duplas e as últimas partidas, e vem com a Perfeitinha ([@BadNewsFursapp](https://t.me/BadNewsFursapp)), a bot do Telegram que avisa quando alguém vira o topo, faz ACE ou emenda sequência.
 
 A ideia e a primeira versão são do [zinnk](https://github.com/viniciusnxar/BNF). O [gw](https://github.com/JoaoGW) fez os pesos novos da Nota do Grupo, as análises do perfil, as cartas FIFA e os efeitos de gelo e fogo. Este fork reescreve o site em Go para nenhuma página esperar o Leetify.
 
@@ -100,7 +100,7 @@ Além do Allstar, a matilha manda clipe à mão:
 
 `/clips` passa os clipes com setas (◀ 🎲 ▶) editando o mesmo vídeo, e `/clips nome` mostra os de uma pessoa. `/eusou nick` liga a conta do Telegram ao nick, para a bot marcar a pessoa e os clipes saírem no nome dela; o campo `telegram` do `friends.json` continua valendo.
 
-Modo inline: escrever `@aperfeitinhabot ace` em qualquer chat lista os clipes que batem para mandar ali. Precisa ligar uma vez no BotFather com `/setinline`.
+Modo inline: escrever `@BadNewsFursapp ace` em qualquer chat lista os clipes que batem para mandar ali. Precisa ligar uma vez no BotFather com `/setinline`. O @ antigo, `@aperfeitinhabot`, continua apontando para a mesma bot.
 
 ### Mix
 

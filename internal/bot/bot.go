@@ -151,7 +151,7 @@ func (b *Bot) Run(ctx context.Context) {
 	for {
 		me, err := b.TG.GetMe(ctx)
 		if err == nil {
-			b.username = strings.ToLower(me.Username)
+			b.username = me.Username
 			break
 		}
 		b.Log.Error("telegram getMe falhou", "err", err)
@@ -370,7 +370,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	cmd, arg, _ := strings.Cut(text, " ")
 	cmd = strings.ToLower(strings.TrimPrefix(cmd, "/"))
 	if name, target, ok := strings.Cut(cmd, "@"); ok {
-		if target != b.username {
+		if !strings.EqualFold(target, b.username) {
 			return
 		}
 		cmd = name
@@ -663,7 +663,7 @@ func rankKB() Keyboard {
 func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 	switch cmd {
 	case "start", "ajuda", "help":
-		return helpText(b.Site)
+		return helpText(b.Site, b.username)
 	case "assinar", "subscribe":
 		b.mu.Lock()
 		b.state.Chats[chat.ID] = cmp.Or(chat.Title, chat.Type)
@@ -716,13 +716,15 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 	return ""
 }
 
-func helpText(site string) string {
+func helpText(site, username string) string {
 	var sb strings.Builder
 	sb.WriteString("Oi! Eu sou a Perfeitinha, a bot da matilha 🐾\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
 	sb.WriteString("• Manda o vídeo ou o link no meu privado e ele vai pro site. No grupo, responde o vídeo com /enviar.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")
-	sb.WriteString("• Em qualquer chat, escreve @aperfeitinhabot e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
+	if username != "" {
+		sb.WriteString("• Em qualquer chat, escreve @" + username + " e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
+	}
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no ✋ e eu sorteio times equilibrados pela Nota do Grupo.\n")

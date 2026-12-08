@@ -13,7 +13,7 @@ import (
 
 func siteWith(t *testing.T, marking bool, marks map[string]store.Mark) (*Site, *stats.View) {
 	t.Helper()
-	s, err := New("https://exemplo.test", "aperfeitinhabot", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCheaterButtonOnlyWithBot(t *testing.T) {
 	on, _ := siteWith(t, true, map[string]store.Mark{"duo-1": {By: "Alfa"}})
 	page := get(on, "GET", "/player/"+fake.ID(1)).Body.String()
 	for _, want := range []string{
-		`href="https://t.me/aperfeitinhabot?start=cheat_duo-0"`, "Tinha cheater?",
+		`href="https://t.me/BadNewsFursapp?start=cheat_duo-0"`, "Tinha cheater?",
 		`start=cheat_duo-1`, "Desmarcar", "Marcada por Alfa", "Fora da conta",
 	} {
 		if !strings.Contains(page, want) {
@@ -115,7 +115,7 @@ func TestHomeTitlesAndStreakEffects(t *testing.T) {
 
 func TestCheaterButtonSkipsGuestMatches(t *testing.T) {
 	on, v := siteWith(t, true, nil)
-	d := pageData{V: v, Bot: "aperfeitinhabot", Marking: true}
+	d := pageData{V: v, Bot: "BadNewsFursapp", Marking: true}
 	if cheatLink(d, "duo-0") == "" {
 		t.Fatal("partida da matilha tem botão")
 	}

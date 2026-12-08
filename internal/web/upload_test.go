@@ -55,7 +55,7 @@ func TestUploadForm(t *testing.T) {
 	tok := st.Sign(42, "@zuza", time.Now().Add(time.Hour))
 
 	w := get(s, "GET", "/enviar")
-	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "t.me/aperfeitinhabot?start=enviar") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "t.me/BadNewsFursapp?start=enviar") {
 		t.Fatalf("sem passe o formulário não abre e manda pra bot: %d", w.Code)
 	}
 	w = get(s, "GET", "/enviar?t="+url.QueryEscape(tok))
