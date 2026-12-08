@@ -244,7 +244,7 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		if titulo == "" {
 			titulo = "ver a jogada"
 		}
-		line += "\nJogada da partida: <a href=\"" + esc(c.URL) + "\">" + esc(titulo) + "</a>"
+		line += "\nO clipe: <a href=\"" + esc(c.URL) + "\">" + esc(titulo) + "</a>"
 	}
 	if it.MatchID != "" {
 		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))

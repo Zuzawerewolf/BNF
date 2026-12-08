@@ -638,7 +638,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	if !strings.Contains(text, want) || strings.Contains(text, "%3A") || strings.Contains(text, "+") {
 		t.Fatalf("confirmação: %q", text)
 	}
-	yes := callbackNamed(t, ask, "Enviar o vídeo aqui")
+	yes := callbackNamed(t, ask, "Manda aqui")
 	ft.mu.Unlock()
 	if len(ft.sentTo(-100)) != 0 {
 		t.Fatal("o grupo recebeu o clipe")
@@ -681,7 +681,7 @@ func TestEncaminharMandaOVideoCru(t *testing.T) {
 	if pctAsk == nil {
 		t.Fatal("sem pergunta do clipe com porcento")
 	}
-	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "q3", From: priv.From, Data: callbackNamed(t, pctAsk, "Enviar o vídeo aqui"), Message: msg}})
+	b.handle(ctx, Update{CallbackQuery: &CallbackQuery{ID: "q3", From: priv.From, Data: callbackNamed(t, pctAsk, "Manda aqui"), Message: msg}})
 	ft.mu.Lock()
 	defer ft.mu.Unlock()
 	found := false
@@ -791,8 +791,8 @@ func TestCancelarNaoMandaVideo(t *testing.T) {
 	chat := Chat{ID: 42, Type: "private"}
 	b.handle(ctx, Update{Message: &Message{MessageID: 1, Chat: chat, From: from, Text: "/start c_ok"}})
 	ft.mu.Lock()
-	no := callbackNamed(t, ft.sent[0], "Cancelar")
-	yes := callbackNamed(t, ft.sent[0], "Enviar o vídeo aqui")
+	no := callbackNamed(t, ft.sent[0], "Não manda")
+	yes := callbackNamed(t, ft.sent[0], "Manda aqui")
 	grp := callbackNamed(t, ft.sent[0], "Manda no grupo")
 	ft.mu.Unlock()
 	msg := &Message{MessageID: 9, Chat: chat, From: from}

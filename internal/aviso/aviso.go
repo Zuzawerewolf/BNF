@@ -143,7 +143,7 @@ func (s *srv) pagina(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = "Salvo. A bot lê isso na próxima partida, e o /postar na hora."
+		msg = "Salvei. Na próxima partida a bot já lê, e o /postar vale na hora."
 	}
 	s.escreve(w, pagina(party.Load(s.path), msg), http.StatusOK)
 }
@@ -163,10 +163,10 @@ func login(errado bool) string {
 	}
 	return moldura("Entrar", erro+`
 <form method="post" action="/entrar" autocomplete="off">
-  <label>Segredo do aviso<input type="password" name="segredo" required autofocus></label>
+  <label>Senha<input type="password" name="segredo" required autofocus></label>
   <button type="submit">Entrar</button>
 </form>
-<p class="note">Esta página não faz parte do site público. O segredo fica só no ambiente da loona.</p>`)
+<p class="note">Isso aqui não é o site. A senha fica só na loona.</p>`)
 }
 
 func pagina(c party.Config, msg string) string {
@@ -186,13 +186,13 @@ func pagina(c party.Config, msg string) string {
 	if c.Destaques {
 		chk = " checked"
 	}
-	return moldura("Aviso de partida", aviso+`
+	return moldura("Aviso da partida", aviso+`
 <form method="post" action="/salvar">
-  <label>Mínimo da matilha para avisar sozinha
+  <label>Quantos da matilha pra avisar sozinha
     <select name="min">`+opts+`</select>
   </label>
-  <p class="note">De fábrica são 3. Uma pessoa sozinha não dispara. Dupla (2) continua no /postar, mesmo com o automático em 3.</p>
-  <label class="check"><input type="checkbox" name="destaques" value="on"`+chk+`> Destaques: melhor da partida e, se couber, ace, assistência ou ADR</label>
+  <p class="note">De fábrica são 3. Um sozinho não avisa. Dupla continua no /postar, mesmo quando o automático está em 3.</p>
+  <label class="check"><input type="checkbox" name="destaques" value="on"`+chk+`> Mostrar o melhor do mapa e, se couber, ace, assistência ou ADR</label>
   <button type="submit">Salvar</button>
 </form>`)
 }

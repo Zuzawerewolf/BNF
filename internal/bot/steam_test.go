@@ -91,7 +91,7 @@ func TestPartyTextLinksTheMatch(t *testing.T) {
 	v := &stats.View{ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Toberal"}, "2": {ID: "2", Name: "Kiwa"}}}
 	got := partyText(v, stats.FeedItem{MatchID: "abc-123", Map: "de_cache", Outcome: "loss", MyScore: 11, TheirScore: 13,
 		Players: []stats.FeedPlayer{{ID: "1", Kills: 20, Deaths: 15}, {ID: "2", Kills: 12, Deaths: 18}}}, "https://x", true)
-	if !strings.Contains(got, "https://x/partida/abc-123") || !strings.Contains(got, "https://leetify.com/app/match-details/abc-123") || !strings.Contains(got, "Toberal 20/15 · Kiwa 12/18") || !strings.Contains(got, "Melhor da partida") || !strings.Contains(got, "<b>Toberal</b>") {
+	if !strings.Contains(got, "https://x/partida/abc-123") || !strings.Contains(got, "https://leetify.com/app/match-details/abc-123") || !strings.Contains(got, "Toberal 20/15 · Kiwa 12/18") || !strings.Contains(got, "O melhor do mapa") || !strings.Contains(got, "<b>Toberal</b>") {
 		t.Fatalf("party: %s", got)
 	}
 }

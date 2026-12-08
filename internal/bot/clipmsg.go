@@ -51,7 +51,7 @@ func (b *Bot) deliverClip(ctx context.Context, m *Message, arg string) {
 		return
 	} else {
 		b.sendOut(ctx, m.Chat.ID, Out{
-			Text: "Quer o vídeo aqui, pra encaminhar, ou mando no grupo?\n" + clipCaption(v, c),
+			Text: "Mando o vídeo aqui pra encaminhar, ou mando no grupo?\n" + clipCaption(v, c),
 			KB:   clipAskKB(token, false, false),
 		}, 0)
 	}
@@ -100,7 +100,7 @@ func fmtToken(n uint64) string {
 func clipAskKB(token string, priv, group bool) Keyboard {
 	var row []Button
 	if !priv {
-		row = append(row, Button{Text: "Enviar o vídeo aqui", Data: "k:" + token})
+		row = append(row, Button{Text: "Manda aqui", Data: "k:" + token})
 	}
 	if !group {
 		row = append(row, Button{Text: "Manda no grupo", Data: "g:" + token})
@@ -108,7 +108,7 @@ func clipAskKB(token string, priv, group bool) Keyboard {
 	if len(row) == 0 {
 		return nil
 	}
-	return Keyboard{row, {{Text: "Cancelar", Data: "z:" + token}}}
+	return Keyboard{row, {{Text: "Não manda", Data: "z:" + token}}}
 }
 
 // clipDecide manda o vídeo uma vez por destino. O privado e o grupo não se misturam.
@@ -128,7 +128,7 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token stri
 	}
 	if g.phase == 'x' {
 		b.mu.Unlock()
-		return "Já resolvi esse."
+		return "Esse já foi."
 	}
 	key := g.key
 	c, ok := clipByKey(v, key)
@@ -155,7 +155,7 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token stri
 		b.mu.Unlock()
 		b.sendOut(ctx, q.Message.Chat.ID, Out{Text: clipCaption(v, c), Video: c.URL}, 0)
 		if kb == nil {
-			b.replace(ctx, q.Message, Out{Text: "Mandei o vídeo aqui. Encaminha essa mensagem."})
+			b.replace(ctx, q.Message, Out{Text: "Mandei. Encaminha essa."})
 		} else {
 			b.replace(ctx, q.Message, Out{Text: "Mandei aqui. Se quiser, mando no grupo também.\n" + clipCaption(v, c), KB: kb})
 		}
@@ -190,7 +190,7 @@ func (b *Bot) clipDecide(ctx context.Context, q *CallbackQuery, kind, token stri
 		if kb == nil {
 			b.replace(ctx, q.Message, Out{Text: "Mandei no grupo."})
 		} else {
-			b.replace(ctx, q.Message, Out{Text: "Mandei no grupo. Quer uma cópia aqui?\n" + clipCaption(v, c), KB: kb})
+			b.replace(ctx, q.Message, Out{Text: "Mandei no grupo. Quer aqui também?\n" + clipCaption(v, c), KB: kb})
 		}
 		return ""
 	default:

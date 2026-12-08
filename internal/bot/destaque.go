@@ -152,7 +152,7 @@ func textoDestaque(v *stats.View, it stats.FeedItem) string {
 	if !ok {
 		return ""
 	}
-	line := "Melhor da partida: <b>" + esc(best.nome) + "</b>"
+	line := "O melhor do mapa foi <b>" + esc(best.nome) + "</b>"
 	if extra := linhaExtra(linhasDaPartida(v, it), best); extra != "" {
 		line += "\n" + extra
 	}
@@ -167,7 +167,7 @@ func linhaExtra(xs []linha, best linha) string {
 		return "ADR alto de <b>" + esc(s.nome) + "</b>"
 	}
 	if s, ok := maisAssist(xs, best.id); ok {
-		return "Mais assistências: <b>" + esc(s.nome) + "</b>"
+		return "Mais assistências de <b>" + esc(s.nome) + "</b>"
 	}
 	return ""
 }

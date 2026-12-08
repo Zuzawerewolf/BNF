@@ -39,7 +39,7 @@ func TestSuggestionAcceptedAndNotEchoed(t *testing.T) {
 	}
 	page := get(s, "GET", "/sugestao?ok=1")
 	body := page.Body.String()
-	if !strings.Contains(body, "Recebi") || strings.Contains(body, "<script>") || strings.Contains(body, "um rank de clutch") {
+	if !strings.Contains(body, "Tá com o Zuza") || strings.Contains(body, "<script>") || strings.Contains(body, "um rank de clutch") || strings.Contains(body, "Não preencher") {
 		t.Fatal("a página devolveu a sugestão, ou em HTML cru")
 	}
 	saved, err := os.ReadFile(path)
@@ -69,7 +69,7 @@ func TestSuggestionRejectsEmptyAndHuge(t *testing.T) {
 	if raw, _ := os.ReadFile(path); len(raw) != 0 {
 		t.Fatalf("recusa gravou: %s", raw)
 	}
-	if !strings.Contains(get(s, "GET", "/sugestao?e=vazia").Body.String(), "Escreve a sugestão") {
+	if !strings.Contains(get(s, "GET", "/sugestao?e=vazia").Body.String(), "Faltou a ideia") {
 		t.Fatal("erro vazio não apareceu")
 	}
 }

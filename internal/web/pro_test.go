@@ -62,7 +62,7 @@ func TestProMatchIsThisMapNotThePack(t *testing.T) {
 	if w.Code != 200 || calls.Load() != 1 {
 		t.Fatalf("página %d, chamadas %d, corpo %s", w.Code, calls.Load(), body)
 	}
-	if !strings.Contains(body, "Conta desta partida") || !strings.Contains(body, "nota desta partida") {
+	if !strings.Contains(body, "Deste mapa") || !strings.Contains(body, "deste mapa") {
 		t.Fatal("não rotulou como conta da partida")
 	}
 	if !strings.Contains(body, "não entra no ranking da matilha") || !strings.Contains(body, "Não é a Nota do Grupo da pessoa") {
@@ -111,13 +111,13 @@ func TestProProfileOneFetch(t *testing.T) {
 	if w.Code != 200 || calls.Load() != 1 {
 		t.Fatalf("página %d, chamadas %d", w.Code, calls.Load())
 	}
-	if !strings.Contains(body, "Conta do perfil público") || !strings.Contains(body, "Não é o ranking daqui") {
+	if !strings.Contains(body, "Do perfil público") || !strings.Contains(body, "Não entra no ranking daqui") {
 		t.Fatal("perfil não ficou rotulado")
 	}
 	if !strings.Contains(body, "HLTV Rating") || !strings.Contains(body, "não veio") {
 		t.Fatal("HLTV tinha que aparecer como não veio")
 	}
-	if strings.Contains(body, "nota desta partida") {
+	if strings.Contains(body, "deste mapa") {
 		t.Fatal("perfil não pode parecer conta de uma partida")
 	}
 }

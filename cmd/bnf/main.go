@@ -179,7 +179,7 @@ func run(log *slog.Logger, listen string) error {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
-			if err := b.TG.Send(ctx, chat, "Sugestão no site:\n"+html.EscapeString(text), 0); err != nil {
+			if err := b.TG.Send(ctx, chat, "Ideia da matilha:\n"+html.EscapeString(text), 0); err != nil {
 				log.Warn("sugestão não chegou no Telegram", "err", err)
 			}
 		}

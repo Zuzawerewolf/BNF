@@ -1,7 +1,7 @@
 {{define "pro"}}{{template "head" .}}
 <div class="intro">
-  <h1>Nota de uma partida de pro</h1>
-  <p>Cola o link de uma partida no Leetify, daquelas de major e campeonato, ou um Steam64 se o perfil público existir. A régua é a da Nota do Grupo. O número que sai <b>não entra no ranking da matilha</b>.</p>
+  <h1>Nota numa partida de pro</h1>
+  <p>Cola o link do Leetify de um major ou campeonato, ou um Steam64 se o perfil estiver público. A régua é a da Nota do Grupo. O número não entra no ranking da matilha.</p>
 </div>
 <form class="card upload" method="post" action="/pro">
   {{with .Pro.Err}}<p class="err" role="alert">{{.}}</p>{{end}}
@@ -12,13 +12,13 @@
 </form>
 {{if eq .Pro.Kind "partida"}}
 <section>
-  <h2>Conta desta partida</h2>
-  <p class="note">É a conta daquele mapa, com o que a API mandou dele. Não é a Nota do Grupo da pessoa.</p>
+  <h2>Deste mapa</h2>
+  <p class="note">O que o Leetify mandou desse mapa. Não é a Nota do Grupo da pessoa.</p>
   <p class="meta">{{if .Pro.Map}}{{mapName .Pro.Map}}{{end}}{{if .Pro.Src}} · {{source .Pro.Src}}{{end}}{{if .Pro.When}} · {{.Pro.When}}{{end}}</p>
   {{range .Pro.Rows}}
   <article class="card">
     <h3>{{.Name}}{{if .Kills}} <small>{{.Kills}}/{{.Deaths}}</small>{{end}}</h3>
-    <p class="score">{{.Value}}<small>nota desta partida</small></p>
+    <p class="score">{{.Value}}<small>deste mapa</small></p>
     <p class="meta">Base {{.Base}}{{if .Volume}} · volume {{.Volume}}{{end}}{{if .Penalty}} · sem Premier {{.Penalty}}{{end}}</p>
     <div class="table-wrap">
       <table class="formula">
@@ -34,12 +34,12 @@
 </section>
 {{else if eq .Pro.Kind "perfil"}}
 <section>
-  <h2>Conta do perfil público</h2>
-  <p class="note">É a fórmula da matilha em cima do perfil que o Leetify deixou público. Não é o ranking daqui.</p>
+  <h2>Do perfil público</h2>
+  <p class="note">A fórmula da matilha em cima do que o Leetify deixou público. Não entra no ranking daqui.</p>
   {{range .Pro.Rows}}
   <article class="card">
     <h3>{{.Name}}</h3>
-    <p class="score">{{.Value}}<small>nota do perfil, fórmula BNF 1.0</small></p>
+    <p class="score">{{.Value}}<small>do perfil, fórmula BNF 1.0</small></p>
     <p class="meta">Base {{.Base}}{{if .Volume}} · volume {{.Volume}}{{end}}{{if .Penalty}} · sem Premier {{.Penalty}}{{end}}</p>
     <div class="table-wrap">
       <table class="formula">

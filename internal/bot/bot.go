@@ -129,7 +129,7 @@ var commands = []Command{
 	{"partidas", "Últimas partidas da matilha"},
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
-	{"postar", "Postar a última dupla neste chat"},
+	{"postar", "Mostrar a última dupla aqui"},
 	{"fato", "Um fun fact da matilha"},
 	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
 	{"assinar", "Receber os avisos automáticos neste chat"},

@@ -52,7 +52,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 		t.Fatalf("só a partida com 3 avisa sozinha: %+v", parties)
 	}
 	text := parties[0].Text
-	for _, want := range []string{"Melhor da partida", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo", "Jogada da partida", "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4", "AWP 4K on a Force Buy"} {
+	for _, want := range []string{"O melhor do mapa", "<b>Alfa</b>", "ACE de <b>Bravo</b>", "https://x/partida/trio-novo", "O clipe:", "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4", "AWP 4K on a Force Buy"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("faltou %q em %s", want, text)
 		}
@@ -65,10 +65,10 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	}
 
 	dupla, msg := PostarDupla(v, "", t1, "https://x", party.Padrao())
-	if msg != "" || !strings.Contains(dupla.Text, "Melhor da partida") || !strings.Contains(dupla.Text, "https://x/partida/dupla-nova") || !strings.Contains(dupla.Key, "dupla-nova") {
+	if msg != "" || !strings.Contains(dupla.Text, "O melhor do mapa") || !strings.Contains(dupla.Text, "https://x/partida/dupla-nova") || !strings.Contains(dupla.Key, "dupla-nova") {
 		t.Fatalf("pedido da dupla: %q %s", msg, dupla.Text)
 	}
-	if strings.Contains(dupla.Text, "Jogada da partida") {
+	if strings.Contains(dupla.Text, "O clipe:") {
 		t.Fatalf("dupla sem clipe não leva frase vazia: %s", dupla.Text)
 	}
 	if _, msg := PostarDupla(v, "sozinho-1", t1, "https://x", party.Padrao()); !strings.Contains(msg, "não") {
@@ -79,7 +79,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	}
 
 	sem := partyText(v, feedCom(v, "trio-novo"), "https://x", false)
-	if strings.Contains(sem, "Melhor da partida") || strings.Contains(sem, "ACE de") || !strings.Contains(sem, "Jogada da partida") || !strings.Contains(sem, "/partida/trio-novo") {
+	if strings.Contains(sem, "O melhor do mapa") || strings.Contains(sem, "ACE de") || !strings.Contains(sem, "O clipe:") || !strings.Contains(sem, "/partida/trio-novo") {
 		t.Fatalf("destaque desligado: %s", sem)
 	}
 }
@@ -103,13 +103,13 @@ func TestPostarSoNoChatAssinado(t *testing.T) {
 	b.handle(ctx, Update{Message: &Message{MessageID: 3, Chat: Chat{ID: -100, Type: "group"}, From: &User{ID: 1}, Text: "/postar"}})
 	b.handle(ctx, Update{Message: &Message{MessageID: 4, Chat: Chat{ID: -9, Type: "group"}, From: &User{ID: 1}, Text: "/postar"}})
 	ok := ft.sentTo(-100)
-	if len(ok) != 1 || !strings.Contains(ok[0], "Melhor da partida") || !strings.Contains(ok[0], "https://x/partida/dupla-cmd") {
+	if len(ok) != 1 || !strings.Contains(ok[0], "O melhor do mapa") || !strings.Contains(ok[0], "https://x/partida/dupla-cmd") {
 		t.Fatalf("grupo assinado: %q", ok)
 	}
 	ft.mu.Lock()
 	var kb string
 	for _, m := range ft.sent {
-		if strings.Contains(fmt.Sprint(m["text"]), "Melhor da partida") {
+		if strings.Contains(fmt.Sprint(m["text"]), "O melhor do mapa") {
 			kb = fmt.Sprint(m["reply_markup"])
 		}
 	}
@@ -118,7 +118,7 @@ func TestPostarSoNoChatAssinado(t *testing.T) {
 		t.Fatalf("botão: %s", kb)
 	}
 	fora := ft.sentTo(-9)
-	if len(fora) != 1 || !strings.Contains(fora[0], "/assinar") || strings.Contains(fora[0], "Melhor da partida") {
+	if len(fora) != 1 || !strings.Contains(fora[0], "/assinar") || strings.Contains(fora[0], "O melhor do mapa") {
 		t.Fatalf("chat de fora: %q", fora)
 	}
 }
@@ -143,7 +143,7 @@ func TestNomeDaMatilhaNoDestaque(t *testing.T) {
 		Players: []stats.FeedPlayer{{ID: "1", Kills: 10, Deaths: 12, Rating: &r1}, {ID: "2", Kills: 8, Deaths: 14, Rating: &r2}, {ID: "3", Kills: 4, Deaths: 15}}}
 	v.ByID["3"] = &stats.Player{ID: "3", Name: "Charlie"}
 	got := partyText(v, it, "https://x", true)
-	if strings.Contains(got, "steam_alfa") || strings.Contains(got, "steam_bravo") || strings.Contains(got, "persona-") || !strings.Contains(got, "Melhor da partida: <b>Visita</b>") || !strings.Contains(got, "Alfa") {
+	if strings.Contains(got, "steam_alfa") || strings.Contains(got, "steam_bravo") || strings.Contains(got, "persona-") || !strings.Contains(got, "O melhor do mapa foi <b>Visita</b>") || !strings.Contains(got, "Alfa") {
 		t.Fatalf("nome: %s", got)
 	}
 }

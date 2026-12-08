@@ -15,9 +15,9 @@ import (
 
 const (
 	// MatchGaps é o que a conta de uma partida deixa de fora de propósito.
-	MatchGaps = "Ficou de fora o que a fórmula pede do perfil e esta partida não traz: Premier, Premier Peak, Aim, Utility, Positioning, sequência e winrate de carreira. Flashbangs Leading to Kill também ficou de fora: a partida manda uma contagem e a régua é a do perfil, então não converti. Sem o total de partidas do Leetify não há bônus de volume. A punição de 30 por sem Premier não entra nesta conta, porque ela é da partida e não da Nota do Grupo."
+	MatchGaps = "Premier, Premier Peak, Aim, Utility, Positioning, sequência e winrate de carreira ficam de fora. A fórmula pede isso do perfil, e este mapa não traz. Flashbangs Leading to Kill também fica de fora: a partida manda uma contagem, a régua é a do perfil, e as duas medidas não se misturam. Sem o total de partidas do Leetify não tem bônus de volume. Os 30 pontos de quem está sem Premier também não entram. Essa conta é do mapa, e a punição é da Nota do Grupo."
 	// ProfileGaps é o que uma consulta só do perfil não alcança.
-	ProfileGaps = "HLTV Rating e Multikills ficaram de fora: a fórmula soma as partidas, e esta página faz uma consulta só, a do perfil. O resto segue a fórmula da matilha, inclusive o bônus de volume e os 30 pontos a menos de quem está sem Premier. Não é o ranking da matilha."
+	ProfileGaps = "HLTV Rating e Multikills ficam de fora. A fórmula soma as partidas, e aqui a consulta é só a do perfil. O resto é a fórmula da matilha, com o bônus de volume e os 30 pontos a menos de quem está sem Premier."
 )
 
 // MatchNote é a conta de um jogador dentro de uma partida do Leetify.

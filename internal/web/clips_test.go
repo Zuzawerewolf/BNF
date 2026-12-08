@@ -86,7 +86,7 @@ func TestEncaminharAbreABot(t *testing.T) {
 	if !strings.Contains(body, href) || strings.Contains(body, "t.me/share/url") || strings.Contains(body, "%253A") {
 		t.Fatal("o Encaminhar ainda manda texto em vez de abrir a bot")
 	}
-	if !strings.Contains(body, "abre a bot uma vez") {
+	if !strings.Contains(body, "abre a Perfeitinha uma vez") {
 		t.Fatal("a página não diz que é preciso abrir a bot")
 	}
 }

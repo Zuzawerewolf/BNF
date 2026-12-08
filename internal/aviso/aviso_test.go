@@ -39,7 +39,7 @@ func TestPaginaGravaENaoAbreSemSegredo(t *testing.T) {
 	h := Novo("segredo-de-teste", path)
 	res := httptest.NewRecorder()
 	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/", nil))
-	if !strings.Contains(res.Body.String(), "Segredo") {
+	if !strings.Contains(res.Body.String(), "Senha") {
 		t.Fatal("tinha que pedir o segredo")
 	}
 	req := httptest.NewRequest(http.MethodPost, "/entrar", strings.NewReader("segredo=errado"))

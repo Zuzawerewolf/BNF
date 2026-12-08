@@ -17,15 +17,15 @@ func (s *Site) serveSugestao(w http.ResponseWriter, r *http.Request) {
 		d := pageData{SuggestOK: r.URL.Query().Get("ok") == "1"}
 		switch r.URL.Query().Get("e") {
 		case "vazia":
-			d.SuggestErr = "Escreve a sugestão antes de enviar."
+			d.SuggestErr = "Faltou a ideia."
 		case "grande":
-			d.SuggestErr = "Cabe em 800 caracteres."
+			d.SuggestErr = "Passou de 800 caracteres."
 		case "calma":
 			d.SuggestErr = "Calma, tenta de novo daqui a pouco."
 		case "off":
-			d.SuggestErr = "A caixa está desligada agora."
+			d.SuggestErr = "A caixa tá desligada agora."
 		case "ruim":
-			d.SuggestErr = "Não consegui guardar. Tenta de novo."
+			d.SuggestErr = "Não deu pra guardar. Tenta de novo."
 		}
 		s.renderSugestao(w, r, d, http.StatusOK)
 	case http.MethodPost:
@@ -81,8 +81,8 @@ func (s *Site) postSugestao(w http.ResponseWriter, r *http.Request) {
 func (s *Site) renderSugestao(w http.ResponseWriter, r *http.Request, d pageData, status int) {
 	d.Now = time.Now().UTC()
 	d.CSS, d.JS, d.BaseURL, d.Bot = s.cssPath, s.jsPath, s.BaseURL, s.Bot
-	d.Path, d.Nav, d.Title = "/sugestao", "home", "Sugestão"
-	d.Desc = "Manda uma ideia para a matilha. O Zuza lê e leva para votação."
+	d.Path, d.Nav, d.Title = "/sugestao", "home", "Ideia pra matilha"
+	d.Desc = "O Zuza lê no PC e leva pra galera votar."
 	body, err := s.render("sugestao", d)
 	if err != nil {
 		if s.Log != nil {

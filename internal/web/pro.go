@@ -70,13 +70,13 @@ func (s *Site) servePro(w http.ResponseWriter, r *http.Request) {
 func (s *Site) postPro(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<12)
 	if err := r.ParseForm(); err != nil {
-		s.renderPro(w, r, &proView{Err: "Não entendi o formulário."}, http.StatusBadRequest)
+		s.renderPro(w, r, &proView{Err: "O formulário chegou quebrado."}, http.StatusBadRequest)
 		return
 	}
 	q := strings.TrimSpace(r.FormValue("q"))
 	view := &proView{Query: q}
 	if len(q) > 300 {
-		view.Err = "Esse texto é longo demais para ser um link ou um id."
+		view.Err = "Passou de 300 caracteres. Cola o link ou o Steam64."
 		s.renderPro(w, r, view, http.StatusBadRequest)
 		return
 	}
@@ -87,7 +87,7 @@ func (s *Site) postPro(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Leetify == nil {
-		view.Err = "A consulta ao Leetify está desligada neste processo."
+		view.Err = "O Leetify tá desligado aqui agora."
 		s.renderPro(w, r, view, http.StatusServiceUnavailable)
 		return
 	}
@@ -115,7 +115,7 @@ func (s *Site) postPro(w http.ResponseWriter, r *http.Request) {
 			view.Rows = append(view.Rows, rowFrom(n.Name, n.Steam, n.Team, n.Kills, n.Deaths, n.Score))
 		}
 		if len(view.Rows) == 0 {
-			view.Err = "A partida veio sem jogador."
+			view.Err = "O Leetify mandou a partida sem jogador."
 			s.renderPro(w, r, view, http.StatusBadGateway)
 			return
 		}
@@ -207,8 +207,8 @@ func proStatus(err error) int {
 func (s *Site) renderPro(w http.ResponseWriter, r *http.Request, v *proView, status int) {
 	d := pageData{
 		Now: time.Now().UTC(), CSS: s.cssPath, JS: s.jsPath, BaseURL: s.BaseURL, Bot: s.Bot,
-		Path: "/pro", Nav: "pro", Title: "Nota de pro",
-		Desc: "Como a Nota do Grupo do BNF ficaria numa partida de pro ou num perfil público do Leetify. Não é o ranking da matilha.",
+		Path: "/pro", Nav: "pro", Title: "Nota numa partida de pro",
+		Desc: "A Nota do Grupo do BNF numa partida de pro ou num perfil público do Leetify. Fica fora do ranking da matilha.",
 		Pro:  v,
 	}
 	body, err := s.render("pro", d)
