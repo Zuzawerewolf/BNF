@@ -218,7 +218,10 @@ func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int
 		base["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
 	send := func(method string, p map[string]any) (int64, error) {
-		var msg Message
+		// Só o id. O resto da mensagem (foto, duração) não pode fazer a resposta perder o número.
+		var msg struct {
+			MessageID int64 `json:"message_id"`
+		}
 		err := t.call(ctx, method, p, &msg)
 		return msg.MessageID, err
 	}

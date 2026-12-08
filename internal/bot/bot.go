@@ -499,14 +499,14 @@ func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float
 		msgs[id] = mid
 	}
 	b.mu.Unlock()
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
 	who := ""
 	if steam != "" {
-		b.mu.Lock()
-		v := b.view
-		b.mu.Unlock()
 		who = b.who(v, steam)
 	}
-	legenda := jogadaLegenda(who, title, raw)
+	legenda := jogadaLegenda(who, title, raw, resultadoDaPartida(v, match))
 	for _, id := range chats {
 		b.sendOut(ctx, id, Out{Text: legenda, Video: raw}, msgs[fmt.Sprint(id)])
 	}

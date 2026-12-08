@@ -11,6 +11,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
+	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
 // linha é alguém na partida, da matilha ou de fora, já com o nome que o aviso pode citar.
@@ -291,15 +292,54 @@ func marcarJogada(e *Event, c allstar.Clip) {
 	e.ClipSteam = c.SteamID
 }
 
-func jogadaLegenda(who, title, raw string) string {
+func jogadaLegenda(who, title, raw, resultado string) string {
 	if title == "" {
 		title = "a jogada"
 	}
-	head := "Jogada da partida"
+	var b strings.Builder
+	b.WriteString("Jogada da partida: ")
+	b.WriteString(esc(title))
 	if who != "" {
-		head += ", " + who
+		b.WriteString("\n")
+		b.WriteString(who)
+		b.WriteString(" foi o alfa dessa.")
 	}
-	return head + ": " + esc(title) + "\n" + esc(raw)
+	if resultado != "" {
+		b.WriteString("\n")
+		b.WriteString(resultado)
+	}
+	b.WriteString("\n")
+	b.WriteString(esc(raw))
+	return b.String()
+}
+
+func resultadoDaPartida(v *stats.View, match string) string {
+	if v == nil || match == "" {
+		return ""
+	}
+	var it *stats.FeedItem
+	for i := range v.Feed {
+		if v.Feed[i].MatchID == match {
+			it = &v.Feed[i]
+			break
+		}
+	}
+	if it == nil {
+		return ""
+	}
+	como := "jogou"
+	switch it.Outcome {
+	case "win":
+		como = "ganhou"
+	case "loss":
+		como = "perdeu"
+	case "tie":
+		como = "empatou"
+	}
+	if it.Map == "" {
+		return fmt.Sprintf("A matilha %s %d a %d.", como, it.MyScore, it.TheirScore)
+	}
+	return fmt.Sprintf("A matilha %s %d a %d na %s.", como, it.MyScore, it.TheirScore, esc(web.MapName(it.Map)))
 }
 
 func clipsDoView(v *stats.View) []allstar.Clip {

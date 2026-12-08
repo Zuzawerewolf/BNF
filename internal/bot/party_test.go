@@ -198,7 +198,7 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 		}
 	}
 	ft.mu.Unlock()
-	if videos != 1 || !strings.Contains(caption, "Jogada da partida") || !strings.Contains(caption, best) || strings.Contains(caption, "outro.mp4") {
+	if videos != 1 || !strings.Contains(caption, "Jogada da partida") || !strings.Contains(caption, "Alfa") || !strings.Contains(caption, "foi o alfa dessa") || !strings.Contains(caption, "A matilha ganhou 13 a 7 na Ancient") || !strings.Contains(caption, best) || strings.Contains(caption, "outro.mp4") {
 		t.Fatalf("vídeos=%d legenda=%s", videos, caption)
 	}
 	if reply == 0 || reply != aviso {
@@ -255,7 +255,8 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 		if m["_video"] != true || fmt.Sprint(m["video"]) != best {
 			continue
 		}
-		atrasada = strings.Contains(fmt.Sprint(m["caption"]), "Jogada da partida")
+		cap := fmt.Sprint(m["caption"])
+		atrasada = strings.Contains(cap, "Jogada da partida") && strings.Contains(cap, "Alfa") && strings.Contains(cap, "foi o alfa dessa") && strings.Contains(cap, "ganhou 13 a 5 na Anubis")
 		if rp, ok := m["reply_parameters"].(map[string]any); ok && rp["message_id"] != nil {
 			respondeu = true
 		}
