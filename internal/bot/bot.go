@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/mix"
+	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
@@ -26,6 +28,8 @@ const maxEventsPerMessage = 6
 type Bot struct {
 	TG        *Telegram
 	StatePath string
+	// AvisoPath é o aviso.json. Vazio usa o mesmo diretório do estado.
+	AvisoPath string
 	Site      string
 	Log       *slog.Logger
 	// Subs guarda os clipes mandados à mão. Sem ele o envio fica desligado.
@@ -122,6 +126,7 @@ var commands = []Command{
 	{"partidas", "Últimas partidas da matilha"},
 	{"mapas", "Onde a matilha ganha e onde apanha"},
 	{"dupla", "As duplas que mais ganham juntas"},
+	{"postar", "Postar a última dupla neste chat"},
 	{"fato", "Um fun fact da matilha"},
 	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
@@ -231,7 +236,7 @@ func sleep(ctx context.Context, d time.Duration) bool {
 func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
-	events := Diff(v, b.state, now, b.Site)
+	events := DiffCom(v, b.state, now, b.Site, party.Load(b.avisoPath()))
 	weeks := b.claimWeek(v, now)
 	callChats, playing := b.claimMixCall(v, now)
 	bans := b.claimBans(v, now)
@@ -290,6 +295,35 @@ func (b *Bot) SendTeamInvite(ctx context.Context) {
 	for _, id := range chats {
 		b.sendOut(ctx, id, o, 0)
 	}
+}
+
+func (b *Bot) avisoPath() string {
+	if b.AvisoPath != "" {
+		return b.AvisoPath
+	}
+	if b.StatePath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(b.StatePath), "aviso.json")
+}
+
+// cmdPostar publica, no chat que pediu, o aviso de uma dupla. O automático continua em 3 ou mais.
+func (b *Bot) cmdPostar(ctx context.Context, m *Message, arg string) {
+	b.mu.Lock()
+	_, ok := b.state.Chats[m.Chat.ID]
+	v := b.view
+	cfg := party.Load(b.avisoPath())
+	b.mu.Unlock()
+	if !ok {
+		b.send(ctx, m.Chat.ID, "Eu só posto a dupla nos chats que pediram /assinar.", m.MessageID)
+		return
+	}
+	ev, msg := PostarDupla(v, arg, time.Now().UTC(), b.Site, cfg)
+	if msg != "" {
+		b.send(ctx, m.Chat.ID, msg, m.MessageID)
+		return
+	}
+	b.sendOut(ctx, m.Chat.ID, Out{Text: ev.Text, Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}, m.MessageID)
 }
 
 func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
@@ -421,6 +455,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		if text := b.cmdEuSou(ctx, m.Chat, m.From, arg, v, nil); text != "" {
 			b.send(ctx, m.Chat.ID, text, m.MessageID)
 		}
+		return
+	case "postar":
+		b.cmdPostar(ctx, m, arg)
 		return
 	case "clips":
 		steam := ""

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
@@ -68,7 +69,13 @@ func (s *State) prune(now time.Time) {
 
 // Diff compara a visão nova com o que já foi anunciado e devolve o que vale aviso.
 // Na primeira vez só registra o estado, para não despejar o histórico inteiro no grupo.
+// O limiar de fábrica é 3 pessoas da matilha.
 func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
+	return DiffCom(v, s, now, site, party.Padrao())
+}
+
+// DiffCom é o Diff com a config que a página da VPN gravou.
+func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Config) []Event {
 	var out []Event
 	link := func(p *stats.Player) string {
 		return fmt.Sprintf(` <a href="%s/player/%s">ver</a>`, site, p.ID)
@@ -173,10 +180,15 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 				emit(key, 2, fill(pick(memeBomb, key), p.Name, web.MapName(it.Map), fmt.Sprint(fp.Kills))+link(p), 0)
 			}
 		}
-		if len(it.Players) >= 3 {
+		if len(it.Players) >= cfg.AutoMin() {
 			who = v.ByID[it.Players[0].ID]
+			if top, ok := melhorLinha(linhasDaMatilha(v, it)); ok {
+				if p := v.ByID[top.id]; p != nil {
+					who = p
+				}
+			}
 			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
-			emit(key, 2, partyText(v, it, site), 0)
+			emit(key, 2, partyText(v, it, site, cfg.Destaques), 0)
 			if it.MatchID != "" && len(out) > 0 && out[len(out)-1].Key == key {
 				out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
 			}
@@ -188,13 +200,17 @@ func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 	return out
 }
 
-func partyText(v *stats.View, it stats.FeedItem, site string) string {
+func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) string {
 	names := make([]string, 0, len(it.Players))
 	for _, fp := range it.Players {
 		names = append(names, "<b>"+esc(v.ByID[fp.ID].Name)+"</b>")
 	}
 	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
-	top := v.ByID[it.Players[0].ID]
+	top, ok := melhorLinha(linhasDaMatilha(v, it))
+	if !ok {
+		p := v.ByID[it.Players[0].ID]
+		top = linha{nome: p.Name, kills: it.Players[0].Kills, deaths: it.Players[0].Deaths}
+	}
 	ot := it.MyScore+it.TheirScore > 24
 	list := partyTie
 	switch {
@@ -211,13 +227,25 @@ func partyText(v *stats.View, it stats.FeedItem, site string) string {
 		"{who}", who,
 		"{map}", esc(web.MapName(it.Map)),
 		"{score}", fmt.Sprintf("%d a %d", it.MyScore, it.TheirScore),
-		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.Name), it.Players[0].Kills, it.Players[0].Deaths),
+		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.nome), top.kills, top.deaths),
 	).Replace(pick(list, it.MatchID))
+	if destaques {
+		if extra := textoDestaque(v, it); extra != "" {
+			line += "\n" + extra
+		}
+	}
 	kd := make([]string, 0, len(it.Players))
 	for _, fp := range it.Players {
 		kd = append(kd, fmt.Sprintf("%s %d/%d", esc(v.ByID[fp.ID].Name), fp.Kills, fp.Deaths))
 	}
 	line += "\n" + strings.Join(kd, " · ")
+	if c, ok := clipDaPartida(v, it); ok {
+		titulo := c.Title
+		if titulo == "" {
+			titulo = "ver a jogada"
+		}
+		line += "\nJogada da partida: <a href=\"" + esc(c.URL) + "\">" + esc(titulo) + "</a>"
+	}
 	if it.MatchID != "" {
 		line += fmt.Sprintf("\n📊 <a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}

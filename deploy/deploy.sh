@@ -42,11 +42,12 @@ flock -n 9 || { echo "outro deploy em andamento"; exit 0; }
 git -C "$SRC" fetch -q origin "$BNF_BRANCH"
 remote=$(git -C "$SRC" rev-parse "origin/$BNF_BRANCH")
 running=$(docker ps --filter label=bnf.app=1 --format '{{.Label "bnf.rev"}}' | head -1)
+tag="bnf-site:${remote:0:12}"
 if [ "${1:-}" != "--force" ] && [ "$remote" = "$running" ]; then
+  aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
   exit 0
 fi
 git -C "$SRC" checkout -q --detach "$remote"
-tag="bnf-site:${remote:0:12}"
 echo "construindo $tag"
 docker build -q -t "$tag" "$SRC" >/dev/null
 
@@ -95,6 +96,80 @@ for c in $old; do
   docker stop -t 20 "$c" >/dev/null && docker rm "$c" >/dev/null
 done
 echo "no ar: $new (${remote:0:12})"
+aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
 
 # Guarda as 3 imagens mais novas para rollback rápido; bnf-site:net fica.
 docker images bnf-site --format '{{.Tag}}' | grep -vx net | tail -n +4 | sed 's/^/bnf-site:/' | xargs -r docker rmi >/dev/null 2>&1 || true
+
+# aviso_ip é o endereço da VPN da casa, ou o da interface WireGuard wg*.
+# wt0 e tailscale ficam de fora: é por ali que o site público sai.
+aviso_ip() {
+  local ip dev
+  ip=$(ip -4 -o addr show | awk '$4 ~ /^10\.147\.18\./ { split($4,a,"/"); print a[1]; exit }')
+  if [ -n "$ip" ]; then
+    printf '%s\n' "$ip"
+    return 0
+  fi
+  ip=$(ip -4 -o addr show | awk '$2 ~ /^wg/ { split($4,a,"/"); print a[1]; exit }')
+  if [ -n "$ip" ]; then
+    printf '%s\n' "$ip"
+    return 0
+  fi
+  return 1
+}
+
+aviso_segredo() {
+  if ! grep -q '^AVISO_SEGREDO=.' "$ENV_FILE"; then
+    (umask 077; printf 'AVISO_SEGREDO=%s\n' "$(openssl rand -base64 32)" >> "$ENV_FILE")
+    chmod 600 "$ENV_FILE"
+  fi
+}
+
+# aviso_sobe publica a página só no IP da VPN. Não mexe no container do site.
+aviso_sobe() {
+  local tag="$1" ip sec cur_img cur_ip running ok
+  ip=$(aviso_ip || true)
+  if [ -z "$ip" ]; then
+    echo "aviso: sem IP em 10.147.18.0/24 nem em wg*; UI não publicada"
+    return 0
+  fi
+  aviso_segredo
+  cur_img=$(docker inspect -f '{{.Config.Image}}' bnf-aviso 2>/dev/null || true)
+  cur_ip=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' bnf-aviso 2>/dev/null | sed -n 's/^AVISO_IP=//p' || true)
+  running=$(docker inspect -f '{{.State.Running}}' bnf-aviso 2>/dev/null || echo false)
+  if [ "$cur_img" = "$tag" ] && [ "$cur_ip" = "$ip" ] && [ "$running" = "true" ]; then
+    return 0
+  fi
+  sec=$(mktemp)
+  chmod 600 "$sec"
+  grep '^AVISO_SEGREDO=' "$ENV_FILE" > "$sec"
+  docker rm -f bnf-aviso >/dev/null 2>&1 || true
+  docker run -d --name bnf-aviso --network host \
+    --label bnf.aviso=1 \
+    "${HARDEN[@]}" \
+    --memory 64m --pids-limit 64 \
+    --env-file "$sec" \
+    -e AVISO_IP="$ip" -e AVISO_PORT=8791 -e DATA_DIR=/data -e "HEALTH_LISTEN=${ip}:8791" \
+    -v "$STATE:/data" \
+    "$tag" -aviso >/dev/null
+  rm -f "$sec"
+  ok=0
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 2 "http://${ip}:8791/healthz" >/dev/null; then
+      ok=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$ok" != 1 ]; then
+    echo "aviso: a UI não ficou de pé; o site segue no ar" >&2
+    docker logs --tail 20 bnf-aviso >&2 || true
+    return 1
+  fi
+  if ss -lnt | grep -E '0\.0\.0\.0:8791|\[::\]:8791' >/dev/null; then
+    echo "aviso escutou fora da VPN; desligando" >&2
+    docker rm -f bnf-aviso >/dev/null
+    return 1
+  fi
+  echo "aviso na VPN ${ip}:8791"
+}

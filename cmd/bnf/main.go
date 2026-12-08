@@ -57,6 +57,14 @@ func main() {
 		stop()
 		return
 	}
+	if *modoAviso {
+		log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		if err := runAviso(log); err != nil {
+			log.Error("aviso encerrando", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if err := run(log, listen); err != nil {

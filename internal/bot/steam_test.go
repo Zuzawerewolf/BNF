@@ -90,8 +90,8 @@ func TestFactTextIsNotForced(t *testing.T) {
 func TestPartyTextLinksTheMatch(t *testing.T) {
 	v := &stats.View{ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Toberal"}, "2": {ID: "2", Name: "Kiwa"}}}
 	got := partyText(v, stats.FeedItem{MatchID: "abc-123", Map: "de_cache", Outcome: "loss", MyScore: 11, TheirScore: 13,
-		Players: []stats.FeedPlayer{{ID: "1", Kills: 20, Deaths: 15}, {ID: "2", Kills: 12, Deaths: 18}}}, "https://x")
-	if !strings.Contains(got, "https://x/partida/abc-123") || !strings.Contains(got, "https://leetify.com/app/match-details/abc-123") || !strings.Contains(got, "Toberal 20/15 · Kiwa 12/18") {
+		Players: []stats.FeedPlayer{{ID: "1", Kills: 20, Deaths: 15}, {ID: "2", Kills: 12, Deaths: 18}}}, "https://x", true)
+	if !strings.Contains(got, "https://x/partida/abc-123") || !strings.Contains(got, "https://leetify.com/app/match-details/abc-123") || !strings.Contains(got, "Toberal 20/15 · Kiwa 12/18") || !strings.Contains(got, "Melhor da partida") || !strings.Contains(got, "<b>Toberal</b>") {
 		t.Fatalf("party: %s", got)
 	}
 }
@@ -99,13 +99,13 @@ func TestPartyTextLinksTheMatch(t *testing.T) {
 func TestPartyTextVariants(t *testing.T) {
 	v := &stats.View{ByID: map[string]*stats.Player{"1": {ID: "1", Name: "Toberal"}, "2": {ID: "2", Name: "Kiwa"}}}
 	pl := []stats.FeedPlayer{{ID: "1", Kills: 30, Deaths: 20}, {ID: "2", Kills: 10, Deaths: 20}}
-	ot := partyText(v, stats.FeedItem{MatchID: "x1", Map: "de_nuke", Outcome: "win", MyScore: 16, TheirScore: 14, Players: pl}, "https://x")
+	ot := partyText(v, stats.FeedItem{MatchID: "x1", Map: "de_nuke", Outcome: "win", MyScore: 16, TheirScore: 14, Players: pl}, "https://x", true)
 	if !strings.Contains(ot, "OT") && !strings.Contains(ot, "overtime") {
 		t.Fatalf("vitória no OT sem falar de OT: %s", ot)
 	}
 	seen := map[string]bool{}
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		got := partyText(v, stats.FeedItem{MatchID: id, Map: "de_nuke", Outcome: "loss", MyScore: 9, TheirScore: 13, Players: pl}, "https://x")
+		got := partyText(v, stats.FeedItem{MatchID: id, Map: "de_nuke", Outcome: "loss", MyScore: 9, TheirScore: 13, Players: pl}, "https://x", true)
 		if strings.ContainsAny(strings.Split(got, "\n")[0], "{}") {
 			t.Fatalf("texto com chave sobrando: %s", got)
 		}

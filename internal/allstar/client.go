@@ -31,6 +31,10 @@ type Clip struct {
 	Views     int       `json:"views"`
 	Duration  int       `json:"duration"`
 	CreatedAt time.Time `json:"created_at"`
+	// PlayedAt é a hora da partida no Allstar, quando a consulta traz moment.match.
+	PlayedAt time.Time `json:"played_at,omitzero"`
+	// Match é o id da partida da matilha, quando já ligamos o clipe a ela.
+	Match string `json:"match,omitempty"`
 	// Play é a nota da jogada: kills, clutch e headshot. Sem view e sem bônus de gravação.
 	Play float64 `json:"play,omitempty"`
 	// Tags marca o tipo da jogada (ace, teamkill, knife). O título também entra na hora de mostrar.
@@ -68,6 +72,7 @@ const clipsQuery = `query ($ids: [String!]!, $after: String) {
       thumbnailUrl(style: STANDARD)
       playerGameIdentifier
       createdAt
+      moment { match { matchPlayedAt } }
     }
     pageInfo { hasNextPage endCursor }
   }
@@ -151,6 +156,11 @@ func (c *Client) pageQuery(ctx context.Context, query string, vars map[string]an
 					Thumb     string  `json:"thumbnailUrl"`
 					SteamID   string  `json:"playerGameIdentifier"`
 					CreatedAt string  `json:"createdAt"`
+					Moment    struct {
+						Match struct {
+							PlayedAt string `json:"matchPlayedAt"`
+						} `json:"match"`
+					} `json:"moment"`
 					Breakdown []struct {
 						Key   string  `json:"key"`
 						Score float64 `json:"score"`
@@ -184,7 +194,8 @@ func (c *Client) pageQuery(ctx context.Context, query string, vars map[string]an
 		out.nodes = append(out.nodes, Clip{
 			ID: n.ID, Title: title, SteamID: n.SteamID, URL: n.URL, Thumb: n.Thumb,
 			Views: n.Views, Duration: int(n.Duration + 0.5), CreatedAt: parseTime(n.CreatedAt),
-			Play: playScore(n.Breakdown), Tags: TagsFrom(title),
+			PlayedAt: parseTime(n.Moment.Match.PlayedAt),
+			Play:     playScore(n.Breakdown), Tags: TagsFrom(title),
 		})
 	}
 	return out, nil

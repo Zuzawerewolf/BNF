@@ -72,6 +72,7 @@ const weekQuery = `query ($ids: [String!]!, $after: String, $since: ISO8601DateT
       thumbnailUrl(style: STANDARD)
       playerGameIdentifier
       createdAt
+      moment { match { matchPlayedAt } }
       scoreBreakdown { key score }
     }
     pageInfo { hasNextPage endCursor }
