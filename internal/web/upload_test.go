@@ -14,6 +14,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
+	"github.com/Zuzawerewolf/BNF/internal/views"
 )
 
 func uploadSite(t *testing.T) (*Site, *subs.Store) {
@@ -167,7 +168,7 @@ func TestLatestClipsAreInTheGrid(t *testing.T) {
 	if !strings.Contains(body, `href="#c-novo1"`) || !strings.Contains(body, `id="c-novo1"`) {
 		t.Fatal("o clip da lista de últimos tem que estar na grade, senão o link não leva a lugar nenhum")
 	}
-	if strings.Count(body, `id="c-best1"`) != 1 {
+	if strings.Count(body, ` id="c-best1"`) != 1 {
 		t.Fatal("clip repetido na grade")
 	}
 }
@@ -186,5 +187,46 @@ func TestReadOnlyReplicaKeepsNothing(t *testing.T) {
 	}
 	if n := len(st.List()); n != 0 {
 		t.Fatalf("a réplica guardou %d clipes", n)
+	}
+}
+
+func TestSiteViews(t *testing.T) {
+	s := site(t)
+	vs, err := views.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Views = vs
+	snap := fake.New(now).Snapshot(now)
+	snap.Clips = []allstar.Clip{{ID: "ok", Title: "Ace", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/a.mp4", CreatedAt: now, Views: 7}}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(s, "GET", "/clips").Body.String(); !strings.Contains(body, "0 views no site") || !strings.Contains(body, `data-ckey="c-ok"`) {
+		t.Fatal("o card tinha que mostrar o contador do site")
+	}
+	hit := func(path, ip string) int {
+		r := httptest.NewRequest("POST", path, nil)
+		r.Header.Set("CF-Connecting-IP", ip)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w.Code
+	}
+	if hit("/v/c-ok", "1.1.1.1") != 204 || hit("/v/c-ok", "1.1.1.1") != 204 || hit("/v/c-ok", "2.2.2.2") != 204 {
+		t.Fatal("view de clip que existe tinha que voltar 204")
+	}
+	if hit("/v/c-naoexiste", "1.1.1.1") != 404 || get(s, "GET", "/v/c-ok").Code != 405 {
+		t.Fatal("clip que não existe ou GET não contam")
+	}
+	if vs.Count("c-ok") != 2 {
+		t.Fatalf("views = %d, queria 2 (o mesmo endereço conta uma vez)", vs.Count("c-ok"))
+	}
+	s.Refresh()
+	body := get(s, "GET", "/clips").Body.String()
+	if !strings.Contains(body, "2 views no site") || !strings.Contains(body, `data-views="9"`) {
+		t.Fatal("a página refeita tinha que mostrar as views novas e somar com as do Allstar na ordem")
+	}
+	if c := get(s, "GET", "/clips").Header().Get("Content-Security-Policy"); !strings.Contains(c, "connect-src 'self'") {
+		t.Fatalf("CSP sem connect-src: %s", c)
 	}
 }

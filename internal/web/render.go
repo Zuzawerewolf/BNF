@@ -83,7 +83,9 @@ type pageData struct {
 	Mine []allstar.Clip
 
 	// Subs são os clipes mandados à mão; MineSubs, os da pessoa da página.
-	Subs     []subs.Clip
+	Subs []subs.Clip
+	// Seen é quantas vezes cada clip foi tocado no site, pela chave c-<id> ou m-<id>.
+	Seen     map[string]int
 	MineSubs []subs.Clip
 	Upload   bool
 	BotLink  string
@@ -181,6 +183,9 @@ func mixState(st string) string {
 	}
 	return st
 }
+
+// SiteViews é quantas vezes o clip foi tocado aqui no site.
+func (d pageData) SiteViews(key string) int { return d.Seen[key] }
 
 // SubWho é o nome de quem fez a jogada de um clipe manual.
 func (d pageData) SubWho(c subs.Clip) string {

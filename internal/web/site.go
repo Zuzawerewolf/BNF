@@ -31,6 +31,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/suggest"
+	"github.com/Zuzawerewolf/BNF/internal/views"
 )
 
 //go:embed templates/*.html
@@ -43,7 +44,7 @@ const (
 	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
-	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://community.fastly.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://community.fastly.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -90,6 +91,8 @@ type Site struct {
 	Marking bool
 	// Subs são os clipes mandados à mão; sem ele o formulário fica desligado.
 	Subs *subs.Store
+	// Views conta os plays de cada clip no site; sem ele o contador fica desligado.
+	Views *views.Store
 	// Mixes são os mixes marcados no grupo; sem ele as páginas de mix somem.
 	Mixes *mix.Store
 	// TGPhotoDir tem as fotos do Telegram de quem jogou mix sem Steam ligada.
@@ -112,6 +115,7 @@ type Site struct {
 	ready   atomic.Bool
 	updated atomic.Int64
 	view    atomic.Pointer[stats.View]
+	seenSig atomic.Int64
 	upd     sync.Mutex
 	proHit  limiter
 	ideaHit limiter
@@ -229,6 +233,10 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	if s.Subs != nil {
 		base.Subs = s.Subs.List()
 		base.Upload = true
+	}
+	if s.Views != nil {
+		base.Seen = s.Views.Snapshot()
+		s.seenSig.Store(sigOf(base.Seen))
 	}
 	var jobs []pageJob
 	add := func(p, name string, d pageData, status int) {
@@ -489,6 +497,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(p, "/m/") {
 		s.serveVideo(w, r)
+		return
+	}
+	if strings.HasPrefix(p, "/v/") {
+		s.serveView(w, r)
 		return
 	}
 	if strings.HasPrefix(p, "/tg/") {

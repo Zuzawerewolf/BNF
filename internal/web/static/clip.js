@@ -203,13 +203,34 @@
       if (r && r.catch) r.catch(function () {});
     } catch (e) { /* o navegador não deixou */ }
   });
+  // Conta uma view por clip e por visita à página. O servidor ainda ignora o mesmo endereço por 6 horas.
+  var counted = {};
+  function countView(card) {
+    var key = card && card.getAttribute("data-ckey");
+    if (!key || counted[key]) return;
+    counted[key] = true;
+    var url = "/v/" + encodeURIComponent(key);
+    var sent = false;
+    try { sent = navigator.sendBeacon && navigator.sendBeacon(url); } catch (e) { sent = false; }
+    if (!sent && window.fetch) fetch(url, { method: "POST", keepalive: true }).catch(function () {});
+    all('[data-ckey="' + key + '"] .sv').forEach(function (el) {
+      var n = (parseInt(el.getAttribute("data-n"), 10) || 0) + 1;
+      el.setAttribute("data-n", String(n));
+      el.textContent = el.textContent.replace(/^\d+ views?/, n + (n === 1 ? " view" : " views"));
+    });
+  }
   document.addEventListener("play", function (ev) {
     var t = ev.target;
     if (!t || t.tagName !== "VIDEO") return;
     all(".clip video").forEach(function (v) {
       if (v !== t && !v.paused) v.pause();
     });
+    countView(t.closest("[data-ckey]"));
   }, true);
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest(".clip.link .link-shot");
+    if (a) countView(a.closest("[data-ckey]"));
+  });
   document.addEventListener("ended", function (ev) {
     var t = ev.target;
     if (!t || t.tagName !== "VIDEO") return;

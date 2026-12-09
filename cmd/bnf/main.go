@@ -33,6 +33,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/suggest"
+	"github.com/Zuzawerewolf/BNF/internal/views"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -157,6 +158,12 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Subs = sub
+	// Na réplica as views ficam desligadas: o arquivo é da líder e é sobrescrito na cópia.
+	if !follower {
+		if site.Views, err = views.Open(dataDir); err != nil {
+			return err
+		}
+	}
 	site.Leetify = lc
 	// Na réplica a caixa de ideias fica desligada: o arquivo é da líder e é sobrescrito na cópia.
 	if !follower {
@@ -262,6 +269,11 @@ func run(log *slog.Logger, listen string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if site.Views != nil {
+		go site.WatchViews(ctx)
+		// As views contadas no último minuto não se perdem na troca de versão.
+		defer site.Views.Flush()
+	}
 
 	ln, err := reusePortListen(ctx, listen)
 	if err != nil {

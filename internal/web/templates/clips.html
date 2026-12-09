@@ -110,7 +110,8 @@
 {{$page := printf "https://allstar.gg/clip?clip=%s" $c.ID}}
 {{$blurb := printf "Clip da matilha, %s: %s" $name $c.Title}}
 {{$fwd := forward $d.Bot $c.ID}}
-<article class="clip{{if $hero}} is-hero{{end}}"{{if not $hero}} id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}"{{if not $c.CreatedAt.IsZero}} data-ts="{{$c.CreatedAt.Unix}}"{{end}} data-dur="{{$c.Duration}}" data-views="{{$c.Views}}"{{end}}>
+{{$sv := $d.SiteViews (printf "c-%s" $c.ID)}}
+<article class="clip{{if $hero}} is-hero{{end}}" data-ckey="c-{{$c.ID}}"{{if not $hero}} id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}"{{if not $c.CreatedAt.IsZero}} data-ts="{{$c.CreatedAt.Unix}}"{{end}} data-dur="{{$c.Duration}}" data-views="{{add $c.Views $sv}}"{{end}}>
   <div class="vid">
     <video preload="none" playsinline {{if $hero}}poster{{else}}data-poster{{end}}="{{$c.Thumb}}" width="640" height="360" aria-label="Clipe de {{$name}}: {{$c.Title}}">
       <source src="{{$c.URL}}" type="video/mp4">
@@ -126,7 +127,7 @@
       {{if $p}}<a class="who-av" href="/player/{{$c.SteamID}}" tabindex="-1" aria-hidden="true"><span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></a>{{end}}
       <span class="by-t">
         <a class="by-name" href="/player/{{$c.SteamID}}">{{$name}}</a>
-        <span class="meta">{{if not $c.CreatedAt.IsZero}}<time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{end}}{{if gt $c.Views 0}}{{if not $c.CreatedAt.IsZero}} · {{end}}{{$c.Views}} {{plural $c.Views "view" "views"}}{{end}}</span>
+        <span class="meta">{{if not $c.CreatedAt.IsZero}}<time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{end}}{{if gt $c.Views 0}}{{if not $c.CreatedAt.IsZero}} · {{end}}{{$c.Views}} no Allstar{{end}} · <span class="sv" data-n="{{$sv}}" title="Vezes que tocaram este clip aqui no site">{{$sv}} {{plural $sv "view" "views"}} no site</span></span>
       </span>
     </div>
     <h3 class="ttl">{{$c.Title}}</h3>
@@ -163,7 +164,8 @@
 {{$page := printf "%s/clips#m-%s" $d.BaseURL $c.ID}}
 {{$url := $c.Link}}{{if $c.Video}}{{$url = printf "%s%s" $d.BaseURL $c.Path}}{{end}}
 {{$blurb := printf "Clip da matilha, %s: %s" $name $title}}
-<article class="clip sub{{if not $c.Video}} link{{end}}" id="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="enviado {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="0">
+{{$sv := $d.SiteViews (printf "m-%s" $c.ID)}}
+<article class="clip sub{{if not $c.Video}} link{{end}}" id="m-{{$c.ID}}" data-ckey="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="enviado {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="{{$sv}}">
   {{if $c.Video}}
   <div class="vid">
     <video preload="metadata" playsinline width="640" height="360" aria-label="Clipe de {{$name}}: {{$title}}">
@@ -185,7 +187,7 @@
       {{if $p}}<a class="who-av" href="/player/{{$p.ID}}" tabindex="-1" aria-hidden="true"><span class="av sm" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></a>{{end}}
       <span class="by-t">
         {{if $p}}<a class="by-name" href="/player/{{$p.ID}}">{{$p.Name}}</a>{{else}}<span class="by-name">{{$name}}</span>{{end}}
-        <span class="meta"><span class="tag ours">da galera</span> <time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{if $c.Link}} · {{$c.Host}}{{end}}</span>
+        <span class="meta"><span class="tag ours">da galera</span> <time datetime="{{$c.CreatedAt.Format "2006-01-02"}}">{{day $c.CreatedAt}}</time>{{if $c.Link}} · {{$c.Host}}{{end}} · <span class="sv" data-n="{{$sv}}" title="Vezes que tocaram este clip aqui no site">{{$sv}} {{plural $sv "view" "views"}}</span></span>
       </span>
     </div>
     <h3 class="ttl">{{$title}}</h3>
