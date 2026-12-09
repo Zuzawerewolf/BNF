@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -205,9 +206,16 @@ func TestSiteViews(t *testing.T) {
 	if body := get(s, "GET", "/clips").Body.String(); !strings.Contains(body, "0 views no site") || !strings.Contains(body, `data-ckey="c-ok"`) {
 		t.Fatal("o card tinha que mostrar o contador do site")
 	}
+	// Chega pelo proxy (renamon, na VPN), que manda o IP real em X-Real-IP. O CF-Connecting-IP
+	// vem do cliente quando ele fala direto com o proxy, então trocá-lo não pode contar de novo.
+	spoof := 0
 	hit := func(path, ip string) int {
 		r := httptest.NewRequest("POST", path, nil)
-		r.Header.Set("CF-Connecting-IP", ip)
+		r.RemoteAddr = "100.105.205.121:40000"
+		r.Header.Set("X-Real-IP", ip)
+		spoof++
+		r.Header.Set("CF-Connecting-IP", fmt.Sprintf("9.9.9.%d", spoof))
+		r.Header.Set("X-Forwarded-For", fmt.Sprintf("8.8.8.%d", spoof))
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
 		return w.Code

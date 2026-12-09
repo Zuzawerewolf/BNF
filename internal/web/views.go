@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"hash/fnv"
-	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -24,7 +23,7 @@ func (s *Site) serveView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.Views.Hit(key, visitorIP(r), time.Now())
+	s.Views.Hit(key, clientIP(r), time.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -54,22 +53,6 @@ func (s *Site) knownClip(key string) bool {
 		}
 	}
 	return false
-}
-
-// visitorIP usa o endereço que a Cloudflare e o proxy repassam; sem eles, o da conexão.
-func visitorIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
-		return ip
-	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first, _, _ := strings.Cut(xff, ",")
-		return strings.TrimSpace(first)
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 // WatchViews grava as views a cada minuto e refaz as páginas quando o número muda.
