@@ -18,7 +18,7 @@ const (
 	pageSize  = 24
 	maxPages  = 2
 	PerPlayer = 4
-	MaxClips  = 32
+	MaxClips  = 96
 )
 
 // Clip é um highlight público de CS2. A ordem vem do ranking BEST do Allstar.
@@ -110,6 +110,25 @@ func (c *Client) Best(ctx context.Context, steamIDs []string) ([]Clip, error) {
 			break
 		}
 		after = p.next
+	}
+	// O ranking da matilha inteira só cobre duas páginas; quem tem menos de
+	// PerPlayer nelas ganha uma busca só dele. Falha aqui não apaga o resto.
+	count := map[string]int{}
+	for _, cl := range Select(raw, allow) {
+		count[cl.SteamID]++
+	}
+	for _, id := range steamIDs {
+		if _, ok := allow[id]; !ok || count[id] >= PerPlayer {
+			continue
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		p, err := c.page(ctx, []string{id}, "")
+		if err != nil {
+			continue
+		}
+		raw = append(raw, p.nodes...)
 	}
 	return Select(raw, allow), nil
 }

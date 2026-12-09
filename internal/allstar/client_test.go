@@ -2,6 +2,7 @@ package allstar
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,8 +55,9 @@ func TestBestPaginatesAndKeepsRoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 {
-		t.Fatalf("páginas = %d, queria 2", calls)
+	// Duas páginas da matilha e uma busca para cada um que ficou com menos de PerPlayer.
+	if calls != 4 {
+		t.Fatalf("buscas = %d, queria 4", calls)
 	}
 	if len(got) != 2 || got[0].ID != "1" || got[0].Duration != 20 || got[1].Title != "Clip" {
 		t.Fatalf("%+v", got)
@@ -74,5 +76,42 @@ func TestBestReportsGraphQLError(t *testing.T) {
 	c.Endpoint = srv.URL
 	if _, err := c.Best(context.Background(), []string{"76561198000000001"}); err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBestFillsPlayersMissingFromTheGroupRanking(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Variables struct {
+				IDs []string `json:"ids"`
+			} `json:"variables"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		node := func(id, steam string) string {
+			return `{"id":"` + id + `","title":"t","views":1,"duration":10,"url":"https://media2.allstar.gg/` + id + `.mp4","thumbnailUrl":"https://media2.allstar.gg/x.jpg","playerGameIdentifier":"` + steam + `","createdAt":"2026-12-07T15:00:00Z"}`
+		}
+		var nodes []string
+		if len(body.Variables.IDs) == 1 && body.Variables.IDs[0] == "76561198000000002" {
+			nodes = []string{node("b1", "76561198000000002"), node("b2", "76561198000000002"), node("b3", "76561198000000002")}
+		} else {
+			for i := 0; i < 5; i++ {
+				nodes = append(nodes, node("a"+string(rune('0'+i)), "76561198000000001"))
+			}
+		}
+		w.Write([]byte(`{"data":{"clipsNew":{"nodes":[` + strings.Join(nodes, ",") + `],"pageInfo":{"hasNextPage":false}}}}`))
+	}))
+	defer srv.Close()
+	c := NewClient()
+	c.Endpoint = srv.URL
+	got, err := c.Best(context.Background(), []string{"76561198000000001", "76561198000000002"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[string]int{}
+	for _, cl := range got {
+		n[cl.SteamID]++
+	}
+	if n["76561198000000001"] != PerPlayer || n["76561198000000002"] != 3 {
+		t.Fatalf("por pessoa: %v", n)
 	}
 }
