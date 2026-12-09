@@ -38,6 +38,9 @@ SRC="$BNF_HOME/src"
 STATE="$BNF_HOME/state"
 ENV_FILE="$BNF_HOME/bnf.env"
 FAILED="$BNF_HOME/failed-revs"
+# Build que falha aqui pode ser passageiro (Docker reiniciando, rede): tenta até 3 vezes.
+ATTEMPTS="$BNF_HOME/build-attempts"
+MAX_BUILDS=3
 HARDEN=(--user "$BNF_UID:$BNF_UID" --read-only --cap-drop ALL --security-opt no-new-privileges
   --log-opt max-size=10m --log-opt max-file=3 --restart unless-stopped)
 # Com o Docker 25 ou mais novo, a versão nova confere a saúde a cada segundo enquanto sobe,
@@ -196,8 +199,14 @@ fi
 git -C "$SRC" checkout -q --detach "$remote"
 echo "construindo $tag"
 if ! docker build -q -t "$tag" "$SRC" >/dev/null; then
-  echo "build de ${remote:0:12} falhou; fica no ar a versão atual" >&2
-  echo "$remote" >> "$FAILED"
+  echo "$remote" >> "$ATTEMPTS"
+  n=$(grep -cx "$remote" "$ATTEMPTS" || true)
+  if [ "$n" -ge "$MAX_BUILDS" ]; then
+    echo "build de ${remote:0:12} falhou $n vezes; desisto deste commit" >&2
+    echo "$remote" >> "$FAILED"
+  else
+    echo "build de ${remote:0:12} falhou (tentativa $n de $MAX_BUILDS); fica no ar a versão atual" >&2
+  fi
   exit 1
 fi
 
