@@ -20,14 +20,14 @@ type arquivo struct {
 	Destaques *bool `json:"destaques,omitempty"`
 }
 
-// Padrao é o comportamento de fábrica: 3 ou mais, com destaque.
-func Padrao() Config { return Config{Min: 3, Destaques: true} }
+// Padrao é o comportamento de fábrica: 2 ou mais, com destaque.
+func Padrao() Config { return Config{Min: 2, Destaques: true} }
 
-// AutoMin devolve o limiar do aviso automático. Abaixo de 2 ou acima de 10 volta para 3,
+// AutoMin devolve o limiar do aviso automático. Abaixo de 2 ou acima de 10 volta para 2,
 // então uma pessoa sozinha nunca dispara party por um número inválido.
 func (c Config) AutoMin() int {
 	if c.Min < 2 || c.Min > 10 {
-		return 3
+		return 2
 	}
 	return c.Min
 }

@@ -26,7 +26,13 @@ func (b *Bot) mixCall(playing []*stats.Player) Out {
 	}
 	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
 	o := Out{Text: fmt.Sprintf("%d da matilha no CS2 agora: %s.\nBora um mix?", len(playing), who)}
-	o.KB = Keyboard{{{Text: "Marcar mix", Data: "M:new"}}}
+	o.KB = append(Keyboard{{{Text: "Marcar mix", Data: "M:new"}}}, b.lobbyRows(playing)...)
+	return o
+}
+
+// lobbyRows põe os botões de lobby aberto, dois por linha.
+func (b *Bot) lobbyRows(playing []*stats.Player) Keyboard {
+	var kb Keyboard
 	var row []Button
 	for _, p := range playing {
 		if p.Lobby == "" {
@@ -34,13 +40,69 @@ func (b *Bot) mixCall(playing []*stats.Player) Out {
 		}
 		row = append(row, Button{Text: "Lobby do " + p.Name, URL: b.lobbyURL(p)})
 		if len(row) == 2 {
-			o.KB = append(o.KB, row)
+			kb = append(kb, row)
 			row = nil
 		}
 	}
 	if len(row) > 0 {
-		o.KB = append(o.KB, row)
+		kb = append(kb, row)
 	}
+	return kb
+}
+
+// playingCooldown segura um novo aviso de "jogando agora" depois do último,
+// para quem fecha e abre o jogo não virar spam no grupo.
+const playingCooldown = 90 * time.Minute
+
+// claimPlaying decide se sai o aviso de que a matilha está no CS2 agora.
+// Sai quando min ou mais (o mesmo limiar do aviso de partida) abrem o jogo ao mesmo tempo,
+// uma vez por sessão: só volta a avisar depois que o grupo cai abaixo de min e passa o cooldown.
+// Precisa de b.mu travado.
+func (s *State) claimPlaying(v *stats.View, now time.Time, min int) []*stats.Player {
+	var playing []*stats.Player
+	for _, p := range v.Players {
+		if p.Playing && !p.Guest {
+			playing = append(playing, p)
+		}
+	}
+	if len(playing) < min {
+		s.Online = nil
+		return nil
+	}
+	if len(s.Online) > 0 {
+		return nil
+	}
+	if s.OnlineAt > 0 && now.Sub(time.Unix(s.OnlineAt, 0)) < playingCooldown {
+		return nil
+	}
+	s.Online = make([]string, len(playing))
+	for i, p := range playing {
+		s.Online[i] = p.ID
+	}
+	s.OnlineAt = now.Unix()
+	return playing
+}
+
+// playingCall é o aviso de que a matilha abriu o CS2. Quem divide o mesmo lobby aparece como juntos.
+func (b *Bot) playingCall(playing []*stats.Player) Out {
+	names := make([]string, len(playing))
+	lobbies := map[string]int{}
+	for i, p := range playing {
+		names[i] = "<b>" + esc(p.Name) + "</b>"
+		if p.Lobby != "" {
+			lobbies[p.Lobby]++
+		}
+	}
+	who := strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
+	text := fmt.Sprintf("%d da matilha no CS2 agora: %s.", len(playing), who)
+	for _, n := range lobbies {
+		if n == len(playing) {
+			text = fmt.Sprintf("%s estão jogando juntos no CS2 agora.", who)
+			break
+		}
+	}
+	o := Out{Text: text}
+	o.KB = append(Keyboard{{{Text: "Abrir o site", URL: b.Site}}}, b.lobbyRows(playing)...)
 	return o
 }
 

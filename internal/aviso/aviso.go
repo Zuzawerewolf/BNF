@@ -191,7 +191,7 @@ func pagina(c party.Config, msg string) string {
   <label>Quantos da matilha pra avisar sozinho
     <select name="min">`+opts+`</select>
   </label>
-  <p class="note">De fábrica são 3. Um sozinho não avisa. Dupla continua no /postar, mesmo quando o automático está em 3.</p>
+  <p class="note">De fábrica são 2. Um sozinho não avisa. Vale para o aviso de quem abriu o CS2 e para o resultado da partida. Com 3 ou mais aqui, dupla continua no /postar.</p>
   <label class="check"><input type="checkbox" name="destaques" value="on"`+chk+`> Mostrar o melhor do mapa e, se couber, ace, assistência ou ADR</label>
   <button type="submit">Salvar</button>
 </form>`)

@@ -41,7 +41,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 		Play: 5, Match: "trio-novo", CreatedAt: t1,
 	}}
 	v := stats.Build(snap, t1)
-	evs := Diff(v, s, t1, "https://x")
+	evs := DiffCom(v, s, t1, "https://x", party.Config{Min: 3, Destaques: true})
 	var parties []Event
 	for _, e := range evs {
 		if strings.HasPrefix(e.Key, "party:") {
@@ -49,7 +49,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 		}
 	}
 	if len(parties) != 1 || !strings.Contains(parties[0].Key, "trio-novo") {
-		t.Fatalf("só a partida com 3 avisa sozinha: %+v", parties)
+		t.Fatalf("com o mínimo em 3, só a partida com 3 avisa sozinha: %+v", parties)
 	}
 	text := parties[0].Text
 	best := "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4"
@@ -291,4 +291,31 @@ func feedCom(v *stats.View, id string) stats.FeedItem {
 		}
 	}
 	return stats.FeedItem{}
+}
+
+func TestDuplaAvisaSozinhaNoPadrao(t *testing.T) {
+	w := fake.New(t0)
+	s := NewState()
+	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	t1 := t0.Add(10 * time.Minute)
+	w.AddGame(t1, fake.Game{ID: "sozinho-2", Map: "de_dust2", Source: "matchmaking", Ago: 6 * time.Minute,
+		Mine: 13, Them: 8, Team: []int{5}, Kills: map[int]int{5: 18}})
+	w.AddGame(t1, fake.Game{ID: "dupla-perdeu", Map: "de_mirage", Source: "matchmaking", Ago: 4 * time.Minute,
+		Mine: 7, Them: 13, Team: []int{1, 2}, Kills: map[int]int{1: 15, 2: 10}})
+	evs := Diff(stats.Build(w.Snapshot(t1), t1), s, t1, "https://x")
+	var keys []string
+	for _, e := range evs {
+		if strings.HasPrefix(e.Key, "party:") {
+			keys = append(keys, e.Key)
+			if !strings.Contains(e.Text, "7 a 13") || !strings.Contains(e.Text, "/partida/dupla-perdeu") {
+				t.Errorf("texto da derrota: %s", e.Text)
+			}
+		}
+	}
+	if len(keys) != 1 || !strings.Contains(keys[0], "dupla-perdeu") {
+		t.Fatalf("dupla tem que avisar sozinha e solo não: %v", keys)
+	}
+	if again := Diff(stats.Build(w.Snapshot(t1), t1), s, t1.Add(time.Minute), "https://x"); len(again) != 0 {
+		t.Fatalf("a mesma partida não avisa duas vezes: %+v", again)
+	}
 }
