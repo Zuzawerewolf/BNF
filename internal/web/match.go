@@ -92,6 +92,8 @@ type matchView struct {
 	Carry string
 	// Clip é a melhor jogada daquela partida, quando o Allstar já tem.
 	Clip allstar.Clip
+	// MarkedBy é quem marcou a partida como "tinha cheater" (vazio se ninguém marcou).
+	MarkedBy string
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
@@ -106,7 +108,7 @@ func buildMatch(v *stats.View, id string) *matchView {
 	sides := map[[2]int]*matchSide{}
 	var opps []store.Opp
 	for _, p := range append(slices.Clone(v.Players), v.Companions...) {
-		for _, m := range p.Matches {
+		for _, m := range slices.Concat(p.Matches, p.Excluded) {
 			if m.ID != id {
 				continue
 			}
@@ -155,6 +157,9 @@ func withClip(v *stats.View, mv *matchView) *matchView {
 	}
 	if c, ok := matchClip(v, mv.ID); ok {
 		mv.Clip = c
+	}
+	if mi := v.Matches[mv.ID]; mi != nil && mi.Marked {
+		mv.MarkedBy = cmp.Or(mi.MarkedBy, "a matilha")
 	}
 	return mv
 }

@@ -6,6 +6,7 @@
   <p class="mix-meta">
     {{with index $m.Sides 0}}<span class="tag res-{{.Outcome}}">{{outcome .Outcome}}</span>{{end}}
     {{if $m.OT}}<span class="tag">prorrogação</span>{{end}}
+    {{with $m.MarkedBy}}<span class="tag">tinha cheater · marcada por {{.}}</span>{{end}}
     <span>{{source $m.First.DataSource}}</span>
     <span>{{dt $m.First.FinishedAt}}</span>
     <a href="https://leetify.com/app/match-details/{{$m.ID}}" rel="noopener">View on Leetify</a>

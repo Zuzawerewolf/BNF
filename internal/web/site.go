@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,7 +50,7 @@ const (
 
 var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-var matchPath = regexp.MustCompile(`^[A-Za-z0-9-]{6,80}$`)
+var matchPath = regexp.MustCompile(`^[A-Za-z0-9-]{3,80}$`)
 
 type asset struct {
 	sum    [32]byte
@@ -376,6 +377,26 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		d.Path, d.Title, d.Match = "/partida/"+it.MatchID, MapName(it.Map), mv
 		d.Desc = fmt.Sprintf("Partida da matilha em %s, %d a %d.", MapName(it.Map), it.MyScore, it.TheirScore)
 		add(d.Path, "partida", d, 200)
+	}
+	// As fichas também linkam partidas que não estão no feed: as marcadas como "tinha cheater"
+	// e as só de acompanhantes. Sem página própria, esses links davam 404.
+	for _, players := range [][]*stats.Player{v.Players, v.Companions} {
+		for _, p := range players {
+			for _, m := range slices.Concat(p.Matches, p.Excluded) {
+				if seen[m.ID] || !matchPath.MatchString(m.ID) {
+					continue
+				}
+				seen[m.ID] = true
+				mv := buildMatch(v, m.ID)
+				if mv == nil {
+					continue
+				}
+				d := base
+				d.Path, d.Title, d.Match = "/partida/"+m.ID, MapName(m.Map), mv
+				d.Desc = fmt.Sprintf("Partida da matilha em %s, %d a %d.", MapName(m.Map), m.MyScore, m.TheirScore)
+				add(d.Path, "partida", d, 200)
+			}
+		}
 	}
 
 	nota := base

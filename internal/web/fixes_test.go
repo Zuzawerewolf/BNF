@@ -3,12 +3,14 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
 func TestTrailingSlashNeverLeavesTheSite(t *testing.T) {
@@ -155,5 +157,44 @@ func TestOldAssetHashServesCurrentVersion(t *testing.T) {
 		if w := get(s, http.MethodGet, p); w.Code == 200 && w.Header().Get("Cache-Control") == movedCache {
 			t.Errorf("%s não devia achar asset", p)
 		}
+	}
+}
+
+// Todo link interno de toda página leva a uma página que existe, inclusive os das partidas
+// marcadas como "tinha cheater", que saem do feed mas continuam na ficha de quem jogou.
+func TestEveryInternalLinkResolves(t *testing.T) {
+	s, v := siteWith(t, true, map[string]store.Mark{"duo-0": {By: "Alfa"}, "duo-1": {By: "Alfa"}})
+	if len(v.ByID[fake.ID(1)].Excluded) == 0 {
+		t.Fatal("o teste precisa de partida marcada")
+	}
+	href := regexp.MustCompile(`href="(/[^"#?]*)`)
+	pages := *s.pages.Load()
+	checked := 0
+	for p, a := range pages {
+		if !strings.HasPrefix(a.ctype, "text/html") {
+			continue
+		}
+		for _, m := range href.FindAllStringSubmatch(string(a.body), -1) {
+			l := m[1]
+			if strings.HasPrefix(l, "/s/") || strings.HasPrefix(l, "/m/") || strings.HasPrefix(l, "/tg/") {
+				continue
+			}
+			if l == "/mix" && pages["/mix"] == nil {
+				continue // o site de teste não tem o mix ligado; o menu linka mesmo assim
+			}
+			checked++
+			if w := get(s, http.MethodGet, l); w.Code != 200 {
+				t.Errorf("%s linka %s, que dá %d", p, l, w.Code)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("nenhum link conferido")
+	}
+	if w := get(s, http.MethodGet, "/partida/duo-0"); w.Code != 200 || !strings.Contains(w.Body.String(), "tinha cheater · marcada por Alfa") {
+		t.Fatalf("partida marcada sem página ou sem a marca: %d", w.Code)
+	}
+	if w := get(s, http.MethodGet, "/partida/duo-2"); w.Code != 200 || strings.Contains(w.Body.String(), "tinha cheater") {
+		t.Fatalf("partida sem marca saiu marcada: %d", w.Code)
 	}
 }
