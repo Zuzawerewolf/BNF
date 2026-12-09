@@ -36,6 +36,10 @@ type State struct {
 	AtosAt int64 `json:"atos_at,omitempty"`
 	// Jogadas guarda a mensagem do aviso no grupo, para o clipe responder nela quando sair.
 	Jogadas map[string]jogadaPost `json:"jogadas,omitempty"`
+	// Online é quem estava no CS2 quando saiu o último aviso de "jogando agora".
+	// Fica preenchido enquanto a sessão dura, para o aviso sair uma vez só.
+	Online   []string `json:"online,omitempty"`
+	OnlineAt int64    `json:"online_at,omitempty"`
 }
 
 // jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.
@@ -99,7 +103,7 @@ func (s *State) prune(now time.Time) {
 
 // Diff compara a visão nova com o que já foi anunciado e devolve o que vale aviso.
 // Na primeira vez só registra o estado, para não despejar o histórico inteiro no grupo.
-// O limiar de fábrica é 3 pessoas da matilha.
+// O limiar de fábrica é 2 pessoas da matilha.
 func Diff(v *stats.View, s *State, now time.Time, site string) []Event {
 	return DiffCom(v, s, now, site, party.Padrao())
 }

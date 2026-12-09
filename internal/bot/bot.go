@@ -252,9 +252,11 @@ func sleep(ctx context.Context, d time.Duration) bool {
 func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.mu.Lock()
 	b.view = v
-	events := DiffCom(v, b.state, now, b.Site, party.Load(b.avisoPath()))
+	cfg := party.Load(b.avisoPath())
+	events := DiffCom(v, b.state, now, b.Site, cfg)
 	weeks := b.claimWeek(v, now)
 	callChats, playing := b.claimMixCall(v, now)
+	online := b.state.claimPlaying(v, now, cfg.AutoMin())
 	mStart, mEnd, monthly := b.claimMonthly(now)
 	bans := b.claimBans(v, now)
 	chats := make([]int64, 0, len(b.state.Chats))
@@ -272,6 +274,16 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	}
 	if len(chats) == 0 {
 		return
+	}
+	if len(online) > 0 {
+		o := b.playingCall(online)
+		for _, id := range chats {
+			if slices.Contains(callChats, id) {
+				// O chamado do mix já disse quem está no jogo.
+				continue
+			}
+			b.sendOut(ctx, id, o, 0)
+		}
 	}
 	for _, text := range bans {
 		for _, id := range chats {
@@ -334,7 +346,7 @@ func (b *Bot) avisoPath() string {
 	return filepath.Join(filepath.Dir(b.StatePath), "aviso.json")
 }
 
-// cmdPostar publica, no chat que pediu, o aviso de uma dupla. O automático continua em 3 ou mais.
+// cmdPostar publica, no chat que pediu, o aviso de uma dupla, quando o automático está acima de 2.
 func (b *Bot) cmdPostar(ctx context.Context, m *Message, arg string) {
 	b.mu.Lock()
 	_, ok := b.state.Chats[m.Chat.ID]
