@@ -401,7 +401,10 @@
     if (none) none.hidden = matched !== 0;
     grid.hidden = matched === 0;
     if (countEl) {
-      countEl.innerHTML = "Mostrando <b>" + matched + "</b> de " + total + (total === 1 ? " clipe" : " clipes");
+      // Conta o que está na tela de verdade: a grade abre com PAGE e o resto vem no "Mostrar mais".
+      var txt = "Mostrando <b>" + shown + "</b> de " + matched + (matched === 1 ? " clipe" : " clipes");
+      if (filtered && matched !== total) txt += " · " + total + " no total";
+      countEl.innerHTML = txt;
     }
     write();
   }
