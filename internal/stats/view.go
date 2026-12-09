@@ -547,8 +547,11 @@ func buildFeed(v *View) []FeedItem {
 		})
 		out = append(out, *it)
 	}
+	// A mesma partida pode vir duas vezes, com amigos dos dois lados (13–7 e 7–13): o placar
+	// desempata, senão a ordem dependia do map e a home mudava sem os dados mudarem.
 	slices.SortFunc(out, func(a, b FeedItem) int {
-		return cmp.Or(b.At.Compare(a.At), strings.Compare(a.MatchID, b.MatchID))
+		return cmp.Or(b.At.Compare(a.At), strings.Compare(a.MatchID, b.MatchID),
+			cmp.Compare(b.MyScore, a.MyScore), cmp.Compare(a.TheirScore, b.TheirScore))
 	})
 	return out
 }

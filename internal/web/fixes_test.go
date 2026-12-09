@@ -117,3 +117,16 @@ func TestSitemap(t *testing.T) {
 		t.Fatal("robots.txt sem o sitemap")
 	}
 }
+
+// Com os mesmos dados, toda página sai igual: senão o ETag muda à toa e o gzip refaz a página.
+func TestPagesAreDeterministic(t *testing.T) {
+	ref := *site(t).pages.Load()
+	for range 5 {
+		s := site(t)
+		for p, a := range *s.pages.Load() {
+			if r := ref[p]; r == nil || r.sum != a.sum {
+				t.Errorf("%s mudou com os mesmos dados", p)
+			}
+		}
+	}
+}
