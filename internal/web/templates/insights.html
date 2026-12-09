@@ -33,9 +33,10 @@
           </div>
         </div>
         {{range .Metrics}}
-        <div class="ix-panel" data-panel="{{.ID}}"{{if not .On}} hidden{{end}}>
+        <div class="ix-panel" data-panel="{{.ID}}"{{if .Rolling}} data-rolling{{end}}{{if not .On}} hidden{{end}}>
           <h3 class="ix-ph">{{.Label}}{{if .Ours}} <span class="tag ours">BNF 1.0</span>{{end}}</h3>
           <div class="ix-scroll">{{.Svg}}</div>
+          {{with .Note}}<p class="ix-cap2 ix-metric-note">{{.}}</p>{{end}}
           {{range .Sums}}{{if .Items}}<dl class="ix-sums" data-sum="{{.N}}"{{if not .On}} hidden{{end}}>{{range .Items}}<div><dt>{{.K}}</dt><dd class="{{.Cls}}">{{.V}}</dd><small>{{.Sub}}</small></div>{{end}}</dl>{{end}}{{end}}
         </div>
         {{end}}

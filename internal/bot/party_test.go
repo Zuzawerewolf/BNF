@@ -21,7 +21,7 @@ import (
 func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 	w := fake.New(t0)
 	s := NewState()
-	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	Diff(stats.Build(comBoards(w.Snapshot(t0)), t0), s, t0, "https://x")
 
 	t1 := t0.Add(10 * time.Minute)
 	w.AddGame(t1, fake.Game{ID: "sozinho-1", Map: "de_dust2", Source: "matchmaking", Ago: 6 * time.Minute,
@@ -30,7 +30,7 @@ func TestPartySoComTresEDuplaSobPedido(t *testing.T) {
 		Mine: 13, Them: 9, Team: []int{1, 2}, Kills: map[int]int{1: 22, 2: 10}})
 	w.AddGame(t1, fake.Game{ID: "trio-novo", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
 		Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 24, 2: 11, 3: 16}, Aces: map[int]int{2: 1}})
-	snap := w.Snapshot(t1)
+	snap := comBoards(w.Snapshot(t1))
 	snap.Clips = []allstar.Clip{{
 		ID: "jogada", Title: "AWP 4K on a Force Buy", SteamID: fake.ID(1),
 		URL:   "https://media2.allstar.gg/68c78a274ea698cf9b96a75e/clips/6b1758159fe3c7748460441f.mp4",
@@ -108,7 +108,7 @@ func TestPostarSoNoChatAssinado(t *testing.T) {
 	w := fake.New(now)
 	w.AddGame(now, fake.Game{ID: "dupla-cmd", Map: "de_nuke", Source: "matchmaking", Ago: time.Minute,
 		Mine: 13, Them: 5, Team: []int{1, 2}, Kills: map[int]int{1: 19, 2: 8}})
-	b.view = stats.Build(w.Snapshot(now), now)
+	b.view = stats.Build(comBoards(w.Snapshot(now)), now)
 	ctx := context.Background()
 	b.handle(ctx, Update{Message: &Message{MessageID: 3, Chat: Chat{ID: -100, Type: "group"}, From: &User{ID: 1}, Text: "/postar"}})
 	b.handle(ctx, Update{Message: &Message{MessageID: 4, Chat: Chat{ID: -9, Type: "group"}, From: &User{ID: 1}, Text: "/postar"}})
@@ -165,7 +165,7 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 		w := fake.New(now)
 		w.AddGame(now, fake.Game{ID: "trio-clip", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
 			Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 24, 2: 11, 3: 16}})
-		snap := w.Snapshot(now)
+		snap := comBoards(w.Snapshot(now))
 		snap.Clips = []allstar.Clip{{
 			ID: "jogada", Title: "AWP 4K", SteamID: fake.ID(1), URL: url,
 			Play: 40, Match: "trio-clip", CreatedAt: now,
@@ -231,7 +231,7 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 	w := fake.New(now)
 	w.AddGame(now, fake.Game{ID: "trio-sem", Map: "de_nuke", Source: "matchmaking", Ago: time.Minute,
 		Mine: 13, Them: 4, Team: []int{1, 2, 3}, Kills: map[int]int{1: 10, 2: 10, 3: 10}})
-	b.OnView(context.Background(), stats.Build(w.Snapshot(now), now), now)
+	b.OnView(context.Background(), stats.Build(comBoards(w.Snapshot(now)), now), now)
 	for _, text := range ft.sentTo(-100) {
 		if strings.Contains(text, "Jogada da partida") {
 			t.Fatalf("sem clipe: %s", text)
@@ -242,8 +242,8 @@ func TestAvisoMandaOVideoDaJogada(t *testing.T) {
 	w = fake.New(now)
 	w.AddGame(now, fake.Game{ID: "trio-depois", Map: "de_anubis", Source: "matchmaking", Ago: time.Minute,
 		Mine: 13, Them: 5, Team: []int{1, 2, 3}, Kills: map[int]int{1: 12, 2: 9, 3: 8}})
-	b.OnView(context.Background(), stats.Build(w.Snapshot(now), now), now)
-	snap := w.Snapshot(now)
+	b.OnView(context.Background(), stats.Build(comBoards(w.Snapshot(now)), now), now)
+	snap := comBoards(w.Snapshot(now))
 	snap.Clips = []allstar.Clip{{
 		ID: "tarde", Title: "Deagle 1v3", SteamID: fake.ID(1),
 		URL: best, Play: 22, Match: "trio-depois", CreatedAt: now.Add(20 * time.Minute),
@@ -296,13 +296,13 @@ func feedCom(v *stats.View, id string) stats.FeedItem {
 func TestDuplaAvisaSozinhaNoPadrao(t *testing.T) {
 	w := fake.New(t0)
 	s := NewState()
-	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	Diff(stats.Build(comBoards(w.Snapshot(t0)), t0), s, t0, "https://x")
 	t1 := t0.Add(10 * time.Minute)
 	w.AddGame(t1, fake.Game{ID: "sozinho-2", Map: "de_dust2", Source: "matchmaking", Ago: 6 * time.Minute,
 		Mine: 13, Them: 8, Team: []int{5}, Kills: map[int]int{5: 18}})
 	w.AddGame(t1, fake.Game{ID: "dupla-perdeu", Map: "de_mirage", Source: "matchmaking", Ago: 4 * time.Minute,
 		Mine: 7, Them: 13, Team: []int{1, 2}, Kills: map[int]int{1: 15, 2: 10}})
-	evs := Diff(stats.Build(w.Snapshot(t1), t1), s, t1, "https://x")
+	evs := Diff(stats.Build(comBoards(w.Snapshot(t1)), t1), s, t1, "https://x")
 	var keys []string
 	for _, e := range evs {
 		if strings.HasPrefix(e.Key, "party:") {
@@ -315,7 +315,7 @@ func TestDuplaAvisaSozinhaNoPadrao(t *testing.T) {
 	if len(keys) != 1 || !strings.Contains(keys[0], "dupla-perdeu") {
 		t.Fatalf("dupla tem que avisar sozinha e solo não: %v", keys)
 	}
-	if again := Diff(stats.Build(w.Snapshot(t1), t1), s, t1.Add(time.Minute), "https://x"); len(again) != 0 {
+	if again := Diff(stats.Build(comBoards(w.Snapshot(t1)), t1), s, t1.Add(time.Minute), "https://x"); len(again) != 0 {
 		t.Fatalf("a mesma partida não avisa duas vezes: %+v", again)
 	}
 }

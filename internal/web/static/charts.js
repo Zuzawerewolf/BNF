@@ -213,7 +213,7 @@
     var a = k > 0 && k < n ? n - k : 0, m = n - a;
     var unit = svg.getAttribute("data-unit"), digits = parseInt(svg.getAttribute("data-digits"), 10) || 0;
     var zero = svg.getAttribute("data-zero") === "1", higher = svg.getAttribute("data-higher") === "1";
-    var vis = [];
+    var rolling = svg.hasAttribute("data-rolling"), vis = [];
     qsa(svg, ".ix-pt").forEach(function (c) {
       var i = parseInt(c.getAttribute("data-i"), 10);
       if (i >= a) {
@@ -237,7 +237,7 @@
       return;
     }
     var av1 = svg.querySelector(".ix-avg");
-    if (av1) av1.classList.remove("off");
+    if (av1 && !rolling) av1.classList.remove("off");
     var lo = Infinity, hi = -Infinity, sum = 0;
     vis.forEach(function (p) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); sum += p.v; });
     if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
@@ -269,8 +269,10 @@
     svg.querySelector(".ix-line").setAttribute("points", line.join(" "));
     svg.querySelector(".ix-ma").setAttribute("points", ma.join(" "));
     var avg = svg.querySelector(".ix-avg"), ay = f1(py(sum / vis.length));
-    avg.setAttribute("y1", ay);
-    avg.setAttribute("y2", ay);
+    if (avg && !rolling) {
+      avg.setAttribute("y1", ay);
+      avg.setAttribute("y2", ay);
+    }
     var z = svg.querySelector(".ix-zero");
     if (z) {
       z.setAttribute("y1", f1(py(0)));

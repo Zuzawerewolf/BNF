@@ -204,7 +204,7 @@ func banText(v *stats.View, ban stats.BannedOpp) string {
 func weekHoursLine(v *stats.View) string {
 	var best *stats.Player
 	for _, p := range v.Players {
-		if !p.Guest && p.Hours7 != nil && (best == nil || *p.Hours7 > *best.Hours7) {
+		if !p.Guest && !p.Unranked && p.Hours7 != nil && (best == nil || *p.Hours7 > *best.Hours7) {
 			best = p
 		}
 	}

@@ -14,8 +14,9 @@ Tudo entre as máquinas passa pela NetBird, menos a cópia do state (abaixo).
   Steam, Allstar e FACEIT, roda a bot do Telegram e grava o state.
 - **Réplica (krystal)**: `BNF_ROLE=follower`. Monta o state **só leitura**, nunca vira líder e
   nunca roda a bot (o Telegram só aceita um polling por token). Refaz o site quando
-  `cache.json`, `subs.json` ou `mix.json` mudam. Caixa de ideias desligada e envio de clipe
-  pausado (com aviso), porque o que fosse gravado ali seria sobrescrito pela cópia.
+  `cache.json`, `subs.json`, `mix.json` ou `overwatch.json` mudam. Caixa de ideias desligada e envio
+  de clipe e de demo pausado (com aviso), porque o que fosse gravado ali seria sobrescrito pela
+  cópia. As demos do Overwatch não são copiadas (são grandes); o download delas espera a líder.
 
 Se a loona cair, a renamon passa o tráfego para a krystal sozinha: o site continua no ar com os
 dados da última cópia; a bot e as buscas param até a loona voltar.

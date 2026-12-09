@@ -29,6 +29,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/facts"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
+	"github.com/Zuzawerewolf/BNF/internal/overwatch"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/suggest"
@@ -41,8 +42,14 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
+// htmlCache manda o navegador e o cache do proxy (renamon) confirmarem com o ETag a cada visita.
+// Com s-maxage e stale-while-revalidate, cada página ficava guardada por conta própria e a primeira
+// visita depois de 2 minutos levava a cópia velha: a home, que é aberta toda hora, vivia uma
+// atualização atrás do perfil, aberto pouco e por isso buscado de novo. O HTML já está pronto na
+// memória, então a confirmação custa um 304. stale-if-error deixa um cache que guardou a página
+// entregar a cópia velha se a origem cair.
 const (
-	htmlCache   = "public, max-age=60, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400"
+	htmlCache   = "public, no-cache, stale-if-error=86400"
 	staticCache = "public, max-age=2592000"
 	hashedCache = "public, max-age=31536000, immutable"
 	csp         = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://avatars.fastly.steamstatic.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://community.fastly.steamstatic.com https://*.allstar.gg https://i.ytimg.com; media-src 'self' https://*.allstar.gg; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -128,6 +135,10 @@ type Site struct {
 	OnIdea func(text string)
 	// ReadOnly é a réplica: serve tudo, mas não guarda clipe novo (os dados são da líder).
 	ReadOnly bool
+	// Cases são os casos do Overwatch; sem ele as páginas e o formulário somem.
+	Cases *overwatch.Store
+	// OnCase avisa a bot que um caso abriu, para o cartão sair no grupo na hora. Pode ser nil.
+	OnCase func()
 
 	tmpl   *template.Template
 	static map[string]*asset
@@ -173,7 +184,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 		case ".svg":
 			ctype = "image/svg+xml"
 		}
-		if strings.HasPrefix(rel, "maps/") || strings.HasPrefix(rel, "ranks/sg") {
+		if strings.HasPrefix(rel, "maps/") || strings.HasPrefix(rel, "ranks/sg") || strings.HasPrefix(rel, "memes/") {
 			if strings.HasPrefix(rel, "maps/") {
 				knownMaps[strings.TrimSuffix(path.Base(rel), path.Ext(rel))] = true
 			}
@@ -280,6 +291,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Banned = v.Banned[:min(5, len(v.Banned))]
 	home.WeekClips = weekClips(v, now, 4)
 	home.Best = bestPodium(v, 3)
+	home.Squad = v.SquadMatches(3)
 	home.Facts = facts.Daily(facts.All(v, now, MapName), now, 10)
 	for _, p := range v.Players {
 		if p.Playing {
@@ -399,6 +411,8 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		}
 	}
 
+	jobs = append(jobs, s.owPages(base, v, now)...)
+
 	nota := base
 	nota.Path, nota.Nav, nota.Title = "/nota", "nota", "Nota do Grupo"
 	nota.Desc = "Como a Nota do Grupo do BNF é calculada: componentes, pesos e fórmula."
@@ -499,7 +513,7 @@ func (s *Site) sitemap(jobs []pageJob, prev map[string]*asset) *asset {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
 	for _, j := range jobs {
-		if j.status != http.StatusOK || strings.HasPrefix(j.path, "/partida/") || strings.HasPrefix(j.path, "/mix/") {
+		if j.status != http.StatusOK || strings.HasPrefix(j.path, "/partida/") || strings.HasPrefix(j.path, "/mix/") || strings.HasPrefix(j.path, "/overwatch/") {
 			continue
 		}
 		b.WriteString("<url><loc>")
@@ -542,6 +556,9 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if p == "/sugestao" {
 		s.serveSugestao(w, r)
+		return
+	}
+	if strings.HasPrefix(p, "/overwatch/") && s.serveOverwatch(w, r) {
 		return
 	}
 	if strings.HasPrefix(p, "/m/") {

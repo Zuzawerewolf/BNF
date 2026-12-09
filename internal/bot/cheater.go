@@ -130,6 +130,15 @@ func (b *Bot) askCheater(ctx context.Context, m *Message, id string) {
 		b.send(ctx, m.Chat.ID, "Não achei essa partida no histórico da matilha. Ela pode ter saído da janela do Leetify.", m.MessageID)
 		return
 	}
+	if mi != nil && len(mi.Auto) > 0 {
+		// A detecção automática tirou a partida (com ou sem marca manual junto). Liberar devolve à conta.
+		b.sendOut(ctx, m.Chat.ID, Out{
+			Text: matchLine(v, id, mi) + "\n\nA detecção automática tirou essa partida da conta: " + esc(mi.AutoText()) +
+				". Não era cheater? Liberando, ela volta para a contagem de " + namesOf(v, mi) + " e a Nota do Grupo é recalculada.",
+			KB: Keyboard{{{Text: "Liberar", Data: "um:" + id}, {Text: "Cancelar", Data: "nx:" + id}}},
+		}, 0)
+		return
+	}
 	if marked {
 		b.sendOut(ctx, m.Chat.ID, Out{
 			Text: matchLine(v, id, mi) + "\n\nEssa partida está marcada como <b>tinha cheater</b> e fora da conta. Quer desmarcar? Ela volta para as estatísticas e a Nota do Grupo é recalculada.",
@@ -199,7 +208,17 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 			KB:   Keyboard{{{Text: "Desfazer", Data: "um:" + id}, {Text: "Ver no site", URL: b.Site}}},
 		}, 0)
 	case "um":
-		changed, err := b.Marks.Unset(id)
+		// Partida que a detecção automática tirou não se desmarca: fica liberada, senão a detecção
+		// a tiraria de novo. Sem detecção, só some a marca manual (Has ignora liberação).
+		auto := mi != nil && len(mi.Auto) > 0
+		var changed bool
+		var err error
+		switch {
+		case auto:
+			changed, err = b.Marks.Clear(id, who.Name, time.Now())
+		case b.Marks.Has(id):
+			changed, err = b.Marks.Unset(id)
+		}
 		if err != nil {
 			b.Log.Error("não consegui tirar a marca de cheater", "err", err)
 			b.send(ctx, chat, writeFailText(err, "desfazer"), 0)
@@ -209,8 +228,12 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 			b.send(ctx, chat, "Essa partida não estava marcada.", 0)
 			return
 		}
-		b.Log.Info("marca de cheater removida", "partida", id, "por", who.Name)
+		b.Log.Info("marca de cheater removida", "partida", id, "por", who.Name, "automatica", auto)
 		b.refresh()
+		if auto {
+			b.send(ctx, chat, "Liberada. A detecção automática não tira mais essa partida, ela voltou para as estatísticas e a nota foi recalculada.", 0)
+			return
+		}
 		b.send(ctx, chat, "Desmarcada. A partida voltou para as estatísticas e a nota foi recalculada.", 0)
 	}
 }
@@ -238,31 +261,59 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		b.askCheater(ctx, m, arg)
 		return
 	}
-	marks := b.Marks.Snapshot()
-	if len(marks) == 0 {
-		b.send(ctx, m.Chat.ID, "Nenhuma partida marcada como cheater. Para marcar, use o botão \"Tinha cheater?\" na partida, no site.", m.MessageID)
+	// Entram as marcas manuais e as partidas que a detecção automática tirou. Liberação não entra.
+	type fora struct {
+		at   time.Time
+		why  []string
+		auto bool
+	}
+	list := map[string]*fora{}
+	for id, mk := range b.Marks.Snapshot() {
+		if !mk.Cleared {
+			list[id] = &fora{at: mk.At, why: []string{"marcada por " + esc(mk.By)}}
+		}
+	}
+	for id, mi := range v.Matches {
+		if len(mi.Auto) == 0 {
+			continue
+		}
+		f := list[id]
+		if f == nil {
+			f = &fora{at: mi.At}
+			list[id] = f
+		}
+		f.auto = true
+		f.why = append(f.why, "detectada automaticamente: "+esc(mi.AutoText()))
+	}
+	if len(list) == 0 {
+		b.send(ctx, m.Chat.ID, "Nenhuma partida fora da conta por cheater. Para marcar, use o botão \"Tinha cheater?\" na partida, no site.", m.MessageID)
 		return
 	}
-	ids := make([]string, 0, len(marks))
-	for id := range marks {
+	ids := make([]string, 0, len(list))
+	for id := range list {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool {
-		if !marks[ids[i]].At.Equal(marks[ids[j]].At) {
-			return marks[ids[i]].At.After(marks[ids[j]].At)
+		if !list[ids[i]].at.Equal(list[ids[j]].at) {
+			return list[ids[i]].at.After(list[ids[j]].at)
 		}
 		return ids[i] < ids[j]
 	})
 	var sb strings.Builder
 	var kb Keyboard
-	fmt.Fprintf(&sb, "Partidas marcadas como cheater (%d):\n", len(ids))
+	fmt.Fprintf(&sb, "Partidas fora da conta por cheater (%d):\n", len(ids))
 	for i, id := range ids {
 		if i == listMax {
 			fmt.Fprintf(&sb, "\n... e mais %d.", len(ids)-listMax)
 			break
 		}
-		fmt.Fprintf(&sb, "\n%d. %s · marcada por %s", i+1, matchLine(v, id, v.Matches[id]), esc(marks[id].By))
-		kb = append(kb, []Button{{Text: fmt.Sprintf("Desmarcar %d", i+1), Data: "um:" + id}})
+		f := list[id]
+		fmt.Fprintf(&sb, "\n%d. %s · %s", i+1, matchLine(v, id, v.Matches[id]), strings.Join(f.why, "; "))
+		label := "Desmarcar"
+		if f.auto {
+			label = "Liberar"
+		}
+		kb = append(kb, []Button{{Text: fmt.Sprintf("%s %d", label, i+1), Data: "um:" + id}})
 	}
 	b.sendOut(ctx, m.Chat.ID, Out{Text: sb.String(), KB: kb}, 0)
 }

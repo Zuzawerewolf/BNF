@@ -18,7 +18,7 @@ func TestHomePodiumSwitchAndBest(t *testing.T) {
 		`type="radio" name="podio" id="podio-nota" class="podsw-in" checked`,
 		`type="radio" name="podio" id="podio-best" class="podsw-in"`,
 		`<label for="podio-nota">Nota do Grupo</label>`,
-		`<label for="podio-best">Melhores partidas</label>`,
+		`<label for="podio-best">Melhores individualmente</label>`,
 		`class="podsw-panel podsw-nota"`, `class="podsw-panel podsw-best"`,
 		// as duas versões do pódio estão no HTML
 		`Leetify Rating`, `class="pod-match" href="/partida/`,
@@ -35,7 +35,7 @@ func TestHomePodiumSwitchAndBest(t *testing.T) {
 		t.Errorf("%d cartões de melhores partidas, queria 3", n)
 	}
 	// a pessoa do 1º lugar não se repete entre os três lugares
-	best := body[strings.Index(body, `podsw-best`):]
+	best := body[strings.Index(body, `class="podsw-panel podsw-best"`):]
 	best = best[:strings.Index(best, `podsw-note`)]
 	seen := map[string]bool{}
 	for _, part := range strings.Split(best, `class="pod-who" href="/player/`)[1:] {

@@ -1,10 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -120,6 +123,9 @@ type Snapshot struct {
 	Inventory map[string]steam.Inventory `json:"inventory,omitempty"`
 	// OppBans é o histórico de ban dos adversários das partidas recentes.
 	OppBans map[string]OppBan `json:"opp_bans,omitempty"`
+	// OppAim é a nota de Aim de quem jogou com a matilha sem estar na lista. Vence em MaxAge, como
+	// todo dado do Leetify. No board fica só o resultado da regra (BoardPlayer.AimFlag), sem o número.
+	OppAim map[string]OppAim `json:"opp_aim,omitempty"`
 	// Boards são partidas com os dois times. O /profile/matches só traz a linha de quem foi consultado.
 	Boards map[string]MatchBoard `json:"boards,omitempty"`
 	// Pros são os perfis do Leetify dos pros brasileiros, para o comparativo da aba Pro.
@@ -170,6 +176,24 @@ type BoardPlayer struct {
 	Accuracy   *float64 `json:"accuracy,omitempty"`
 	Preaim     *float64 `json:"preaim,omitempty"`
 	Reaction   *float64 `json:"reaction,omitempty"`
+	// AimFlag é o resultado da regra de Aim do cheater para quem não está na lista: a nota de Aim
+	// do perfil no Leetify era CheatAim ou mais quando o perfil foi lido, logo depois da partida.
+	// O número em si fica só em Snapshot.OppAim, que vence em MaxAge. AimRead diz que o perfil já
+	// foi lido: perfil privado ou sem conta fica sem marca e não é lido de novo.
+	AimFlag bool `json:"aim_flag,omitempty"`
+	AimRead bool `json:"aim_read,omitempty"`
+}
+
+// CheatAim é a nota de Aim do perfil (rating.aim, 0 a 100) a partir da qual, para cima, quem não
+// está na lista é suspeito de cheater. A regra fica em stats; o número mora aqui porque o board
+// guarda só o resultado.
+const CheatAim = 97.0
+
+// OppAim é a nota de Aim do perfil de alguém de fora da lista, guardada por steam64 para não
+// ler o mesmo perfil de novo a cada partida. Aim nil é perfil privado ou sem conta.
+type OppAim struct {
+	Aim *float64  `json:"aim,omitempty"`
+	At  time.Time `json:"at"`
 }
 
 // MatchBoard é a partida inteira, os dois times.
@@ -202,6 +226,15 @@ type OppBan struct {
 
 // Expire apaga o que passou de MaxAge, como pedem as diretrizes do Leetify.
 func (s *Snapshot) Expire(now time.Time) {
+	if len(s.OppAim) > 0 {
+		kept := make(map[string]OppAim, len(s.OppAim))
+		for id, a := range s.OppAim {
+			if now.Sub(a.At) <= MaxAge {
+				kept[id] = a
+			}
+		}
+		s.OppAim = kept
+	}
 	if len(s.Pros) > 0 {
 		kept := make(map[string]*Entry, len(s.Pros))
 		for id, e := range s.Pros {
@@ -333,6 +366,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Playtime:     prev.Playtime,
 		Inventory:    prev.Inventory,
 		OppBans:      prev.OppBans,
+		OppAim:       maps.Clone(prev.OppAim),
 		Boards:       cloneBoards(prev.Boards),
 		Faceit:       prev.Faceit,
 		Pros:         prev.Pros,
@@ -423,6 +457,7 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 	}
 	wg.Wait()
 	r.fillBoards(ctx, next)
+	r.fillAim(ctx, next, now)
 	if len(r.Pros) > 0 && (now.Sub(prev.ProsAt) >= ProsEvery || len(prev.Pros) < withSteam(r.Pros)) {
 		next.Pros, next.ProsAt = r.pullPros(ctx, prev.Pros, now), now
 	}
@@ -663,6 +698,84 @@ func applyBoard(s *Snapshot, b MatchBoard) {
 			}
 		}
 	}
+}
+
+// aimCap é quantos perfis de fora da lista lemos por ciclo para a regra de Aim do cheater.
+// Roda depois dos amigos e das partidas completas; o que passar fica para o próximo ciclo.
+const aimCap = 10
+
+// aimWindow é o que conta como partida nova para a regra de Aim: só elas têm o perfil lido.
+const aimWindow = 24 * time.Hour
+
+// fillAim lê a nota de Aim do perfil de quem não está na lista, nas partidas novas que já têm
+// board, uma vez por steam64 (OppAim) e no máximo aimCap por ciclo, das partidas mais novas
+// para as mais velhas. Erro de rede ou de limite fica para o próximo ciclo.
+func (r *Refresher) fillAim(ctx context.Context, s *Snapshot, now time.Time) {
+	if r.Leetify == nil || len(s.Boards) == 0 {
+		return
+	}
+	members := make(map[string]bool, len(r.Friends))
+	for _, f := range r.Friends {
+		members[f.Steam64ID] = true
+	}
+	pending := func(p BoardPlayer) bool { return !p.AimRead && p.ID != "" && !members[p.ID] }
+	var ids []string
+	for id, b := range s.Boards {
+		if now.Sub(b.FinishedAt) <= aimWindow && slices.ContainsFunc(b.Players, pending) {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int {
+		return cmp.Or(s.Boards[b].FinishedAt.Compare(s.Boards[a].FinishedAt), strings.Compare(a, b))
+	})
+	if s.OppAim == nil {
+		s.OppAim = map[string]OppAim{}
+	}
+	budget := aimCap
+	for _, id := range ids {
+		b := s.Boards[id]
+		cloned := false
+		for i, p := range b.Players {
+			if !pending(p) {
+				continue
+			}
+			a, ok := s.OppAim[p.ID]
+			if !ok || now.Sub(a.At) > MaxAge {
+				if budget == 0 || ctx.Err() != nil {
+					continue
+				}
+				budget--
+				if a, ok = r.readAim(ctx, p.ID, now); !ok {
+					continue
+				}
+				s.OppAim[p.ID] = a
+			}
+			// O board pode ser o mesmo do snapshot anterior, que ainda está sendo lido: mexe numa cópia.
+			if !cloned {
+				b.Players, cloned = slices.Clone(b.Players), true
+			}
+			b.Players[i].AimFlag = a.Aim != nil && !math.IsNaN(*a.Aim) && *a.Aim >= CheatAim
+			b.Players[i].AimRead = true
+		}
+		if cloned {
+			s.Boards[id] = b
+		}
+	}
+}
+
+// readAim lê o perfil de uma pessoa de fora da lista, numa chave só. Privado ou 404 é sem nota.
+func (r *Refresher) readAim(ctx context.Context, id string, now time.Time) (OppAim, bool) {
+	p, _, err := r.Leetify.Profile(ctx, id)
+	switch {
+	case errors.Is(err, leetify.ErrNotFound):
+		return OppAim{At: now}, true
+	case err != nil:
+		r.Log.Warn("perfil de fora da lista não veio", "id", id, "err", err)
+		return OppAim{}, false
+	case p == nil || p.PrivacyMode != "public":
+		return OppAim{At: now}, true
+	}
+	return OppAim{Aim: p.Rating.Aim, At: now}, true
 }
 
 // ProsEvery é o intervalo entre buscas dos pros no Leetify. Fica abaixo das 8 horas

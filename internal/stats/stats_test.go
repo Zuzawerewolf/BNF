@@ -2,11 +2,13 @@ package stats_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -55,12 +57,12 @@ func TestScoreRange(t *testing.T) {
 func ptr(v float64) *float64 { return &v }
 
 // player monta um jogador com todos os componentes do perfil no meio das escalas (50) e sequência 0,
-// FACEIT nível 5 e sem patente por mapa nem horas da Steam.
+// FACEIT com 1.000,5 de Elo (50 na régua) e sem patente por mapa nem horas da Steam.
 // Sem partidas do /matches, então sem HLTV: cada teste põe as suas.
 func player(id string, matches float64) *stats.Player {
 	return &stats.Player{ID: id, Name: id, Streak: 0, Form: []string{"tie"},
 		Profile: &leetify.Profile{TotalMatches: matches, Winrate: ptr(0.45),
-			Ranks:  leetify.Ranks{Leetify: ptr(-0.5), Premier: ptr(15000), Faceit: ptr(5)},
+			Ranks:  leetify.Ranks{Leetify: ptr(-0.5), Premier: ptr(15000), Faceit: ptr(5), FaceitElo: ptr(1000.5)},
 			Rating: leetify.Rating{Aim: ptr(50), Positioning: ptr(50), Utility: ptr(50)},
 			Stats: leetify.Stats{AccuracyHead: ptr(15), ReactionTimeMs: ptr(600), Preaim: ptr(11.5), SprayAccuracy: ptr(32.5),
 				CounterStrafingGoodShotsRatio: ptr(75), TradeKillsSuccessPercentage: ptr(40), FlashbangHitFriendPerFlashbang: ptr(0.475),
@@ -388,7 +390,7 @@ func TestScoreNewScales(t *testing.T) {
 	want := map[string]rule{
 		"hltv":         {1.35, 0.6, 1.4},
 		"leetify":      {1.3, -5, 4},
-		"faceit":       {1.3, 0, 10},
+		"faceit":       {1.3, 0, 2001},
 		"hours":        {1.3, 0, 4000},
 		"map_rank":     {1.25, 0, 18},
 		"hs":           {1.15, 5, 25},
@@ -510,36 +512,50 @@ func TestHoursComponent(t *testing.T) {
 	}
 }
 
-func TestFaceitLevel(t *testing.T) {
-	// Sem FACEIT nenhum: nível 2, marcado como valor de quem não tem o dado.
+func TestFaceitElo(t *testing.T) {
+	// Sem FACEIT nenhum: 700 de Elo, marcado como valor de quem não tem o dado.
 	p := player("a", 500)
-	p.Profile.Ranks.Faceit = nil
+	p.Profile.Ranks.Faceit, p.Profile.Ranks.FaceitElo = nil, nil
 	c := comp(t, scores(p)["a"], "faceit")
-	if c.Raw == nil || *c.Raw != stats.NoFaceitLevel || *c.Normalized != 20 || !c.Fallback || c.Weight == 0 {
-		t.Fatalf("sem FACEIT devia valer nível 2 (20 na régua) e contar peso; veio %+v", c)
+	want := 700.0 / 2001 * 100
+	if c.Raw == nil || *c.Raw != stats.NoFaceitElo || math.Abs(*c.Normalized-want) > 1e-9 || !c.Fallback || c.Weight == 0 {
+		t.Fatalf("sem FACEIT devia valer 700 de Elo (%.2f na régua) e contar peso; veio %+v", want, c)
 	}
-	// Nível 0 do Leetify é sem FACEIT também.
-	p.Profile.Ranks.Faceit = ptr(0)
-	if c := comp(t, scores(p)["a"], "faceit"); !c.Fallback || *c.Raw != 2 {
-		t.Errorf("nível 0 é sem FACEIT; veio %+v", c)
+	// Elo 0 do Leetify é sem FACEIT também. O nível sozinho não entra: a régua é de Elo.
+	p.Profile.Ranks.Faceit, p.Profile.Ranks.FaceitElo = ptr(10), ptr(0)
+	if c := comp(t, scores(p)["a"], "faceit"); !c.Fallback || *c.Raw != 700 {
+		t.Errorf("Elo 0 é sem FACEIT; veio %+v", c)
 	}
-	// Leetify sozinho.
-	p.Profile.Ranks.Faceit = ptr(7)
-	if c := comp(t, scores(p)["a"], "faceit"); c.Fallback || *c.Raw != 7 || *c.Normalized != 70 {
-		t.Errorf("ranks.faceit 7: %+v", c)
+	// Leetify sozinho: 0 vale 0 e 2001 vale 100.
+	p.Profile.Ranks.FaceitElo = ptr(1000.5)
+	if c := comp(t, scores(p)["a"], "faceit"); c.Fallback || *c.Raw != 1000.5 || math.Abs(*c.Normalized-50) > 1e-9 {
+		t.Errorf("ranks.faceit_elo 1000,5 devia dar 50; veio %+v", c)
+	}
+	// Acima de 2001 trava em 100.
+	p.Profile.Ranks.FaceitElo = ptr(3500)
+	if c := comp(t, scores(p)["a"], "faceit"); *c.Raw != 3500 || *c.Normalized != 100 {
+		t.Errorf("Elo 3500 devia travar em 100; veio %+v", c)
 	}
 	// A FACEIT Data API vem antes do Leetify.
-	p.Faceit = &faceit.Player{ID: "x", Level: 9}
-	if c := comp(t, scores(p)["a"], "faceit"); *c.Raw != 9 {
-		t.Errorf("com a FACEIT Data API, vale o nível dela; veio %v", *c.Raw)
+	p.Faceit = &faceit.Player{ID: "x", Level: 9, Elo: 1800}
+	if c := comp(t, scores(p)["a"], "faceit"); *c.Raw != 1800 {
+		t.Errorf("com a FACEIT Data API, vale o Elo dela; veio %v", *c.Raw)
+	}
+	if e := p.FaceitElo(); e == nil || *e != 1800 {
+		t.Errorf("FaceitElo do card do perfil tem que ser o mesmo da nota; veio %v", e)
+	}
+	// API sem Elo (0) cai no Leetify.
+	p.Faceit.Elo = 0
+	if c := comp(t, scores(p)["a"], "faceit"); *c.Raw != 3500 {
+		t.Errorf("API sem Elo devia cair no ranks.faceit_elo; veio %v", *c.Raw)
 	}
 	// Fora da Nota do Grupo (partida de pro), sem dado o componente sai da conta.
 	m := &leetify.Match{Stats: []leetify.MatchPlayerStats{{Steam64ID: "1", Name: "pro", RoundsCount: 24, TotalKills: 20, TotalDeaths: 15, LeetifyRating: ptr(0.05)}}}
 	notes := stats.ScoreMatch(m)
 	if c := comp(t, notes[0].Score, "faceit"); c.Raw != nil {
-		t.Errorf("na conta de uma partida o FACEIT ausente não vira nível 2; veio %v", *c.Raw)
+		t.Errorf("na conta de uma partida o FACEIT ausente não vira 700 de Elo; veio %v", *c.Raw)
 	}
-	// Só o nível 2 não basta para ter nota.
+	// Só os 700 de Elo não bastam para ter nota.
 	empty := &stats.Player{ID: "vazio", Profile: &leetify.Profile{TotalMatches: 50}}
 	if s := scores(empty)["vazio"]; s.Value != nil {
 		t.Errorf("perfil sem nenhum número não tem nota; veio %v", *s.Value)
@@ -606,7 +622,7 @@ func TestBonusRespectsLimits(t *testing.T) {
 		pack = append(pack, p)
 	}
 	top := pack[0]
-	top.Profile.Ranks.Premier, top.Profile.Ranks.Leetify, top.Profile.Ranks.Faceit = ptr(30000), ptr(4), ptr(10)
+	top.Profile.Ranks.Premier, top.Profile.Ranks.Leetify, top.Profile.Ranks.FaceitElo = ptr(30000), ptr(4), ptr(2001)
 	top.Profile.Rating = leetify.Rating{Aim: ptr(100), Positioning: ptr(100), Utility: ptr(100)}
 	top.Profile.Stats.FlashbangThrown, top.Profile.Stats.HEFoesDamageAvg = ptr(9), ptr(12)
 	st := &top.Profile.Stats
@@ -646,5 +662,61 @@ func TestViewBonusMatchesProfile(t *testing.T) {
 	}
 	if !any {
 		t.Error("os dados falsos deviam ter alguém melhor que a média")
+	}
+}
+
+// Regra: quem tem "fora_do_ranking" no friends.json continua com perfil e com nota própria (para
+// o perfil e o mix, contra a média da matilha ranqueada), mas sem posição, sem entrar em nenhum
+// rank, nem na dupla do momento, nem no alfa do mapa, nem na média da matilha: a nota dos outros
+// é a mesma que sairia sem ele na lista.
+func TestForaDoRanking(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	snap := fake.New(now).Snapshot(now)
+	var rest []friends.Friend
+	for i := range snap.Friends {
+		if snap.Friends[i].Steam64ID == fake.ID(1) {
+			snap.Friends[i].ForaDoRanking = true
+			continue
+		}
+		rest = append(rest, snap.Friends[i])
+	}
+	v := stats.Build(snap, now)
+	a := v.ByID[fake.ID(1)]
+	if a == nil || !a.Unranked || !a.Available() || a.ScoreValue() == nil || a.Position != 0 {
+		t.Fatalf("Alfa fora do ranking: queria perfil com nota própria e sem posição; veio %+v", a)
+	}
+	if want := stats.ScoreOutside([]*stats.Player{a}, v.Ranked())[a.ID]; *a.ScoreValue() != *want.Value {
+		t.Errorf("nota do Alfa %v, queria a da fórmula contra a matilha ranqueada %v", *a.ScoreValue(), *want.Value)
+	}
+	if slices.Contains(v.Ranked(), a) || !slices.Contains(v.Available(), a) {
+		t.Error("fora do ranking sai de Ranked, mas continua em Available (tem dados do Leetify)")
+	}
+	for _, r := range v.Rankings {
+		for _, e := range r.Entries {
+			if e.ID == a.ID {
+				t.Errorf("Alfa apareceu no rank %s", r.Def.ID)
+			}
+		}
+	}
+	if d := v.BestDuo(1); d != nil && (d.A == a.ID || d.B == a.ID) {
+		t.Errorf("Alfa na dupla do momento: %+v", d)
+	}
+	for _, m := range v.Maps {
+		if m.Best == a.ID {
+			t.Errorf("Alfa é o alfa de %s", m.Map)
+		}
+	}
+	if b := v.ByID[fake.ID(2)]; b.Position != 1 {
+		t.Errorf("sem o Alfa, o Bravo lidera; posição %d", b.Position)
+	}
+	// A média da matilha é sem ele.
+	snap2 := fake.New(now).Snapshot(now)
+	snap2.Friends = rest
+	v2 := stats.Build(snap2, now)
+	for _, p := range v2.Ranked() {
+		got, want := v.ByID[p.ID].ScoreValue(), p.ScoreValue()
+		if (got == nil) != (want == nil) || (got != nil && *got != *want) {
+			t.Errorf("%s: nota %v com o Alfa fora do ranking, %v sem ele na lista", p.Name, got, want)
+		}
 	}
 }

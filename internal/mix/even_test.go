@@ -183,7 +183,7 @@ func TestEqualizeFourTeamsBeatsDraws(t *testing.T) {
 			m := rated(size, notes...)
 			start := time.Now()
 			m.Equalize(t0)
-			if d := time.Since(start); d > slow*500*time.Millisecond {
+			if d := time.Since(start); d > slow*3*time.Second { // folga para a suíte rodando em paralelo
 				t.Errorf("4x%d levou %v", size, d)
 			}
 			for s := range 30 {

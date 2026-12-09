@@ -82,6 +82,9 @@ func computeMonth(v *stats.View, start, end time.Time) monthStats {
 	}
 	var rows []monthRow
 	for _, p := range v.Players {
+		if p.Unranked {
+			continue
+		}
 		r := monthRow{p: p}
 		for _, m := range p.Matches {
 			if in(m.FinishedAt) {

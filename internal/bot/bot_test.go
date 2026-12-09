@@ -54,7 +54,7 @@ func TestDiffEventsAndDedupe(t *testing.T) {
 	})
 	w.AddGame(t1, fake.Game{ID: "nova-party", Map: "de_ancient", Source: "matchmaking", Ago: 5 * time.Minute,
 		Mine: 13, Them: 4, Team: []int{1, 2, 3}, Kills: map[int]int{1: 20, 2: 15, 3: 31}, Aces: map[int]int{2: 1}})
-	v := stats.Build(w.Snapshot(t1), t1)
+	v := stats.Build(comBoards(w.Snapshot(t1)), t1)
 
 	evs := Diff(v, s, t1, "https://x")
 	got := keys(evs)

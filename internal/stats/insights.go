@@ -25,10 +25,14 @@ type Metric struct {
 	Higher bool // maior é melhor
 	Zero   bool // o zero é referência (Leetify Rating)
 	Ours   bool // conta nossa, não é métrica do Leetify
+	Note   string
+	// Rolling é uma média móvel por si só: média, média móvel e recorte por período não se aplicam.
+	Rolling bool
 }
 
 const (
-	MRating = iota
+	MLeetify = iota // Leetify Rating do perfil naquela partida (reconstruído por nós)
+	MRating         // variação do Leetify Rating: o valor que a API traz por partida
 	MKD
 	MDPR
 	MHead
@@ -44,7 +48,10 @@ const (
 // Ours nas métricas de precisão e de reação: /v3/profile/matches as entrega em fração 0–1 e em
 // segundos, e nós convertemos para % e ms para casar com o perfil. É conversão nossa, então leva a marca.
 var Metrics = [numMetrics]Metric{
-	MRating:   {ID: "rating", Label: "Leetify Rating", Group: "Geral", Unit: UnitSigned, Digits: 3, Higher: true, Zero: true},
+	MLeetify: {ID: "leetify", Label: "Leetify Rating", Group: "Geral", Unit: UnitSigned, Digits: 2, Higher: true, Zero: true, Ours: true, Rolling: true,
+		Note: "O Leetify só guarda o rating atual do perfil, não o de cada partida. Aqui ele é aproximado: média das últimas 30 partidas (sem Wingman) × 100, que bate com o rating do perfil com erro médio de 0,24 ponto. Como já é uma média, não tem média do período nem média móvel. Aparece depois de 15 partidas."},
+	MRating: {ID: "rating", Label: "Variação do Leetify Rating", Group: "Geral", Unit: UnitSigned, Digits: 3, Higher: true, Zero: true,
+		Note: "Valor que o Leetify registra em cada partida, em escala de centésimos. A média das últimas 30 vezes 100 dá o Leetify Rating do perfil."},
 	MKD:       {ID: "kd", Label: "K/D", Group: "Geral", Unit: UnitPlain, Digits: 2, Higher: true, Ours: true},
 	MDPR:      {ID: "dpr", Label: "DPR", Group: "Geral", Unit: UnitPlain, Digits: 1, Higher: true},
 	MHead:     {ID: "head", Label: "Head Accuracy", Group: "Aim", Unit: UnitPercent, Digits: 1, Higher: true, Ours: true},
@@ -86,6 +93,40 @@ type Point struct {
 	Banned  bool
 	Vals    [numMetrics]float64
 	Has     [numMetrics]bool
+}
+
+// Janela do Leetify Rating reconstruído. A API só entrega o rating atual do perfil (ranks.leetify)
+// e o valor de cada partida (a variação, na escala de ±0,1). Nos dados reais da matilha, a média das
+// últimas 30 partidas (sem Wingman) × 100 reproduz ranks.leetify com erro médio de 0,24 ponto (19 jogadores,
+// maior erro 2,1); com 20 o erro médio é 0,56 e com 50 é 0,42. Por isso o rating "da partida" é essa média
+// móvel até ela, e só aparece com pelo menos LeetifyMin partidas na janela.
+const (
+	LeetifyWindow = 30
+	LeetifyMin    = 15
+)
+
+// fillLeetify preenche MLeetify nos pontos (já em ordem de data) com a média das últimas
+// LeetifyWindow partidas com rating, sem Wingman, até cada uma, vezes 100.
+func fillLeetify(pts []Point) {
+	var win []float64
+	for i := range pts {
+		p := &pts[i]
+		if isWingman(p.Source) || !p.Has[MRating] {
+			continue
+		}
+		win = append(win, p.Vals[MRating])
+		if len(win) > LeetifyWindow {
+			win = win[1:]
+		}
+		if len(win) < LeetifyMin {
+			continue
+		}
+		sum := 0.0
+		for _, v := range win {
+			sum += v
+		}
+		p.Vals[MLeetify], p.Has[MLeetify] = sum/float64(len(win))*100, true
+	}
 }
 
 // Agg soma um grupo de partidas.
@@ -168,6 +209,7 @@ func BuildInsights(ms []store.PlayerMatch) *Insights {
 	slices.SortStableFunc(pts, func(a, b Point) int {
 		return cmp.Or(a.At.Compare(b.At), strings.Compare(a.ID, b.ID))
 	})
+	fillLeetify(pts)
 	in := &Insights{Points: pts}
 	for i := range pts {
 		pts[i].N = i

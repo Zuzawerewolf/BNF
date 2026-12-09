@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -140,5 +141,38 @@ func TestMovingAvgAndSummarize(t *testing.T) {
 	}
 	if e := Summarize(nil, MRating, 5); e.N != 0 || e.Best != nil {
 		t.Fatal("resumo vazio")
+	}
+}
+
+func TestLeetifyRatingFromRollingAverage(t *testing.T) {
+	t0 := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	var ms []store.PlayerMatch
+	for i := range 40 { // da mais nova (i = 0) para a mais velha
+		m := pm(fmt.Sprintf("m%02d", i), t0.Add(-time.Duration(i)*time.Hour), "win", 13, 7)
+		m.Rating = fp(0.05)
+		if i >= 30 { // as 10 mais velhas valem 0,15
+			m.Rating = fp(0.15)
+		}
+		ms = append(ms, m)
+	}
+	ms[5].DataSource = "matchmaking_wingman" // Wingman não conta na janela nem recebe valor
+	ms[6].Rating = nil
+	in := BuildInsights(ms)
+	pts := in.Points
+	if pts[0].ID != "m39" || pts[0].Has[MLeetify] {
+		t.Fatalf("com menos de %d partidas na janela não há valor: %+v", LeetifyMin, pts[0].Has[MLeetify])
+	}
+	last := pts[len(pts)-1] // m00: 30 partidas válidas, pulando a Wingman (m05) e a sem rating (m06)
+	if last.ID != "m00" || !last.Has[MLeetify] || math.Abs(last.Vals[MLeetify]-(28*0.05+2*0.15)/30*100) > 1e-9 {
+		t.Fatalf("28 partidas de 0,05 e 2 de 0,15, vezes 100: %+v", last.Vals[MLeetify])
+	}
+	// a partida de Wingman não ganha valor próprio, e a variação por partida segue intacta
+	for _, p := range pts {
+		if p.ID == "m05" && (p.Has[MLeetify] || !p.Has[MRating] || p.Vals[MRating] != 0.05) {
+			t.Fatalf("Wingman: %+v", p)
+		}
+	}
+	if Metrics[MLeetify].Label != "Leetify Rating" || Metrics[MRating].Label != "Variação do Leetify Rating" || !Metrics[MLeetify].Ours {
+		t.Fatalf("rótulos: %+v %+v", Metrics[MLeetify], Metrics[MRating])
 	}
 }

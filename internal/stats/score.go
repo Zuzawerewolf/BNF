@@ -18,8 +18,8 @@ import (
 //     disso trava na ponta. A escala não depende da matilha, então a base de um não muda
 //     porque outro jogou, e o último do grupo não vira 0 só por ser o último.
 //  2. Base = média ponderada dos componentes que o jogador tem. Componente sem dado sai da
-//     conta junto com o peso dele: não vira 0 e não pune. A exceção é o nível FACEIT, que
-//     vale NoFaceitLevel para quem não tem FACEIT (Fallback).
+//     conta junto com o peso dele: não vira 0 e não pune. A exceção é o FACEIT Elo, que
+//     vale NoFaceitElo para quem não tem FACEIT (Fallback).
 //  3. Volume: + VolumeBonus × partidas ÷ (partidas + VolumeHalf), com o total de partidas
 //     do Leetify. Cresce sempre, mas devagar: quem joga mais passa na frente sem disparar.
 //  4. Melhor que a média: + BetterBonus por número marcado "melhor que a média" no perfil
@@ -63,8 +63,10 @@ const competitiveRankType = 12
 const (
 	// GlobalElite é a patente mais alta do Competitivo; 0 é "sem patente".
 	GlobalElite = 18
-	// NoFaceitLevel é o nível que vale para quem não tem FACEIT, só na Nota do Grupo.
-	NoFaceitLevel = 2
+	// NoFaceitElo é o Elo que vale para quem não tem FACEIT, só na Nota do Grupo.
+	NoFaceitElo = 700
+	// MaxFaceitElo é o Elo que vale 100 na régua; acima disso trava na ponta.
+	MaxFaceitElo = 2001
 	// BetterBonus é o que cada número "melhor que a média" do perfil soma na nota.
 	BetterBonus = 0.5
 )
@@ -83,8 +85,8 @@ var ScoreComponents = []ScoreComponent{
 		Weight: 1.35, Lo: 0.6, Hi: 1.4, Ours: true, Get: func(p *Player) *float64 { return HLTV(p.Matches) }},
 	{ID: "leetify", Label: "Leetify Rating", Field: "ranks.leetify",
 		Weight: 1.3, Lo: -5, Hi: 4, Get: prof(func(p *Player) *float64 { return p.Profile.Ranks.Leetify })},
-	{ID: "faceit", Label: "Nível FACEIT", Field: "games.cs2.skill_level (FACEIT Data API) ou ranks.faceit; sem FACEIT vale nível 2",
-		Weight: 1.3, Lo: 0, Hi: 10, Get: FaceitLevel, Fallback: f(NoFaceitLevel)},
+	{ID: "faceit", Label: "FACEIT Elo", Field: "games.cs2.faceit_elo (FACEIT Data API) ou ranks.faceit_elo; sem FACEIT vale 700",
+		Weight: 1.3, Lo: 0, Hi: MaxFaceitElo, Get: (*Player).FaceitElo, Fallback: f(NoFaceitElo)},
 	{ID: "hours", Label: "Tempo de jogo no CS", Field: "horas de CS2 na Steam (playtime_forever)",
 		Weight: 1.3, Lo: 0, Hi: 4000, Steam: true, Get: hours},
 	{ID: "multikills", Label: "Multikills", Field: "rounds com 3+ kills a cada 100 rounds (multi3k + multi4k + multi5k, /matches)",
@@ -132,7 +134,7 @@ type ComponentScore struct {
 	Normalized   *float64
 	Weight       float64 // fração do peso total que este jogador tem (0 quando falta o dado)
 	Contribution float64
-	// Fallback diz que Raw é o valor de quem não tem o dado (FACEIT ausente vale nível 2).
+	// Fallback diz que Raw é o valor de quem não tem o dado (FACEIT ausente vale 700 de Elo).
 	Fallback bool
 }
 
@@ -270,18 +272,18 @@ func MapPeaks(p *Player) []MapPeak {
 	return out
 }
 
-// FaceitLevel é o nível FACEIT de CS2 (1 a 10). Vale primeiro o da FACEIT Data API, que
-// é a fonte do número e chega com prazo de validade; sem ele, o ranks.faceit do Leetify.
-// Nível 0 ou fora de 1–10 conta como sem FACEIT.
-func FaceitLevel(p *Player) *float64 {
+// FaceitElo é o Elo FACEIT de CS2. Vale primeiro o da FACEIT Data API, que é a fonte do
+// número e chega com prazo de validade; sem ele, o ranks.faceit_elo do Leetify. Elo 0 ou
+// negativo conta como sem FACEIT. É o mesmo número do card "FACEIT Elo" do perfil.
+func (p *Player) FaceitElo() *float64 {
 	if p == nil {
 		return nil
 	}
-	if p.Faceit != nil && p.Faceit.Level >= 1 && p.Faceit.Level <= 10 {
-		return f(float64(p.Faceit.Level))
+	if p.Faceit != nil && p.Faceit.Elo > 0 {
+		return f(float64(p.Faceit.Elo))
 	}
 	if p.Profile != nil {
-		if v := p.Profile.Ranks.Faceit; ok(v) && *v >= 1 && *v <= 10 {
+		if v := p.Profile.Ranks.FaceitElo; ok(v) && *v > 0 {
 			return f(*v)
 		}
 	}
@@ -311,7 +313,7 @@ func HasPremier(p *Player) bool {
 // ComputeScores calcula a nota de cada jogador com perfil. Recebe os Players já montados:
 // Profile e Matches sem as partidas com cheater, e Streak/Form/KD calculados delas.
 // A lista recebida é a matilha da comparação "melhor que a média": precisa ser a mesma
-// que a página do jogador usa (View.Available), para o bônus e o rótulo baterem.
+// que a página do jogador usa (View.Ranked), para o bônus e o rótulo baterem.
 func ComputeScores(players []*Player) map[string]*Score {
 	out := make(map[string]*Score, len(players))
 	pack := make([]*Player, 0, len(players))
@@ -327,8 +329,29 @@ func ComputeScores(players []*Player) map[string]*Score {
 	return out
 }
 
+// ScoreOutside calcula a nota de quem está fora do ranking (Unranked) com a mesma fórmula da
+// matilha, comparando com a média de pack (a matilha ranqueada, a mesma de ComputeScores). Quem
+// entra aqui não muda a média nem o bônus dos outros. A nota serve para o perfil e para o
+// sorteio do mix; o ranking, os pódios e as médias não a usam.
+func ScoreOutside(players, pack []*Player) map[string]*Score {
+	out := make(map[string]*Score, len(players))
+	var withProfile []*Player
+	for _, p := range pack {
+		if p != nil && p.Profile != nil {
+			withProfile = append(withProfile, p)
+		}
+	}
+	avgs := PackAverages(withProfile)
+	for _, p := range players {
+		if p != nil && p.Profile != nil {
+			out[p.ID] = scoreOne(p, true, CountBetter(CompareWith(p, avgs)))
+		}
+	}
+	return out
+}
+
 // scoreOne aplica a fórmula. matilha liga o que é só da Nota do Grupo: a punição de quem
-// está sem Premier e o nível 2 de quem não tem FACEIT. A conta de uma partida ou de um pro
+// está sem Premier e os 700 de Elo de quem não tem FACEIT. A conta de uma partida ou de um pro
 // não usa, porque Premier não é número do mapa e pro sem dado não é pro sem FACEIT.
 // better é quantos números do perfil estão "melhor que a média" (0 fora da matilha).
 func scoreOne(p *Player, matilha bool, better int) *Score {

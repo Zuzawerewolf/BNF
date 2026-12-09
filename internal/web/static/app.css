@@ -287,7 +287,8 @@ main.wrap {
 }
 
 section + section,
-.two + section {
+.two + section,
+.ix + section {
   margin-top: var(--s6);
 }
 .sec-head {
@@ -637,22 +638,78 @@ section + section,
   display: none;
 }
 #podio-nota:checked ~ .podsw-nota,
-#podio-best:checked ~ .podsw-best {
+#podio-best:checked ~ .podsw-best,
+#podio-squad:checked ~ .podsw-squad {
   display: block;
 }
 #podio-nota:checked ~ .podsw-bar label[for="podio-nota"],
-#podio-best:checked ~ .podsw-bar label[for="podio-best"] {
+#podio-best:checked ~ .podsw-bar label[for="podio-best"],
+#podio-squad:checked ~ .podsw-bar label[for="podio-squad"] {
   background: var(--accent);
   color: var(--on-accent);
 }
 #podio-nota:focus-visible ~ .podsw-bar label[for="podio-nota"],
-#podio-best:focus-visible ~ .podsw-bar label[for="podio-best"] {
+#podio-best:focus-visible ~ .podsw-bar label[for="podio-best"],
+#podio-squad:focus-visible ~ .podsw-bar label[for="podio-squad"] {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 .podsw-note {
   margin-top: var(--s3);
   text-align: center;
+}
+@media (max-width: 599px) {
+  /* três opções: em tela estreita o texto quebra em duas linhas em vez de estourar a tela */
+  .podsw-seg label {
+    flex: 1 1 auto;
+    padding: 0 var(--s3);
+    font-size: 0.85rem;
+  }
+}
+@media (max-width: 420px) {
+  .podsw-seg {
+    gap: 2px;
+  }
+  .podsw-seg label {
+    padding: 0 10px;
+    font-size: 0.8rem;
+  }
+}
+
+/* ---------- pódio das melhores partidas da matilha ---------- */
+
+.pod-faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding-left: 8px;
+}
+.pod-faces .av {
+  margin-left: -8px;
+  border: 3px solid var(--surface);
+  text-decoration: none;
+  transition: transform 0.15s ease;
+}
+.pod-faces a.av:hover,
+.pod-faces a.av:focus-visible {
+  transform: translateY(-3px);
+  z-index: 1;
+}
+.pod-faces .av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pod .pod-names {
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pod-faces .av {
+    transition: none;
+  }
 }
 
 /* ---------- pódio de melhores partidas ---------- */
@@ -2669,6 +2726,14 @@ td .mapcell img {
   font-weight: 600;
   margin: var(--s1) 0 0;
 }
+/* Leetify Rating reconstruído já é uma média móvel: sem média do período nem média móvel por cima. */
+.ix-trend:has(.ix-panel[data-rolling]:not([hidden])) [data-toggle="ma"],
+.ix-trend:has(.ix-panel[data-rolling]:not([hidden])) [data-toggle="avg"] {
+  display: none;
+}
+.ix-metric-note {
+  padding: 0 var(--s4);
+}
 .ix-tabs > .ix-seg {
   margin-bottom: var(--s3);
 }
@@ -4229,10 +4294,56 @@ td .mapcell img {
   border: 1px dashed var(--ink-3);
 }
 .molodoy {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
   margin: var(--s7) 0 var(--s5);
   text-align: center;
+}
+.molodoy > p {
+  margin: 0;
   font: 600 1.5rem/1.2 var(--display);
   color: var(--ink-2);
+}
+.molodoy-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+}
+/* Imagem em popover nativo (sem JS): fica no topo da página, fecha com Esc ou clique fora. */
+.meme {
+  max-width: min(92vw, 520px);
+  max-height: 92vh;
+  margin: auto;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+.meme:popover-open {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+}
+.meme::backdrop {
+  background: rgb(10 14 22 / 0.72);
+}
+.meme img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(92vh - 90px);
+  object-fit: contain;
+  border-radius: var(--r-sm);
+}
+/* Sem popover no navegador: não mostra as imagens soltas na página. */
+@supports not selector(:popover-open) {
+  .meme {
+    display: none;
+  }
 }
 
 /* Página /nota: tabela da fórmula. A fonte de cada componente fica embaixo do nome, menor
@@ -4687,19 +4798,6 @@ a.mp:hover span:last-child {
   color: var(--ink);
 }
 
-/* No celular o menu de baixo mostra só "Nota". */
-.nav .nav-long {
-  display: none;
-}
-@media (min-width: 760px) {
-  .nav .nav-long {
-    display: inline;
-  }
-  .nav .nav-short {
-    display: none;
-  }
-}
-
 .rich {
   margin: var(--s2) 0 0;
   font-weight: 700;
@@ -4749,6 +4847,33 @@ a.mp:hover span:last-child {
 .match-table tr:last-child th,
 .match-table tr:last-child td {
   border-bottom: 0;
+}
+/* Cheater pego pela detecção automática: nome riscado, etiqueta e o número irregular em vermelho. */
+.tag.cheat {
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--loss);
+}
+.match-table tr.cheater th s {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--loss);
+}
+.match-table td.cheat-cell {
+  background: color-mix(in oklab, var(--loss) 16%, transparent);
+  color: var(--loss);
+  font-weight: 800;
+}
+.match-table .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.intro .cheat-note {
+  padding-inline: 0;
+  color: var(--loss);
 }
 .tag.res-win {
   background: color-mix(in oklab, var(--win) 18%, transparent);
@@ -5524,4 +5649,207 @@ a.lb-who:hover b {
 }
 .more-clips[hidden] {
   display: none;
+}
+
+/* ---------- Overwatch ---------- */
+
+/* "Overwatch" não cabe na barra de baixo do celular estreito: vira "OW". No topo, entre 760 e
+   960 px, os ícones saem e o espaço diminui para o menu caber ao lado da marca. */
+.nav .ow-short {
+  display: none;
+}
+@media (max-width: 499px) {
+  .nav .ow-long {
+    display: none;
+  }
+  .nav .ow-short {
+    display: inline;
+  }
+}
+@media (min-width: 760px) and (max-width: 959px) {
+  .nav a {
+    padding: 0 10px;
+  }
+  .nav a svg {
+    display: none;
+  }
+}
+
+.ow-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ow-card {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  height: 100%;
+  padding: var(--s4);
+  color: inherit;
+  text-decoration: none;
+}
+a.ow-card:hover {
+  border-color: var(--accent);
+}
+.ow-card.v-cheater {
+  border-color: color-mix(in oklab, var(--loss) 45%, var(--line));
+}
+.ow-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.ow-who {
+  flex: 1;
+  min-width: 0;
+}
+.ow-who b {
+  display: block;
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ow-who small,
+.ow-foot {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.ow-bars {
+  display: grid;
+  gap: 6px;
+}
+.ow-bar {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 1.6rem;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.ow-bar b {
+  color: var(--ink);
+  font: 600 0.95rem/1 var(--display);
+  text-align: right;
+}
+.ow-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.ow-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink-3);
+}
+.b-cheater .ow-track i {
+  background: var(--loss);
+}
+.b-duvida .ow-track i {
+  background: var(--gold);
+}
+.b-limpo .ow-track i {
+  background: var(--win);
+}
+.ow-v.v-cheater {
+  background: color-mix(in oklab, var(--loss) 18%, transparent);
+  color: var(--loss);
+}
+.ow-v.v-duvida {
+  background: color-mix(in oklab, var(--gold) 22%, transparent);
+  color: var(--ink);
+}
+.ow-v.v-limpo {
+  background: color-mix(in oklab, var(--win) 18%, transparent);
+  color: var(--win);
+}
+.ow-case {
+  display: grid;
+  gap: var(--s4);
+}
+@media (min-width: 760px) {
+  .ow-case {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.ow-panel {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+}
+.ow-case > section + section {
+  margin-top: 0;
+}
+.ow-panel h2,
+.ow-panel .note {
+  margin: 0;
+  padding: 0;
+}
+.ow-panel h2 {
+  font-size: 1.1rem;
+}
+.ow-result {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.ow-result b {
+  font: 600 2rem/1.1 var(--display);
+}
+.ow-result.v-cheater b {
+  color: var(--loss);
+}
+.ow-result.v-limpo b {
+  color: var(--win);
+}
+.ow-result small {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.ow-dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s2) var(--s4);
+  margin: 0;
+}
+.ow-dl dt {
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.ow-dl dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ow-dl a {
+  color: var(--accent-ink);
+}
+.ow-demo {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.ow-steps {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: var(--s4) var(--s5) var(--s4) calc(var(--s5) + 1em);
+  color: var(--ink-2);
+}
+.ow-steps b {
+  color: var(--ink);
 }

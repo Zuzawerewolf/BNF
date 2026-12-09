@@ -22,6 +22,7 @@ import (
 const guestRating = 50.0
 
 // rating é a Nota do Grupo de alguém da matilha, ou a mediana da matilha para quem é de fora.
+// Quem está fora do ranking entra com a própria nota (calculada à parte) e não conta na mediana.
 func rating(v *stats.View, steam string) float64 {
 	if v == nil {
 		return guestRating
@@ -33,7 +34,7 @@ func rating(v *stats.View, steam string) float64 {
 	}
 	var all []float64
 	for _, p := range v.Players {
-		if s := p.ScoreValue(); s != nil {
+		if s := p.ScoreValue(); s != nil && !p.Unranked {
 			all = append(all, *s)
 		}
 	}

@@ -124,3 +124,85 @@ func TestCheaterButtonSkipsGuestMatches(t *testing.T) {
 	}
 	_ = on
 }
+
+// Regra: a página da partida mostra Preaim e Time to Damage de todo mundo; quem a detecção pegou
+// fica riscado, com etiqueta e o número irregular em vermelho. Quem é da matilha nunca, nem com
+// números de cheater. O perfil mostra a partida em Fora da conta com o motivo.
+func TestPartidaMarksAutoCheater(t *testing.T) {
+	snap := fake.New(now).Snapshot(now)
+	snap.Boards = map[string]store.MatchBoard{"duo-0": {
+		ID: "duo-0", Map: "de_mirage", DataSource: "matchmaking", FinishedAt: now,
+		Scores: []store.BoardScore{{Team: 2, Score: 13}, {Team: 3, Score: 7}},
+		Players: []store.BoardPlayer{
+			{ID: fake.ID(1), Name: "steam_alfa", Team: 2, Kills: 20, Preaim: fakePtr(2.5), Reaction: fakePtr(0.21)},
+			{ID: fake.ID(2), Name: "steam_bravo", Team: 2, Kills: 15, Preaim: fakePtr(8.24), Reaction: fakePtr(0.5123)},
+			{ID: "76561198000000999", Name: "Fulano", Team: 3, Kills: 30, Rounds: 20, Preaim: fakePtr(3.1), Reaction: fakePtr(0.45)},
+		},
+	}}
+	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/partida/duo-0").Body.String()
+	for _, want := range []string{
+		`<th scope="col">Preaim</th><th scope="col">Time to Damage</th>`,
+		"8.2°", "512 ms", // formato do site, a partir dos segundos da API
+		`<tr class="cheater">`, `<s>Fulano</s> <small class="tag cheat">cheater</small>`,
+		`class="cheat-cell" title="Irregular: Preaim até 4°">3.1°`,
+		"Detectado automaticamente: Preaim 3.1° de Fulano.",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("faltou %q na página da partida", want)
+		}
+	}
+	if n := strings.Count(body, `<tr class="cheater">`); n != 1 {
+		t.Errorf("%d linhas riscadas, queria só a de quem não é da matilha", n)
+	}
+	if n := strings.Count(body, `class="cheat-cell"`); n != 1 {
+		t.Errorf("%d células irregulares, queria 1 (o Time to Damage de Fulano está normal e o da matilha não conta)", n)
+	}
+	if strings.Contains(body, "<s>Alfa</s>") {
+		t.Error("quem é da matilha nunca fica riscado")
+	}
+	prof := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
+	if !strings.Contains(prof, "Fora da conta") || !strings.Contains(prof, "Detectado automaticamente: Preaim 3.1° de Fulano.") {
+		t.Error("o perfil tinha que listar a partida em Fora da conta com o motivo")
+	}
+}
+
+// Regra: quem a detecção pegou não é elogiado em "Quem carregou" nem na frase de carregada: vale o
+// próximo melhor do time. A regra de Aim mostra a nota do perfil na linha, em vermelho.
+func TestPartidaQuemCarregouSkipsCheater(t *testing.T) {
+	snap := fake.New(now).Snapshot(now)
+	snap.Boards = map[string]store.MatchBoard{"duo-0": {
+		ID: "duo-0", Map: "de_mirage", FinishedAt: now, Scores: []store.BoardScore{{Team: 2, Score: 13}, {Team: 3, Score: 7}},
+		Players: []store.BoardPlayer{
+			{ID: fake.ID(1), Name: "a", Team: 2, Kills: 20, Deaths: 15, Assists: 3, Rounds: 20, Damage: 1800, Rating: fakePtr(0.05)},
+			{ID: "76561198000000998", Name: "Mirador", Team: 3, Kills: 34, Deaths: 9, Assists: 6, Rounds: 20, Damage: 3000, Rating: fakePtr(0.3), AimFlag: true, AimRead: true},
+			{ID: "76561198000000997", Name: "Beltrano", Team: 3, Kills: 12, Deaths: 16, Assists: 2, Rounds: 20, Damage: 1100, Rating: fakePtr(-0.02), AimRead: true},
+		},
+	}}
+	snap.OppAim = map[string]store.OppAim{"76561198000000998": {Aim: fakePtr(98.4), At: now}}
+	s, err := New("https://exemplo.test", "BadNewsFursapp", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/partida/duo-0").Body.String()
+	for _, want := range []string{"Quem carregou", "Beltrano · 12", "Beltrano · -0.02", `<s>Mirador</s>`, `Aim 98 (perfil)`,
+		"Aim 98 de Mirador (nota do perfil no Leetify)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("faltou %q", want)
+		}
+	}
+	for _, bad := range []string{"Mirador · ", "Mirador fez 34"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("o cheater foi elogiado: %q", bad)
+		}
+	}
+}

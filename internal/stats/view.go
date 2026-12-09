@@ -30,11 +30,14 @@ type Player struct {
 	Position   int
 	Profile    *leetify.Profile
 	Matches    []store.PlayerMatch
-	// Excluded são as partidas que a matilha marcou como "tinha cheater". Ficam fora de Matches,
-	// do Profile.RecentMatches e de toda conta nossa; a página do jogador só lista para desmarcar.
-	Excluded  []store.PlayerMatch
-	Score     *Score
-	FetchedAt time.Time
+	// Excluded são as partidas com cheater: marcadas pela matilha ou pegas pela detecção automática.
+	// Ficam fora de Matches, do Profile.RecentMatches e de toda conta nossa; a página do jogador só lista.
+	Excluded []store.PlayerMatch
+	// PremierGains são os pontos de Premier ganhos em cada partida, calculados sobre o RecentMatches
+	// sem filtro: a partida com cheater que fica no meio não pode pesar no ganho da seguinte.
+	PremierGains map[string]float64
+	Score        *Score
+	FetchedAt    time.Time
 
 	// Números nossos, calculados das partidas do /matches.
 	KD        *float64
@@ -55,6 +58,10 @@ type Player struct {
 	// Guest veio das partidas do Zuza e não entra na Nota do Grupo.
 	Guest    bool
 	Together int
+	// Unranked é quem está com "fora_do_ranking" no friends.json: tem perfil e nota própria
+	// (ScoreOutside, para o perfil e o mix), mas fica sem posição e fora dos ranks, dos pódios,
+	// dos destaques, dos fatos e da média da matilha.
+	Unranked bool
 	// SteamCS são horas e carreira vindas da Steam; nil se o perfil não mostra.
 	SteamCS *steam.CS2
 	// Playing diz que a pessoa está com o CS2 aberto agora, pela Steam.
@@ -161,9 +168,14 @@ type MatchInfo struct {
 	MyScore    int
 	TheirScore int
 	Players    []string // ids de quem da matilha jogou
-	Marked     bool
-	MarkedBy   string
-	MarkedAt   time.Time
+	// Marked é a marca manual de "tinha cheater", com quem marcou.
+	Marked   bool
+	MarkedBy string
+	MarkedAt time.Time
+	// Auto são os suspeitos da detecção automática (cheater.go). Vazio se a matilha liberou.
+	Auto []Suspect
+	// ClearedBy é quem da matilha liberou a partida que a detecção automática tinha tirado.
+	ClearedBy string
 }
 
 type View struct {
@@ -174,6 +186,9 @@ type View struct {
 	ByID       map[string]*Player
 	Rankings   []Ranking
 	Feed       []FeedItem
+	// OutFeed são as partidas da matilha que ficaram fora da conta por cheater, no formato do Feed.
+	// Servem só para a bot avisar a partida dizendo que teve cheater.
+	OutFeed    []FeedItem
 	Duos       []Duo
 	Maps       []GroupMap
 	Companions []*Player
@@ -191,6 +206,18 @@ func (v *View) Available() []*Player {
 	out := make([]*Player, 0, len(v.Players))
 	for _, p := range v.Players {
 		if p.Available() {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Ranked é quem entra nas contas da matilha: Nota do Grupo, ranks, pódios, destaques, fatos e
+// a média do "melhor que a média". É Available sem quem está fora do ranking (Unranked).
+func (v *View) Ranked() []*Player {
+	out := make([]*Player, 0, len(v.Players))
+	for _, p := range v.Players {
+		if p.Available() && !p.Unranked {
 			out = append(out, p)
 		}
 	}
@@ -234,6 +261,9 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	v := &View{UpdatedAt: s.UpdatedAt, ByID: map[string]*Player{}, Matches: map[string]*MatchInfo{}}
 	// scored é a entrada da Nota do Grupo: só quem é da matilha, já com Profile e Matches sem cheater.
 	var scored []*Player
+	// outside é quem está fora do ranking: nota à parte, fora da média (ScoreOutside).
+	var outside []*Player
+	cheats := cheatersOf(s)
 	add := func(f friends.Friend, guest bool) *Player {
 		e := s.Entries[f.Steam64ID]
 		p := &Player{
@@ -244,6 +274,7 @@ func Build(s *store.Snapshot, now time.Time) *View {
 			Telegram:   f.Telegram,
 			Status:     leetify.StatusError,
 			Guest:      guest,
+			Unranked:   f.ForaDoRanking && !guest,
 			Together:   f.Partidas,
 		}
 		if f.SteamURL != "" {
@@ -276,12 +307,12 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		if e != nil {
 			p.Status, p.FetchedAt = e.Status, e.FetchedAt
 			if e.Status == leetify.StatusOK && e.Profile != nil {
-				p.Profile, p.Matches = e.Profile, e.Matches
-				if len(s.Cheaters) > 0 || len(e.Matches) > 0 {
-					p.Profile, p.Matches, p.Excluded = withoutCheaters(v, p.ID, e, s.Cheaters, guest)
-				}
-				if !guest {
+				p.PremierGains = PremierGains(e.Profile)
+				p.Profile, p.Matches, p.Excluded = withoutCheaters(v, p.ID, e, cheats, guest)
+				if !guest && !p.Unranked {
 					scored = append(scored, p)
+				} else if p.Unranked {
+					outside = append(outside, p)
 				}
 				if v.OldestData.IsZero() || e.FetchedAt.Before(v.OldestData) {
 					v.OldestData = e.FetchedAt
@@ -304,13 +335,17 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	for id, sc := range ComputeScores(scored) {
 		v.ByID[id].Score = sc
 	}
+	// Quem está fora do ranking ganha a nota à parte, contra a mesma matilha, só para o perfil e o mix.
+	for id, sc := range ScoreOutside(outside, scored) {
+		v.ByID[id].Score = sc
+	}
 	for _, p := range v.Players {
 		p.HLTV1, p.ADR = hltv1(p.Matches)
 	}
 	for _, p := range v.Companions {
 		p.HLTV1, p.ADR = hltv1(p.Matches)
 	}
-	v.Rankings = append(BuildRankings(v.Available()), BuildSteamRankings(v.Players)...)
+	v.Rankings = append(BuildRankings(v.Ranked()), BuildSteamRankings(v.Players)...)
 	useFaceitAPI(v)
 	if r := v.Ranking("nota"); r != nil {
 		for i, e := range r.Entries {
@@ -331,7 +366,8 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		}
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
-	v.Feed = buildFeed(v)
+	v.Feed = buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Matches })
+	v.OutFeed = buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Excluded })
 	v.Pros = buildPros(v, s, now)
 	v.Banned = buildBannedOpps(v, s)
 	v.Boards = s.Boards
@@ -351,27 +387,26 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	return v
 }
 
-// withoutCheaters separa as partidas marcadas das demais e devolve o perfil sem elas em RecentMatches.
+// withoutCheaters separa as partidas com cheater das demais e devolve o perfil sem elas em RecentMatches.
 // O perfil do snapshot é compartilhado e não pode ser alterado, então a troca é feita numa cópia.
 // As métricas agregadas do Leetify (Rating, Premier, Aim...) vêm prontas da API e não mudam.
-func withoutCheaters(v *View, id string, e *store.Entry, marks map[string]store.Mark, guest bool) (*leetify.Profile, []store.PlayerMatch, []store.PlayerMatch) {
+func withoutCheaters(v *View, id string, e *store.Entry, c cheaters, guest bool) (*leetify.Profile, []store.PlayerMatch, []store.PlayerMatch) {
 	var kept, out []store.PlayerMatch
 	for _, m := range e.Matches {
-		if mk, ok := marks[m.ID]; ok {
+		noteMatch(v, id, m, c, guest)
+		if c.out(m.ID) {
 			out = append(out, m)
-			noteMatch(v, id, m, &mk, guest)
 			continue
 		}
 		kept = append(kept, m)
-		noteMatch(v, id, m, nil, guest)
 	}
 	prof := e.Profile
 	for _, r := range e.Profile.RecentMatches {
-		if _, ok := marks[r.ID]; ok {
+		if c.out(r.ID) {
 			cp := *e.Profile
 			cp.RecentMatches = make([]leetify.RecentMatch, 0, len(e.Profile.RecentMatches))
 			for _, r := range e.Profile.RecentMatches {
-				if _, bad := marks[r.ID]; !bad {
+				if !c.out(r.ID) {
 					cp.RecentMatches = append(cp.RecentMatches, r)
 				}
 			}
@@ -382,15 +417,20 @@ func withoutCheaters(v *View, id string, e *store.Entry, marks map[string]store.
 	return prof, kept, out
 }
 
-func noteMatch(v *View, id string, m store.PlayerMatch, mk *store.Mark, guest bool) {
+func noteMatch(v *View, id string, m store.PlayerMatch, c cheaters, guest bool) {
 	if guest {
 		return
 	}
 	mi := v.Matches[m.ID]
 	if mi == nil {
-		mi = &MatchInfo{ID: m.ID, At: m.FinishedAt, Map: m.Map, DataSource: m.DataSource, MyScore: m.MyScore, TheirScore: m.TheirScore}
-		if mk != nil {
-			mi.Marked, mi.MarkedBy, mi.MarkedAt = true, mk.By, mk.At
+		mi = &MatchInfo{ID: m.ID, At: m.FinishedAt, Map: m.Map, DataSource: m.DataSource, MyScore: m.MyScore, TheirScore: m.TheirScore,
+			Auto: c.auto[m.ID]}
+		if mk, ok := c.marks[m.ID]; ok {
+			if mk.Cleared {
+				mi.ClearedBy = mk.By
+			} else {
+				mi.Marked, mi.MarkedBy, mi.MarkedAt = true, mk.By, mk.At
+			}
 		}
 		v.Matches[m.ID] = mi
 	}
@@ -521,7 +561,8 @@ func derive(p *Player, now time.Time) {
 }
 
 // buildFeed junta as partidas de todo mundo: uma partida com três amigos vira um item só.
-func buildFeed(v *View) []FeedItem {
+// list escolhe quais partidas de cada um entram (as da conta ou as fora dela).
+func buildFeed(v *View, list func(*Player) []store.PlayerMatch) []FeedItem {
 	type key struct {
 		id   string
 		mine int
@@ -529,7 +570,7 @@ func buildFeed(v *View) []FeedItem {
 	}
 	items := map[key]*FeedItem{}
 	for _, p := range v.Players {
-		for _, m := range p.Matches {
+		for _, m := range list(p) {
 			k := key{m.ID, m.MyScore, m.TheirScore}
 			it := items[k]
 			if it == nil {
@@ -627,7 +668,7 @@ func (v *View) BestDuo(minMatches int) *Duo {
 	var best *Duo
 	for i := range v.Duos {
 		d := &v.Duos[i]
-		if d.Matches < minMatches {
+		if d.Matches < minMatches || v.ByID[d.A].Unranked || v.ByID[d.B].Unranked {
 			continue
 		}
 		if best == nil || d.Wins*best.Matches > best.Wins*d.Matches ||
@@ -654,7 +695,7 @@ func buildGroupMaps(v *View) []GroupMap {
 	for _, p := range v.Players {
 		for _, pm := range p.Maps {
 			g := agg[pm.Map]
-			if g == nil || pm.Matches < 5 || !ok(pm.Rating) {
+			if g == nil || p.Unranked || pm.Matches < 5 || !ok(pm.Rating) {
 				continue
 			}
 			if g.Best == "" || *pm.Rating > g.BestRating {

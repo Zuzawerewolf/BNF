@@ -148,6 +148,8 @@ type ixTrendMetric struct {
 	ID, Label, Group string
 	Ours, On         bool
 	Svg              template.HTML
+	Note             string
+	Rolling          bool
 	Sums             []ixSum
 }
 
@@ -568,6 +570,9 @@ func trendSVG(pts []stats.Point, mi int) template.HTML {
 	py := func(v float64) float64 { return tmt + (hi-v)/(hi-lo)*ph }
 
 	ma, maHas := stats.MovingAvg(pts, mi, trendMA)
+	if m.Rolling {
+		maHas = make([]bool, len(pts)) // já é uma média: sem média móvel por cima
+	}
 	sum := 0.0
 	for _, v := range vs {
 		sum += v.p.Vals[mi]
@@ -589,8 +594,12 @@ func trendSVG(pts []stats.Point, mi int) template.HTML {
 	if m.Zero {
 		zero = "1"
 	}
-	fmt.Fprintf(&b, `<svg class="ix-svg ix-trend-svg ix-plot" viewBox="0 0 %s %s" role="group" aria-label="%s por partida, da mais antiga para a mais nova, %d partidas" data-n="%d" data-unit="%s" data-digits="%d" data-zero="%s" data-higher="%s">`,
-		cf(tw), cf(th), esc(m.Label), len(vs), n, unitName(m.Unit), m.Digits, zero, higher)
+	rollAttr := ""
+	if m.Rolling {
+		rollAttr = " data-rolling"
+	}
+	fmt.Fprintf(&b, `<svg class="ix-svg ix-trend-svg ix-plot" viewBox="0 0 %s %s" role="group" aria-label="%s por partida, da mais antiga para a mais nova, %d partidas" data-n="%d" data-unit="%s" data-digits="%d" data-zero="%s" data-higher="%s"%s>`,
+		cf(tw), cf(th), esc(m.Label), len(vs), n, unitName(m.Unit), m.Digits, zero, higher, rollAttr)
 	b.WriteString(`<g class="ix-gl">`)
 	for _, t := range niceTicks(lo, hi) {
 		fmt.Fprintf(&b, `<line x1="%s" x2="%s" y1="%s" y2="%s"/><text x="%s" y="%s" text-anchor="end">%s</text>`,
@@ -619,7 +628,11 @@ func trendSVG(pts []stats.Point, mi int) template.HTML {
 		zcls += " off"
 	}
 	fmt.Fprintf(&b, `<line class="%s" x1="%s" x2="%s" y1="%s" y2="%s"/>`, zcls, cf(tml), cf(tw-tmr), cf(py(0)), cf(py(0)))
-	fmt.Fprintf(&b, `<line class="ix-avg" x1="%s" x2="%s" y1="%s" y2="%s"/>`, cf(tml), cf(tw-tmr), cf(py(avg)), cf(py(avg)))
+	avgCls := "ix-avg"
+	if m.Rolling {
+		avgCls += " off"
+	}
+	fmt.Fprintf(&b, `<line class="%s" x1="%s" x2="%s" y1="%s" y2="%s"/>`, avgCls, cf(tml), cf(tw-tmr), cf(py(avg)), cf(py(avg)))
 	var line, maLine strings.Builder
 	for _, v := range vs {
 		fmt.Fprintf(&line, "%s,%s ", cf(px(v.i)), cf(py(v.p.Vals[mi])))
@@ -667,6 +680,37 @@ func trendSums(pts []stats.Point, mi int, n int) ixSum {
 		return sum
 	}
 	where := func(p *stats.Point) string { return MapName(p.Map) + " · " + shortD(p.At) }
+	if m.Rolling {
+		// Média de uma média não diz nada: mostra onde o rating terminou, os extremos e quanto andou.
+		var first, last *stats.Point
+		for i := range seg {
+			if seg[i].Has[mi] {
+				if first == nil {
+					first = &seg[i]
+				}
+				last = &seg[i]
+			}
+		}
+		sum.Items = append(sum.Items, ixKV{K: "Atual", V: FormatValue(last.Vals[mi], m.Unit, m.Digits), Sub: where(last)})
+		if s.Best != nil {
+			sum.Items = append(sum.Items, ixKV{K: "Melhor", V: FormatValue(s.Best.Vals[mi], m.Unit, m.Digits), Sub: where(s.Best), Cls: "up"})
+		}
+		if s.Worst != nil {
+			sum.Items = append(sum.Items, ixKV{K: "Pior", V: FormatValue(s.Worst.Vals[mi], m.Unit, m.Digits), Sub: where(s.Worst)})
+		}
+		if first != last {
+			d := last.Vals[mi] - first.Vals[mi]
+			cls := ""
+			if math.Abs(d) > 1e-9 {
+				cls = "down"
+				if d > 0 {
+					cls = "up"
+				}
+			}
+			sum.Items = append(sum.Items, ixKV{K: "Variação no período", V: fmtDiff(d, m.Unit, m.Digits), Sub: "de " + FormatValue(first.Vals[mi], m.Unit, m.Digits), Cls: cls})
+		}
+		return sum
+	}
 	sum.Items = append(sum.Items, ixKV{K: "Média", V: FormatValue(s.Avg, m.Unit, m.Digits), Sub: fmt.Sprintf("%d %s", s.N, plural(s.N, "partida", "partidas"))})
 	if s.Best != nil {
 		sum.Items = append(sum.Items, ixKV{K: "Melhor", V: FormatValue(s.Best.Vals[mi], m.Unit, m.Digits), Sub: where(s.Best), Cls: "up"})
@@ -728,7 +772,7 @@ func buildTrend(in *stats.Insights) *ixTrend {
 		if in.Have[mi] == 0 {
 			continue
 		}
-		tm := ixTrendMetric{ID: m.ID, Label: m.Label, Group: m.Group, Ours: m.Ours, Svg: trendSVG(pts, mi)}
+		tm := ixTrendMetric{ID: m.ID, Label: m.Label, Group: m.Group, Ours: m.Ours, Note: m.Note, Rolling: m.Rolling, Svg: trendSVG(pts, mi)}
 		for _, k := range periods {
 			s := trendSums(pts, mi, k)
 			s.On = k == 0
@@ -969,7 +1013,7 @@ func tabsFromVariants(id, label string, tabs []ixTab) *ixTabs {
 
 func buildInsights(d pageData, p *stats.Player) *ixData {
 	in := p.Insights
-	all := d.V.Available()
+	all := d.V.Ranked()
 	x := &ixData{}
 	if p.Profile != nil {
 		x.Rating = tiles(all, p, ratingDefs)
