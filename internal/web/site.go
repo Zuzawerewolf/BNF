@@ -79,6 +79,28 @@ func newAssetSum(body []byte, sum [32]byte, ctype, cache string, status int) *as
 	return a
 }
 
+// with devolve uma cópia do asset com outro Cache-Control (o corpo e o gzip são os mesmos).
+func (a *asset) with(cache string) *asset {
+	cp := *a
+	cp.cache = cache
+	return &cp
+}
+
+// movedCache é o cache do asset servido por um hash antigo: curto, porque o conteúdo não é o
+// que o hash do endereço promete.
+const movedCache = "public, max-age=300"
+
+var hashedName = regexp.MustCompile(`^(/s/[a-z0-9_/-]+)\.[0-9a-f]{12}(\.[a-z0-9]+)$`)
+
+// movedAsset acha a versão atual de um asset pedido com um hash que não existe mais.
+func (s *Site) movedAsset(p string) *asset {
+	m := hashedName.FindStringSubmatch(p)
+	if m == nil {
+		return nil
+	}
+	return s.moved[m[1]+m[2]]
+}
+
 func compressible(ctype string) bool {
 	return strings.HasPrefix(ctype, "text/") || strings.Contains(ctype, "svg") || strings.Contains(ctype, "json") || strings.Contains(ctype, "javascript")
 }
@@ -106,8 +128,12 @@ type Site struct {
 	// ReadOnly é a réplica: serve tudo, mas não guarda clipe novo (os dados são da líder).
 	ReadOnly bool
 
-	tmpl    *template.Template
-	static  map[string]*asset
+	tmpl   *template.Template
+	static map[string]*asset
+	// moved tem, para cada asset com hash no nome, a versão atual com cache curto. Serve quem
+	// pede um hash antigo: HTML em cache de antes do deploy (ou da outra máquina, no meio da
+	// troca) ainda aponta para ele, e sem isso o CSS e o JS davam 404.
+	moved   map[string]*asset
 	cssPath string
 	jsPath  string
 	chartJS string
@@ -126,7 +152,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{BaseURL: strings.TrimRight(baseURL, "/"), Bot: bot, Log: log, tmpl: t, static: map[string]*asset{},
+	s := &Site{BaseURL: strings.TrimRight(baseURL, "/"), Bot: bot, Log: log, tmpl: t, static: map[string]*asset{}, moved: map[string]*asset{},
 		proHit: limiter{n: 8, window: 10 * time.Minute}, ideaHit: limiter{n: 5, window: time.Hour}}
 	err = fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -155,6 +181,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 			hashed := "/s/" + strings.TrimSuffix(rel, ext) + "." + hex.EncodeToString(sum[:6]) + ext
 			iconURL[rel] = hashed
 			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
+			s.moved["/s/"+rel] = s.static[hashed].with(movedCache)
 			return nil
 		}
 		if rel == "app.css" || rel == "clip.js" || rel == "charts.js" {
@@ -172,6 +199,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 				s.cssPath = hashed
 			}
 			s.static[hashed] = newAsset(body, ctype, hashedCache, 200)
+			s.moved["/s/"+rel] = s.static[hashed].with(movedCache)
 			return nil
 		}
 		s.static["/s/"+rel] = newAsset(body, ctype, staticCache, 200)
@@ -522,6 +550,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a := s.static[p]; a != nil {
+		s.write(w, r, a)
+		return
+	}
+	if a := s.movedAsset(p); a != nil {
 		s.write(w, r, a)
 		return
 	}

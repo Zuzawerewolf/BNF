@@ -130,3 +130,30 @@ func TestPagesAreDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// HTML em cache de antes do deploy pede o CSS e o JS pelo hash antigo: recebe a versão atual,
+// com cache curto, em vez de 404.
+func TestOldAssetHashServesCurrentVersion(t *testing.T) {
+	s := site(t)
+	for _, cur := range []string{s.cssPath, s.jsPath, s.chartJS} {
+		stale := cur[:strings.LastIndexByte(cur, '.')-12] + "000000000000" + cur[strings.LastIndexByte(cur, '.'):]
+		w := get(s, http.MethodGet, stale)
+		if w.Code != 200 || w.Body.Len() == 0 {
+			t.Fatalf("%s (hash velho de %s): %d", stale, cur, w.Code)
+		}
+		if cc := w.Header().Get("Cache-Control"); cc != movedCache {
+			t.Fatalf("%s com cache %q", stale, cc)
+		}
+		if ct, want := w.Header().Get("Content-Type"), get(s, http.MethodGet, cur).Header().Get("Content-Type"); ct != want {
+			t.Fatalf("%s com tipo %q, quero %q", stale, ct, want)
+		}
+		if cc := get(s, http.MethodGet, cur).Header().Get("Cache-Control"); cc != hashedCache {
+			t.Fatalf("o asset atual perdeu o cache longo: %q", cc)
+		}
+	}
+	for _, p := range []string{"/s/naoexiste.000000000000.js", "/s/app.css", "/s/app.zzzzzzzzzzzz.css", "/s/../app.000000000000.css"} {
+		if w := get(s, http.MethodGet, p); w.Code == 200 && w.Header().Get("Cache-Control") == movedCache {
+			t.Errorf("%s não devia achar asset", p)
+		}
+	}
+}
