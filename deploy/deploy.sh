@@ -63,7 +63,7 @@ flock -n 9 || { echo "outro deploy em andamento"; exit 0; }
 # aviso_ip é o endereço da VPN da casa, ou o da interface WireGuard wg*.
 # wt0 e tailscale ficam de fora: é por ali que o site público sai.
 aviso_ip() {
-  local ip dev
+  local ip
   ip=$(ip -4 -o addr show | awk '$4 ~ /^10\.147\.18\./ { split($4,a,"/"); print a[1]; exit }')
   if [ -n "$ip" ]; then
     printf '%s\n' "$ip"
@@ -213,7 +213,9 @@ fi
 
 old=$(docker ps -a --filter label=bnf.app=1 --format '{{.Names}}')
 new=bnf-a health=127.0.0.1:8191
-if echo "$old" | grep -qx bnf-a; then new=bnf-b health=127.0.0.1:8192; fi
+# <<< em vez de echo |: com pipefail, o grep -q que sai cedo pode fazer o echo morrer de SIGPIPE,
+# o if dar falso com a bnf-a no ar, e o docker rm -f abaixo derrubar justamente a versão atual.
+if grep -qx bnf-a <<<"$old"; then new=bnf-b health=127.0.0.1:8192; fi
 docker rm -f "$new" >/dev/null 2>&1 || true
 
 mkdir -p "$STATE"
