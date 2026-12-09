@@ -16,9 +16,12 @@ var ErrMarksUnreadable = errors.New("cheaters.json ilegível: conserte ou apague
 
 // Mark é a marca "essa partida tinha cheater". A partida marcada sai da conta de todo mundo
 // que jogou nela, e a Nota do Grupo é recalculada sem ela.
+// Com Cleared, é o contrário: alguém da matilha conferiu uma partida que a detecção automática
+// tirou da conta e disse que não tinha cheater. Ela volta para a conta e a detecção não a tira mais.
 type Mark struct {
-	By string    `json:"by"` // nome do amigo que marcou (só para exibir)
-	At time.Time `json:"at"`
+	By      string    `json:"by"` // nome do amigo que marcou (só para exibir)
+	At      time.Time `json:"at"`
+	Cleared bool      `json:"cleared,omitempty"`
 }
 
 // MatchIDPattern é o formato aceito para o id de partida vindo de fora (link do site, callback da bot).
@@ -74,7 +77,7 @@ func (k *Marks) loadLocked(force bool) (bool, error) {
 			}
 			changed := len(m) != len(k.m)
 			for id, mk := range m {
-				if old, ok := k.m[id]; !ok || old.By != mk.By || !old.At.Equal(mk.At) {
+				if old, ok := k.m[id]; !ok || old.By != mk.By || !old.At.Equal(mk.At) || old.Cleared != mk.Cleared {
 					changed = true
 				}
 			}
@@ -99,15 +102,27 @@ func (k *Marks) Snapshot() map[string]Mark {
 	return out
 }
 
+// Has diz se a partida está marcada como "tinha cheater". Liberação (Cleared) não conta.
 func (k *Marks) Has(id string) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	_, ok := k.m[id]
-	return ok
+	mk, ok := k.m[id]
+	return ok && !mk.Cleared
 }
 
 // Set marca a partida. Devolve false, sem erro, se ela já estava marcada.
+// Uma liberação anterior (Cleared) é trocada pela marca.
 func (k *Marks) Set(id, by string, now time.Time) (bool, error) {
+	return k.put(id, Mark{By: by, At: now.UTC()})
+}
+
+// Clear libera a partida que a detecção automática tirou da conta. Também troca uma marca
+// manual: a partida volta inteira para a conta. Devolve false, sem erro, se já estava liberada.
+func (k *Marks) Clear(id, by string, now time.Time) (bool, error) {
+	return k.put(id, Mark{By: by, At: now.UTC(), Cleared: true})
+}
+
+func (k *Marks) put(id string, mk Mark) (bool, error) {
 	if !MatchIDPattern.MatchString(id) {
 		return false, errors.New("id de partida inválido")
 	}
@@ -116,12 +131,17 @@ func (k *Marks) Set(id, by string, now time.Time) (bool, error) {
 	if _, err := k.loadLocked(true); err != nil {
 		return false, ErrMarksUnreadable
 	}
-	if _, ok := k.m[id]; ok {
+	prev, had := k.m[id]
+	if had && prev.Cleared == mk.Cleared {
 		return false, nil
 	}
-	k.m[id] = Mark{By: by, At: now.UTC()}
+	k.m[id] = mk
 	if err := k.saveLocked(); err != nil {
-		delete(k.m, id)
+		if had {
+			k.m[id] = prev
+		} else {
+			delete(k.m, id)
+		}
 		return false, err
 	}
 	return true, nil

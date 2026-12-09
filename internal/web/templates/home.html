@@ -18,16 +18,20 @@
 {{$nota := .V.Ranking "nota"}}
 {{$hasNota := and $nota (ge (len $nota.Entries) 3)}}
 {{$hasBest := ge (len .Best) 3}}
-{{if or $hasNota $hasBest}}
-<section class="podsw{{if and $hasNota $hasBest}} has-switch{{end}}" aria-labelledby="h-podio">
+{{$hasSquad := ge (len .Squad) 3}}
+{{$sw := or (and $hasNota (or $hasBest $hasSquad)) (and $hasBest $hasSquad)}}
+{{if or $hasNota $hasBest $hasSquad}}
+<section class="podsw{{if $sw}} has-switch{{end}}" aria-labelledby="h-podio">
   <h2 id="h-podio" class="skip">Pódios da matilha</h2>
-  {{if and $hasNota $hasBest}}
-  <input type="radio" name="podio" id="podio-nota" class="podsw-in" checked>
-  <input type="radio" name="podio" id="podio-best" class="podsw-in">
+  {{if $sw}}{{/* A chave é de CSS puro: radios antes dos painéis. O primeiro pódio disponível vem marcado. */}}
+  {{if $hasNota}}<input type="radio" name="podio" id="podio-nota" class="podsw-in" checked>{{end}}
+  {{if $hasBest}}<input type="radio" name="podio" id="podio-best" class="podsw-in"{{if not $hasNota}} checked{{end}}>{{end}}
+  {{if $hasSquad}}<input type="radio" name="podio" id="podio-squad" class="podsw-in"{{if not (or $hasNota $hasBest)}} checked{{end}}>{{end}}
   <div class="podsw-bar">
     <span class="podsw-seg">
-      <label for="podio-nota">Nota do Grupo</label>
-      <label for="podio-best">Melhores partidas</label>
+      {{if $hasNota}}<label for="podio-nota">Nota do Grupo</label>{{end}}
+      {{if $hasBest}}<label for="podio-best">Melhores individualmente</label>{{end}}
+      {{if $hasSquad}}<label for="podio-squad">Melhores partidas</label>{{end}}
     </span>
   </div>
   {{end}}
@@ -71,6 +75,29 @@
     {{end}}
   </div>
   <p class="note podsw-note">Entre as últimas {{.BestWindow}} partidas da matilha, sem Wingman. Cada pessoa aparece uma vez, com a melhor partida dela.</p>
+  </div>
+  {{end}}
+  {{if $hasSquad}}
+  <div class="podsw-panel podsw-squad">
+  <div class="podium">
+    {{range $i, $m := .Squad}}
+    <div class="card pod pod-sq pod-best{{if eq $i 0}} first{{end}}">{{if eq $i 0}}<span class="pod-glint" aria-hidden="true"></span>{{end}}
+      {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
+      <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
+      <span class="pod-faces">{{range $m.Members}}{{$p := $d.Player .}}<a class="av{{if eq $i 0}} lg{{end}}" href="/player/{{$p.ID}}" title="{{$p.Name}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</a>{{end}}</span>
+      <span class="pod-names">{{range $j, $id := $m.Members}}{{if $j}}, {{end}}{{($d.Player $id).Name}}{{end}}</span>
+      {{if eq $i 0}}<span class="title-tag alfa">Partidão da matilha</span>{{end}}
+      <span class="score">{{gain $m.Gain}} pts<small>em média, no Premier</small></span>
+      <span class="tag ours" title="Conta do BNF: rank do Premier depois da partida menos o da partida Premier anterior de cada um">conta nossa</span>
+      <a class="pod-match" href="/partida/{{$m.MatchID}}" title="Ver a partida">
+        <span class="map">{{with mapIcon $m.Map}}<img src="{{.}}" alt="" width="24" height="24" loading="lazy">{{end}}</span>
+        <span class="pm-what"><b>{{mapName $m.Map}}</b><small>{{dt $m.At}} · {{len $m.Members}} da matilha</small></span>
+        <span class="res {{$m.Outcome}}">{{$m.MyScore}}–{{$m.TheirScore}}<small>{{outcome $m.Outcome}}</small></span>
+      </a>
+    </div>
+    {{end}}
+  </div>
+  <p class="note podsw-note">Só Premier, com pelo menos {{.SquadMin}} da matilha na mesma partida. O ganho de cada um é o rank depois da partida menos o da partida Premier anterior dele; a nota é a média desses ganhos. Partida marcada como "tinha cheater" fica de fora.</p>
   </div>
   {{end}}
 </section>
@@ -137,9 +164,9 @@
 <div class="two">
 <div>
 <section aria-labelledby="h-todos">
-  <div class="sec-head"><h2 id="h-todos">A matilha toda</h2><a href="/nota">Como a nota funciona</a></div>
+  <div class="sec-head"><h2 id="h-todos">A matilha toda</h2><a href="/nota">A nota</a></div>
   <ol class="rows card">
-    {{range .V.Players}}{{if .Available}}
+    {{range .V.Players}}{{if and .Available (not .Unranked)}}
     <li><a class="row{{fx .}}" href="/player/{{.ID}}">{{template "fxl" .}}
       <span class="pos">{{.Position}}</span>
       <span class="av" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
@@ -207,5 +234,20 @@
 </div>
 </div>
 {{template "sugbox" .}}
-<p class="molodoy">É Molodoy ou não é?</p>
+<div class="molodoy">
+  <p>É Molodoy ou não é?</p>
+  {{/* Popover nativo: abre sem JS, fecha com Esc, clique fora ou o botão Fechar. */}}
+  <div class="molodoy-btns">
+    <button type="button" class="act" popovertarget="molodoy-sim">Lógico que é Molodoy porra</button>
+    <button type="button" class="act" popovertarget="molodoy-nao">Não é Molodoy</button>
+  </div>
+  <div class="meme" id="molodoy-sim" popover role="dialog" aria-label="Lógico que é Molodoy porra">
+    <img src="{{meme "molodoy-cabelo"}}" width="387" height="516" loading="lazy" alt="Molodoy, da FURIA, de braços cruzados com o cabelo enorme, bem alto, em cima da cabeça" decoding="async">
+    <button type="button" class="act" popovertarget="molodoy-sim" popovertargetaction="hide">Fechar</button>
+  </div>
+  <div class="meme" id="molodoy-nao" popover role="dialog" aria-label="Não é Molodoy">
+    <img src="{{meme "fallen-meme"}}" width="499" height="414" loading="lazy" alt="Meme do FalleN, de barba, com a camiseta da FURIA e a legenda: se liga na tática do pai, vou pega respawn, liga e bangar, aí você faz o seguinte, ART: pega suas coisas e some do meu time" decoding="async">
+    <button type="button" class="act" popovertarget="molodoy-nao" popovertargetaction="hide">Fechar</button>
+  </div>
+</div>
 {{template "foot" .}}{{end}}

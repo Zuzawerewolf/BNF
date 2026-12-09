@@ -78,7 +78,7 @@ func num(v float64, digits int) string {
 func members(v *stats.View) []*stats.Player {
 	var out []*stats.Player
 	for _, p := range v.Players {
-		if !p.Guest {
+		if !p.Guest && !p.Unranked {
 			out = append(out, p)
 		}
 	}
@@ -170,7 +170,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 		}
 	}
 	// Leetify.
-	for _, p := range v.Available() {
+	for _, p := range v.Ranked() {
 		if p.Streak >= 4 {
 			add("seq:"+p.ID, nb().p(p.ID).t(" está com %d vitórias seguidas.", p.Streak))
 		}
@@ -211,7 +211,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 
 	// Partidas e mapas de cada um.
 	var bestGame *stats.Player
-	for _, p := range v.Available() {
+	for _, p := range v.Ranked() {
 		if p.BestMatch != nil && p.BestMatch.Kills >= 25 && (bestGame == nil || p.BestMatch.Kills > bestGame.BestMatch.Kills) {
 			bestGame = p
 		}
@@ -220,7 +220,7 @@ func All(v *stats.View, now time.Time, mapName func(string) string) []Fact {
 		m := bestGame.BestMatch
 		add("jogo", nb().p(bestGame.ID).t(" fez %d kills e morreu %d vezes numa partida na %s, a melhor dele nas recentes.", m.Kills, m.Deaths, mapName(m.Map)))
 	}
-	for _, p := range v.Available() {
+	for _, p := range v.Ranked() {
 		for _, pm := range p.Maps {
 			if pm.Matches >= 6 && pm.Wins*100 >= pm.Matches*75 {
 				add("mapa:"+p.ID, nb().p(p.ID).t(" ganhou %d das %d partidas na %s.", pm.Wins, pm.Matches, mapName(pm.Map)))

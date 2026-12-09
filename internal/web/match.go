@@ -49,7 +49,31 @@ type matchLine struct {
 	TradeN   int
 	Accuracy *float64
 	Preaim   *float64
-	Reaction *float64
+	Reaction *float64 // Time to Damage, em segundos como a API manda
+	// Cheater diz que a detecção automática pegou essa pessoa; CheatPreaim e CheatTTD, em qual número.
+	Cheater     bool
+	CheatPreaim bool
+	CheatTTD    bool
+	CheatAim    string // nota de Aim do perfil, quando foi ela que pegou
+	// NoPraise tira a pessoa de "Quem carregou": foi pega pela detecção ou, numa partida marcada
+	// à mão, não é da matilha (a marca não diz quem era o cheater).
+	NoPraise bool
+}
+
+// PreaimText é o Preaim em graus, como no resto do site. Zero é falta de dado.
+func (l matchLine) PreaimText() string {
+	if !valid(l.Preaim) || *l.Preaim <= 0 {
+		return "—"
+	}
+	return FormatValue(*l.Preaim, stats.UnitDegrees, 1)
+}
+
+// TTDText é o Time to Damage em ms. A API manda segundos (reaction_time). Zero é falta de dado.
+func (l matchLine) TTDText() string {
+	if !valid(l.Reaction) || *l.Reaction <= 0 {
+		return "—"
+	}
+	return FormatValue(*l.Reaction*1000, stats.UnitMs, 0)
 }
 
 // matchBar compara um número da matilha com o do outro time.
@@ -94,6 +118,10 @@ type matchView struct {
 	Clip allstar.Clip
 	// MarkedBy é quem marcou a partida como "tinha cheater" (vazio se ninguém marcou).
 	MarkedBy string
+	// Auto é o que a detecção automática pegou ("Preaim 3.1° de Fulano"); vazio se nada.
+	Auto string
+	// ClearedBy é quem liberou a partida que a detecção automática tinha tirado da conta.
+	ClearedBy string
 }
 
 // buildMatch junta o que a matilha tem de uma partida. Sem ninguém, devolve nil.
@@ -118,7 +146,7 @@ func buildMatch(v *stats.View, id string) *matchView {
 				s = &matchSide{Outcome: m.Outcome, MyScore: m.MyScore, TheirScore: m.TheirScore}
 				sides[k] = s
 			}
-			l := matchLine{P: p, ID: p.ID, Name: p.Name, M: m}
+			l := matchLine{P: p, ID: p.ID, Name: p.Name, M: m, Preaim: m.Preaim, Reaction: m.ReactionTime}
 			if m.Rounds > 0 {
 				l.ADR = float64(m.Damage) / float64(m.Rounds)
 			}
@@ -158,10 +186,38 @@ func withClip(v *stats.View, mv *matchView) *matchView {
 	if c, ok := matchClip(v, mv.ID); ok {
 		mv.Clip = c
 	}
-	if mi := v.Matches[mv.ID]; mi != nil && mi.Marked {
+	mi := v.Matches[mv.ID]
+	if mi == nil {
+		return mv
+	}
+	if mi.Marked {
 		mv.MarkedBy = cmp.Or(mi.MarkedBy, "a matilha")
 	}
+	mv.Auto, mv.ClearedBy = mi.AutoText(), mi.ClearedBy
 	return mv
+}
+
+// markSuspects marca quem a detecção pegou (fica riscado) e quem não pode ser elogiado.
+// Quem é da matilha nunca está em mi.Auto e nunca perde o elogio.
+func markSuspects(v *stats.View, mv *matchView) {
+	mi := v.Matches[mv.ID]
+	if mi == nil {
+		return
+	}
+	for i := range mv.Sides {
+		for j := range mv.Sides[i].Rows {
+			r := &mv.Sides[i].Rows[j]
+			if s, ok := mi.Suspect(r.ID); ok {
+				r.Cheater, r.CheatPreaim, r.CheatTTD, r.CheatAim = true, s.Preaim != nil, s.Reaction != nil, s.AimText()
+			}
+			r.NoPraise = r.Cheater || (mi.Marked && (r.P == nil || r.P.Guest))
+		}
+	}
+}
+
+// praised são as linhas que podem aparecer em "Quem carregou".
+func praised(rows []matchLine) []matchLine {
+	return slices.DeleteFunc(slices.Clone(rows), func(l matchLine) bool { return l.NoPraise })
 }
 
 // buildMatchBoard monta os dois times. O nome da matilha vence o nome da partida,
@@ -255,6 +311,7 @@ func buildMatchBoard(v *stats.View, b store.MatchBoard) *matchView {
 	mv.First = store.PlayerMatch{ID: b.ID, Map: b.Map, DataSource: b.DataSource, FinishedAt: b.FinishedAt,
 		Outcome: first.Outcome, MyScore: first.MyScore, TheirScore: first.TheirScore}
 	mv.OT = first.MyScore+first.TheirScore > 24
+	markSuspects(v, mv)
 	if len(mv.Sides) == 2 {
 		compareSides(mv)
 	}
@@ -307,14 +364,20 @@ func compareSides(mv *matchView) {
 	add("Preaim", "Preaim", ap, bp, aok && bok, false, 0.05, fmt.Sprintf("%.1f°", ap), fmt.Sprintf("%.1f°", bp))
 	art, aok := a.react.mean()
 	brt, bok := b.react.mean()
-	add("Reaction Time", "Reaction Time", art, brt, aok && bok, false, 0.005, fmt.Sprintf("%.0f ms", art*1000), fmt.Sprintf("%.0f ms", brt*1000))
+	add("Time to Damage", "Time to Damage", art, brt, aok && bok, false, 0.005, fmt.Sprintf("%.0f ms", art*1000), fmt.Sprintf("%.0f ms", brt*1000))
 	mv.Lead = matchLead(mv.Bars)
+	// Cheater não é elogiado: vale o próximo melhor do time. Sem ninguém dos dois lados, o número sai.
 	star := func(label string, score func(matchLine) (float64, bool), text func(matchLine) string) {
-		ours, okA := bestLine(mv.Sides[0].Rows, score, text)
-		theirs, okB := bestLine(mv.Sides[1].Rows, score, text)
-		if okA && okB {
-			mv.Stars = append(mv.Stars, matchStar{Label: label, Ours: ours, Theirs: theirs})
+		has := func(l matchLine) bool { _, ok := score(l); return ok }
+		if !slices.ContainsFunc(mv.Sides[0].Rows, has) || !slices.ContainsFunc(mv.Sides[1].Rows, has) {
+			return
 		}
+		ours, okA := bestLine(praised(mv.Sides[0].Rows), score, text)
+		theirs, okB := bestLine(praised(mv.Sides[1].Rows), score, text)
+		if !okA && !okB {
+			return
+		}
+		mv.Stars = append(mv.Stars, matchStar{Label: label, Ours: cmp.Or(ours, "—"), Theirs: cmp.Or(theirs, "—")})
 	}
 	star("Rating", func(l matchLine) (float64, bool) {
 		if l.M.Rating == nil {
@@ -333,7 +396,7 @@ func compareSides(mv *matchView) {
 	})
 	var notes []string
 	for _, side := range mv.Sides {
-		if line, ok := absurdCarry(side.Rows); ok {
+		if line, ok := absurdCarry(praised(side.Rows)); ok {
 			notes = append(notes, line)
 		}
 	}

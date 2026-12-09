@@ -15,6 +15,9 @@ type Friend struct {
 	SteamURL   string `json:"steam_url,omitempty"`
 	// Telegram é o @ ou o id numérico de quem está no grupo, para a Perfeitinha marcar a pessoa.
 	Telegram string `json:"telegram,omitempty"`
+	// ForaDoRanking deixa a pessoa com perfil (e nota própria, para o perfil e o mix), mas fora
+	// do ranking da Nota do Grupo, dos ranks, dos pódios, dos destaques, dos fatos e da média da matilha.
+	ForaDoRanking bool `json:"fora_do_ranking,omitempty"`
 	// Partidas é quantas vezes essa pessoa jogou com o Zuza recentemente.
 	// Só entra em quem o refresh descobre; a lista do repositório deixa em zero.
 	Partidas int `json:"partidas,omitempty"`

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/mix"
+	"github.com/Zuzawerewolf/BNF/internal/overwatch"
 	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
@@ -67,6 +68,12 @@ type Bot struct {
 	Marks   *store.Marks
 	OnMarks func()
 
+	// Cases são os casos do Overwatch; sem ele o /overwatch fica desligado. OnCases é chamado
+	// quando um caso muda (voto, fechamento), para o site se refazer.
+	Cases   *overwatch.Store
+	OnCases func()
+	owNudge chan struct{}
+
 	// lastFact é o último fun fact mandado, para o próximo ser outro.
 	lastFact string
 	// PartyGap é a espera entre avisos de partida. Em produção são 3 minutos. Zero não espera.
@@ -79,6 +86,7 @@ func (b *Bot) Init() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.loadState()
+	b.owNudge = make(chan struct{}, 1)
 	b.syncLinks()
 	b.syncAtos()
 }
@@ -145,6 +153,7 @@ var commands = []Command{
 	{"postar", "Mostrar a última dupla aqui"},
 	{"fato", "Um fun fact da matilha"},
 	{"cheater", "Só da matilha: lista e desmarca partidas com cheater"},
+	{"overwatch", "Mandar a demo de um suspeito pra matilha julgar"},
 	{"assinar", "Receber os avisos automáticos neste chat"},
 	{"parar", "Parar os avisos neste chat"},
 	{"ajuda", "O que eu sei fazer"},
@@ -197,6 +206,9 @@ func (b *Bot) Run(ctx context.Context) {
 	b.Log.Info("bot no ar", "username", b.username)
 	if b.Subs != nil || b.Mixes != nil {
 		go b.watchSubs(ctx)
+	}
+	if b.Cases != nil {
+		go b.watchCases(ctx)
 	}
 
 	for ctx.Err() == nil {
@@ -630,7 +642,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.cheaterCmd(ctx, m, arg)
 		return
 	}
-	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix") {
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == owStart) {
 		cmd, arg = arg, ""
 	}
 	b.mu.Lock()
@@ -642,6 +654,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	case "mix":
 		b.cmdMix(ctx, m, arg, v)
+		return
+	case "overwatch":
+		b.cmdOverwatch(ctx, m, v)
 		return
 	case "mensal":
 		b.cmdMensal(ctx, m, arg, v)
@@ -796,6 +811,12 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 		return
 	case "k", "g", "z":
 		toast = b.clipDecide(ctx, q, kind, arg, v)
+		return
+	case "ow":
+		toast = b.caseVote(ctx, q, arg)
+		return
+	case "od":
+		toast = b.caseDemo(ctx, q, arg)
 		return
 	default:
 		return
@@ -981,6 +1002,8 @@ func helpText(site, username string) string {
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
 	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n\n")
+	sb.WriteString("<b>Overwatch</b>\n")
+	sb.WriteString("• /overwatch no privado dá o link pra subir a demo de um suspeito. O caso sai no grupo e a matilha vota em Cheater, Na dúvida ou Limpo. A demo baixa por um link só seu, que eu mando no privado (botão do cartão ou /overwatch). Em 7 dias fecha pela maioria e a demo é apagada.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
 	for _, c := range commands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Command, esc(c.Description))

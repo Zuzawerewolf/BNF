@@ -550,18 +550,29 @@ type Pass struct {
 
 // Sign gera o link de acesso ao formulário. Quem tem o link manda clipe em nome da pessoa até expirar.
 func (s *Store) Sign(user int64, name string, exp time.Time) string {
-	payload := strconv.FormatInt(user, 36) + "." + strconv.FormatInt(exp.Unix(), 36) + "." + base64.RawURLEncoding.EncodeToString([]byte(CleanTitle(name)))
-	return payload + "." + s.mac(payload)
+	return s.SignFor("subs", user, name, exp)
 }
 
-func (s *Store) mac(payload string) string {
+// SignFor é o Sign de outro formulário do site (form = "overwatch", por exemplo): o link de um
+// formulário não abre o outro.
+func (s *Store) SignFor(form string, user int64, name string, exp time.Time) string {
+	payload := strconv.FormatInt(user, 36) + "." + strconv.FormatInt(exp.Unix(), 36) + "." + base64.RawURLEncoding.EncodeToString([]byte(CleanTitle(name)))
+	return payload + "." + s.mac(form, payload)
+}
+
+func (s *Store) mac(form, payload string) string {
 	m := hmac.New(sha256.New, s.key)
-	m.Write([]byte("subs-pass:" + payload))
+	m.Write([]byte(form + "-pass:" + payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:18])
 }
 
 // Verify confere o link de acesso.
 func (s *Store) Verify(tok string, now time.Time) (Pass, bool) {
+	return s.VerifyFor("subs", tok, now)
+}
+
+// VerifyFor confere o link de acesso de um formulário assinado com SignFor.
+func (s *Store) VerifyFor(form, tok string, now time.Time) (Pass, bool) {
 	if len(tok) > 300 {
 		return Pass{}, false
 	}
@@ -570,7 +581,7 @@ func (s *Store) Verify(tok string, now time.Time) (Pass, bool) {
 		return Pass{}, false
 	}
 	payload, sig := tok[:i], tok[i+1:]
-	if !hmac.Equal([]byte(sig), []byte(s.mac(payload))) {
+	if !hmac.Equal([]byte(sig), []byte(s.mac(form, payload))) {
 		return Pass{}, false
 	}
 	parts := strings.Split(payload, ".")

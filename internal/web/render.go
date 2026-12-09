@@ -99,8 +99,10 @@ type pageData struct {
 	MixElo []mixKing
 	// WeekClips são os melhores clips dos últimos 7 dias, para a home.
 	WeekClips []allstar.Clip
-	// Best é o pódio de melhores partidas recentes da home.
-	Best   []stats.BestMatch
+	// Best é o pódio de melhores individualmente (maior Leetify Rating numa partida recente) da home.
+	Best []stats.BestMatch
+	// Squad é o pódio das melhores partidas da matilha por ganho médio de pontos de Premier.
+	Squad  []stats.SquadMatch
 	Match  *matchView
 	Banned []stats.BannedOpp
 
@@ -113,6 +115,11 @@ type pageData struct {
 	SuggestOK  bool
 	SuggestErr string
 	Pro        *proView
+
+	// Cases é a lista do Overwatch, Case o caso da página e OW o formulário de envio.
+	Cases []owCase
+	Case  *owCase
+	OW    *owForm
 }
 
 // TGPhoto é a foto do Telegram de alguém do mix, ou "".
@@ -248,9 +255,13 @@ func summarizeMaps(ms []stats.GroupMap) *mapSummary {
 }
 
 // mapBoard lista todo mundo que jogou nesse mapa, do que mais jogou para o que menos jogou.
+// Quem está fora do ranking não entra.
 func mapBoard(v *stats.View, name string) []mapRow {
 	var rows []mapRow
 	for _, p := range v.Players {
+		if p.Unranked {
+			continue
+		}
 		for _, m := range p.Maps {
 			if m.Map != name || m.Matches == 0 {
 				continue
@@ -308,6 +319,8 @@ var funcs = template.FuncMap{
 	"fmt":       FormatPtr,
 	"fmtv":      FormatValue,
 	"signed":    func(v *float64, d int) string { return FormatPtr(v, stats.UnitSigned, d) },
+	"meme":      func(name string) string { return iconURL["memes/"+name+".webp"] },
+	"gain":      func(v float64) string { return FormatValue(v, stats.UnitSigned, 0) },
 	"int":       func(v *float64) string { return FormatPtr(v, stats.UnitInt, 0) },
 	"num":       func(v *float64, d int) string { return FormatPtr(v, stats.UnitPlain, d) },
 	"premier":   func(v *float64) string { return FormatPtr(v, stats.UnitPremier, 0) },
@@ -583,7 +596,7 @@ func spark(vals []float64) template.HTML {
 func lastAce(v *stats.View) (*stats.FeedItem, *stats.FeedPlayer) {
 	for i := range v.Feed {
 		for j := range v.Feed[i].Players {
-			if v.Feed[i].Players[j].Multi5k > 0 {
+			if p := v.ByID[v.Feed[i].Players[j].ID]; v.Feed[i].Players[j].Multi5k > 0 && p != nil && !p.Unranked {
 				return &v.Feed[i], &v.Feed[i].Players[j]
 			}
 		}
@@ -607,7 +620,7 @@ func highlights(v *stats.View, now time.Time) []highlight {
 		out = append(out, highlight{Label: "Melhor mira", P: p, Value: FormatValue(e.Value, stats.UnitInt, 0), Sub: "Aim"})
 	}
 	var hot *stats.Player
-	for _, p := range v.Available() {
+	for _, p := range v.Ranked() {
 		if p.Streak >= 3 && (hot == nil || p.Streak > hot.Streak) {
 			hot = p
 		}
@@ -680,7 +693,8 @@ func playerData(d pageData, p *stats.Player) pageData {
 	if !p.Available() {
 		return d
 	}
-	all := d.V.Available()
+	// Ranked é a mesma matilha da nota (ComputeScores), então o "melhor que a média" bate com o bônus.
+	all := d.V.Ranked()
 	pr := func(get func(*stats.Player) *float64) (*float64, *float64) {
 		return get(p), stats.Average(all, get)
 	}
@@ -789,10 +803,10 @@ func (d pageData) ClipKinds() []clipKind {
 	return out
 }
 
-// Sequências que ligam o efeito: fogo com 3 vitórias seguidas, gelo com 5 derrotas.
+// Sequências que ligam o efeito: fogo com 3 vitórias seguidas, gelo com 3 derrotas seguidas.
 const (
 	fxFire = 3
-	fxIce  = 5
+	fxIce  = 3
 )
 
 // fx é a classe do efeito de sequência. Vem com espaço na frente para colar no atributo class.
@@ -815,13 +829,14 @@ type matchRow struct {
 	Link   string
 	Marked bool
 	By     string
+	Auto   string // o que a detecção automática pegou, quando foi ela que tirou a partida
 }
 
 func matchCtx(m store.PlayerMatch, d pageData, marked bool) matchRow {
 	r := matchRow{M: m, Link: cheatLink(d, m.ID), Marked: marked}
 	if marked && d.V != nil {
 		if mi := d.V.Matches[m.ID]; mi != nil {
-			r.By = mi.MarkedBy
+			r.By, r.Auto = mi.MarkedBy, mi.AutoText()
 		}
 	}
 	return r

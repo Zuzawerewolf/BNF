@@ -27,6 +27,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
+	"github.com/Zuzawerewolf/BNF/internal/overwatch"
 	"github.com/Zuzawerewolf/BNF/internal/pros"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/steam"
@@ -184,6 +185,17 @@ func run(log *slog.Logger, listen string) error {
 	}
 	site.Mixes = mixes
 	site.TGPhotoDir = filepath.Join(dataDir, "tgav")
+	// Overwatch: a demo sobe pelo formulário com o link da bot, então também só existe com ela.
+	if sub != nil {
+		maxMB, err := strconv.Atoi(env("OVERWATCH_MAX_MB", "95"))
+		if err != nil || maxMB < 1 {
+			return fmt.Errorf("OVERWATCH_MAX_MB inválido")
+		}
+		if site.Cases, err = overwatch.Open(dataDir, int64(maxMB)<<20); err != nil {
+			log.Error("overwatch desligado", "err", err)
+			site.Cases = nil
+		}
+	}
 
 	var b *bot.Bot
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
@@ -193,8 +205,9 @@ func run(log *slog.Logger, listen string) error {
 		}
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
 			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS")),
-			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav")}
+			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav"), Cases: site.Cases, OnCases: site.Refresh}
 		b.Init()
+		site.OnCase = b.NudgeCases
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {
 		site.OnIdea = func(text string) {
@@ -316,9 +329,9 @@ func run(log *slog.Logger, listen string) error {
 	go func() {
 		lock := filepath.Join(dataDir, "leader.lock")
 		lastMarksErr := ""
-		// Clipes e mixes mudam pela bot da líder; aqui só o arquivo muda, então o site é refeito
+		// Clipes, mixes e casos do Overwatch mudam pela bot da líder; aqui só o arquivo muda, então o site é refeito
 		// quando um deles muda no disco.
-		watched := []string{filepath.Join(dataDir, "subs.json"), filepath.Join(dataDir, "mix.json")}
+		watched := []string{filepath.Join(dataDir, "subs.json"), filepath.Join(dataDir, "mix.json"), filepath.Join(dataDir, "overwatch.json")}
 		seen := make([]time.Time, len(watched))
 		for i, p := range watched {
 			if st, err := os.Stat(p); err == nil {

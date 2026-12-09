@@ -19,7 +19,8 @@
   },
   {
     "nome": "Eliryon",
-    "steam64_id": "76561199439111586"
+    "steam64_id": "76561199439111586",
+    "fora_do_ranking": true
   },
   {
     "nome": "Lelute",
@@ -95,7 +96,8 @@
   },
   {
     "nome": "Skeeo",
-    "steam64_id": "76561198846983395"
+    "steam64_id": "76561198846983395",
+    "fora_do_ranking": true
   },
   {
     "nome": "Zênite",

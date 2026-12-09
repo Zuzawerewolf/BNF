@@ -1,0 +1,133 @@
+{{define "overwatch"}}{{template "head" .}}
+<div class="intro">
+  <h1>Overwatch</h1>
+  <p class="note">Viu algo estranho numa partida? Suba a demo e a matilha julga. Cada caso fica 7 dias em votação no grupo do Telegram; depois a demo é apagada e fica só o veredito.</p>
+  {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Mandar uma demo</a></p>{{end}}
+</div>
+{{if .Cases}}
+{{with .OpenCases}}
+<section aria-labelledby="h-ow-open">
+  <div class="sec-head"><h2 id="h-ow-open">Em votação</h2><span class="note">vote pelos botões no grupo</span></div>
+  <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
+</section>
+{{end}}
+{{with .ClosedCases}}
+<section aria-labelledby="h-ow-closed">
+  <div class="sec-head"><h2 id="h-ow-closed">Encerrados</h2><span class="note">a demo já foi apagada</span></div>
+  <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
+</section>
+{{end}}
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#i-ow"/></svg>
+  <h2>Nenhum caso aberto</h2>
+  <p>No privado do Bad News Furs Bot, mande <code>/overwatch</code> para receber o link do formulário.</p>
+</div>
+{{end}}
+<section aria-labelledby="h-ow-how">
+  <div class="sec-head"><h2 id="h-ow-how">Como funciona</h2></div>
+  <ol class="card ow-steps">
+    <li><b>Manda a demo.</b> No privado do bot, <code>/overwatch</code> dá um link só seu para o formulário. Cada pessoa tem até 2 casos em votação.</li>
+    <li><b>A matilha vota.</b> O bot posta o caso no grupo com os botões Cheater, Na dúvida e Limpo. Vota quem é da matilha, um voto por pessoa, e dá para trocar. Quem abriu o caso não vota. A demo baixa por um link só seu, que o bot manda no privado.</li>
+    <li><b>Em 7 dias sai o veredito.</b> Vale a maioria simples; empate ou nenhum voto fecha sem veredito. A demo é apagada e fica só o resultado.</li>
+  </ol>
+</section>
+{{template "foot" .}}{{end}}
+
+{{define "ow-status"}}{{if .Voting}}<span class="tag st-open">Em votação</span>{{else if .Late}}<span class="tag st-closed">Apurando</span>{{else}}<span class="tag ow-v v-{{.Verdict}}">{{.ResultLabel}}</span>{{end}}{{end}}
+
+{{define "ow-bars"}}<span class="ow-bars" role="img" aria-label="{{range $i, $b := .Bars}}{{if $i}}, {{end}}{{$b.Label}}: {{$b.N}}{{end}}">{{range .Bars}}<span class="ow-bar b-{{.Key}}"><span class="ow-bl">{{.Label}}</span><span class="ow-track"><i style="width:{{.Pct}}%"></i></span><b>{{.N}}</b></span>{{end}}</span>{{end}}
+
+{{define "ow-card"}}<a class="card ow-card{{with .Verdict}} v-{{.}}{{end}}" href="/overwatch/{{.ID}}">
+  <span class="ow-head">
+    <span class="mix-pic ow-pic">{{with .MapIcon}}<img src="{{.}}" alt="" width="40" height="40" loading="lazy">{{else}}<svg aria-hidden="true"><use href="#i-ow"/></svg>{{end}}</span>
+    <span class="ow-who"><b>{{.Suspect}}</b><small>{{with .MapID}}{{mapname .}} · {{end}}{{dt .CreatedAt}}</small></span>
+    {{template "ow-status" .}}
+  </span>
+  {{template "ow-bars" .}}
+  <span class="ow-foot">{{if .Voting}}{{.Left}}{{else if .Late}}votação encerrada{{else}}fechado em {{dt .ClosedAt}}{{end}} · {{.T.Total}} {{if eq .T.Total 1}}voto{{else}}votos{{end}}</span>
+</a>{{end}}
+
+{{define "caso"}}{{template "head" .}}
+{{$c := .Case}}
+<div class="intro">
+  <p class="crumb"><a href="/overwatch">Overwatch</a></p>
+  <h1>{{$c.Suspect}}</h1>
+  <p class="mix-meta">{{template "ow-status" $c}}<span>caso #{{$c.ID}}</span>{{with $c.MapID}}<span>{{mapname .}}</span>{{end}}<span>aberto em {{dt $c.CreatedAt}}</span></p>
+</div>
+<div class="ow-case">
+  <section class="card ow-panel" aria-labelledby="h-ow-vote">
+    <h2 id="h-ow-vote">{{if $c.Open}}Votação{{else}}Veredito{{end}}</h2>
+    {{if not $c.Open}}<p class="ow-result v-{{$c.Verdict}}"><b>{{$c.ResultLabel}}</b><small>{{$c.T.Total}} {{if eq $c.T.Total 1}}voto{{else}}votos{{end}} · fechado em {{dt $c.ClosedAt}}</small></p>{{end}}
+    {{template "ow-bars" $c}}
+    {{if $c.Voting}}<p class="note">Vote pelos botões do cartão no grupo do Telegram. Só quem é da matilha vota, um voto por pessoa, e dá para trocar. Quem abriu o caso não vota. Fecha em {{dt $c.Deadline}} ({{$c.Left}}).</p>
+    {{else if $c.Late}}<p class="note">O prazo acabou. O veredito sai em instantes.</p>
+    {{else if eq $c.Verdict "none"}}<p class="note">Empate ou nenhum voto: o caso fechou sem maioria.</p>
+    {{else}}<p class="note">Maioria simples dos votos da matilha.</p>{{end}}
+  </section>
+  <section class="card ow-panel" aria-labelledby="h-ow-case">
+    <h2 id="h-ow-case">O caso</h2>
+    <dl class="ow-dl">
+      <dt>Suspeito</dt><dd>{{$c.Suspect}}</dd>
+      <dt>Partida</dt><dd>{{if $c.MatchURL}}<a href="{{$c.MatchURL}}">{{with $c.MapID}}{{mapname .}} · {{end}}{{dt $c.MatchAt}}</a>{{else if $c.Match}}<code>{{$c.Match}}</code>{{else}}não informada{{end}}</dd>
+      {{with $c.Rounds}}<dt>Onde olhar</dt><dd>{{.}}</dd>{{end}}
+      {{with $c.Note}}<dt>O que aconteceu</dt><dd>{{.}}</dd>{{end}}
+      <dt>Enviado por</dt><dd>{{$c.Uploader}}</dd>
+    </dl>
+    <div class="ow-demo">
+    {{if $c.Voting}}<p class="note"><b>Peça o link da demo no bot</b>{{with $c.SizeMB}} ({{.}}){{end}}: no botão do cartão do caso no grupo, ou com <code>/overwatch</code> no privado. O link é só seu e vale 2 horas. A demo fica disponível até {{dt $c.Deadline}}; abra no CS2 com <code>playdemo</code> no console.</p>
+      {{with $.BotLink}}<a class="act strong" href="{{.}}" rel="noopener">Abrir o Bad News Furs Bot</a>{{end}}
+    {{else if $c.Late}}<p class="note">O prazo acabou e a demo vai ser apagada.</p>
+    {{else}}<p class="note">A demo foi apagada em {{dt $c.ClosedAt}}. Fica só o resultado.</p>{{end}}
+    </div>
+  </section>
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "ow-enviar"}}{{template "head" .}}
+{{$f := .OW}}
+<div class="intro">
+  <p class="crumb"><a href="/overwatch">Overwatch</a></p>
+  <h1>Mandar demo</h1>
+  <p class="note">A matilha vota no grupo do Telegram por 7 dias. Depois a demo é apagada e fica só o veredito.</p>
+</div>
+{{if $f.Token}}
+{{/* O link (t) tem que ser o primeiro campo: o servidor confere antes de ler o resto. */}}
+<form class="card upload" method="post" action="/overwatch/enviar" enctype="multipart/form-data" data-upload data-empty="Escolhe o arquivo da demo." data-sending="Enviando a demo… não fecha a página">
+  <input type="hidden" name="t" value="{{$f.Token}}">
+  {{with $f.Err}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <p class="meta">Mandando como <b>{{$f.Name}}</b>. Este link é só seu e vale por 2 horas.</p>
+  <label>Suspeito
+    <input type="text" name="suspeito" maxlength="80" required value="{{$f.Suspect}}" placeholder="Nick na Steam, ou time e posição no placar">
+  </label>
+  <label>Partida <small>opcional</small>
+    <input type="text" name="partida" maxlength="300" value="{{$f.Match}}" placeholder="Link do Leetify, id da partida ou código CSGO-…">
+  </label>
+  <label>Mapa <small>opcional</small>
+    <select name="mapa">
+      <option value="">Escolhe…</option>
+      {{range $f.Maps}}<option value="{{.}}"{{if eq . $f.Map}} selected{{end}}>{{mapname .}}</option>{{end}}
+    </select>
+  </label>
+  <label>Onde olhar <small>opcional</small>
+    <input type="text" name="rodadas" maxlength="80" value="{{$f.Rounds}}" placeholder="Rodadas 7 a 12, ou do minuto 18 em diante">
+  </label>
+  <label>O que aconteceu <small>opcional</small>
+    <textarea name="nota" maxlength="400" placeholder="Mira grudada na parede antes de a gente aparecer">{{$f.Note}}</textarea>
+  </label>
+  <label>Demo <small>.dem, ou compactada em .zst, .bz2 ou .gz, até {{$f.MaxMB}} MB</small>
+    <input type="file" name="demo" required accept=".dem,.zst,.bz2,.gz" data-max="{{$f.MaxBytes}}" data-big="Essa demo passa de {{$f.MaxMB}} MB. Compacta em .zst ou .bz2 e tenta de novo.">
+  </label>
+  <p class="err" id="upload-err" role="alert" hidden></p>
+  <button type="submit" class="act strong">Abrir o caso</button>
+</form>
+{{else}}
+<div class="card empty">
+  <svg aria-hidden="true"><use href="#i-ow"/></svg>
+  {{if $f.Expired}}<h2>Esse link venceu</h2><p>Os links de envio valem 2 horas. Pede outro pro Bad News Furs Bot.</p>
+  {{else}}<h2>Pega seu link com o Bad News Furs Bot</h2><p>O formulário só abre pelo link que o bot manda pra quem é da matilha.</p>{{end}}
+  <p>No privado do bot, mande <code>/overwatch</code>.</p>
+  {{with .BotLink}}<a class="act strong" href="{{.}}" rel="noopener">Abrir o Bad News Furs Bot</a>{{end}}
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

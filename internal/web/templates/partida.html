@@ -6,11 +6,14 @@
   <p class="mix-meta">
     {{with index $m.Sides 0}}<span class="tag res-{{.Outcome}}">{{outcome .Outcome}}</span>{{end}}
     {{if $m.OT}}<span class="tag">prorrogação</span>{{end}}
-    {{with $m.MarkedBy}}<span class="tag">tinha cheater · marcada por {{.}}</span>{{end}}
+    {{with $m.MarkedBy}}<span class="tag cheat">tinha cheater · marcada por {{.}}</span>{{end}}
+    {{if $m.Auto}}<span class="tag cheat">tinha cheater · detectado automaticamente</span>{{end}}
+    {{with $m.ClearedBy}}<span class="tag">detecção de cheater liberada por {{.}}</span>{{end}}
     <span>{{source $m.First.DataSource}}</span>
     <span>{{dt $m.First.FinishedAt}}</span>
     <a href="https://leetify.com/app/match-details/{{$m.ID}}" rel="noopener">View on Leetify</a>
   </p>
+  {{with $m.Auto}}<p class="note cheat-note">Detectado automaticamente: {{.}}. A partida ficou fora da conta e não mexe na Nota do Grupo.</p>{{end}}
 </div>
 
 {{if $m.Clip.ID}}
@@ -41,15 +44,17 @@
   {{if or .Title (gt (len $m.Sides) 1)}}<div class="card-head"><h2>{{if .Title}}{{.Title}}{{else}}{{outcome .Outcome}}{{end}} · {{.MyScore}}–{{.TheirScore}}</h2></div>{{end}}
   <div class="table-wrap">
   <table class="match-table">
-    <thead><tr><th scope="col">Jogador</th><th scope="col">K</th><th scope="col">D</th><th scope="col">A</th><th scope="col">K/D</th><th scope="col">ADR</th><th scope="col">HS%</th><th scope="col">Rating</th><th scope="col">Multi</th></tr></thead>
+    <thead><tr><th scope="col">Jogador</th><th scope="col">K</th><th scope="col">D</th><th scope="col">A</th><th scope="col">K/D</th><th scope="col">ADR</th><th scope="col">HS%</th><th scope="col">Rating</th><th scope="col">Preaim</th><th scope="col">Time to Damage</th><th scope="col">Multi</th></tr></thead>
     <tbody>
       {{range .Rows}}
-      <tr>
-        <th scope="row">{{if .P}}<a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{.Name}}</span></a>{{else}}<a class="mp" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow"><span class="av sm" style="--h:{{hue .ID}}">{{initials .Name}}</span><span>{{.Name}}{{if .Banned}} <small class="tag ban">ban</small>{{end}}</span></a>{{end}}</th>
+      <tr{{if .Cheater}} class="cheater"{{end}}>
+        <th scope="row">{{if .P}}<a class="mp" href="/player/{{.P.ID}}"><span class="av sm" style="--h:{{hue .P.ID}}">{{template "avatar" .P}}</span><span>{{if .Cheater}}<s>{{.Name}}</s> <small class="tag cheat">cheater</small>{{with .CheatAim}} <small class="tag cheat" title="Nota de Aim do perfil no Leetify">Aim {{.}} (perfil)</small>{{end}}{{else}}{{.Name}}{{end}}</span></a>{{else}}<a class="mp" href="https://steamcommunity.com/profiles/{{.ID}}" rel="noopener nofollow"><span class="av sm" style="--h:{{hue .ID}}">{{initials .Name}}</span><span>{{if .Cheater}}<s>{{.Name}}</s> <small class="tag cheat">cheater</small>{{with .CheatAim}} <small class="tag cheat" title="Nota de Aim do perfil no Leetify">Aim {{.}} (perfil)</small>{{end}}{{else}}{{.Name}}{{end}}{{if .Banned}} <small class="tag ban">ban</small>{{end}}</span></a>{{end}}</th>
         <td>{{.M.Kills}}</td><td>{{.M.Deaths}}</td><td>{{.M.Assists}}</td>
         <td>{{kdOf .M.Kills .M.Deaths}}</td>
         <td>{{printf "%.0f" .ADR}}</td><td>{{printf "%.0f" .HS}}%</td>
         <td>{{signed .M.Rating 2}}</td>
+        <td{{if .CheatPreaim}} class="cheat-cell" title="Irregular: Preaim até 4°"{{end}}>{{.PreaimText}}{{if .CheatPreaim}}<span class="vh"> (irregular)</span>{{end}}</td>
+        <td{{if .CheatTTD}} class="cheat-cell" title="Irregular: Time to Damage até 300 ms"{{end}}>{{.TTDText}}{{if .CheatTTD}}<span class="vh"> (irregular)</span>{{end}}</td>
         <td>{{if gt .M.Multi5k 0}}<span class="badge">ACE</span> {{end}}{{if gt .M.Multi4k 0}}{{.M.Multi4k}}×4K {{end}}{{if gt .M.Multi3k 0}}{{.M.Multi3k}}×3K{{end}}</td>
       </tr>
       {{end}}
@@ -58,7 +63,7 @@
     <tfoot><tr>
       <th scope="row">Time</th>
       <td>{{.Tot.K}}</td><td>{{.Tot.D}}</td><td>{{.Tot.A}}</td>
-      <td>{{.Tot.KD}}</td><td>{{.Tot.ADR}}</td><td>{{.Tot.HS}}</td><td>{{.Tot.Rating}}</td><td></td>
+      <td>{{.Tot.KD}}</td><td>{{.Tot.ADR}}</td><td>{{.Tot.HS}}</td><td>{{.Tot.Rating}}</td><td></td><td></td><td></td>
     </tr></tfoot>
     {{end}}
   </table>

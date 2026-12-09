@@ -1,7 +1,7 @@
 {{define "nota"}}{{template "head" .}}
 <div class="intro">
   <h1>Como a Nota do Grupo funciona</h1>
-  <p>A Nota do Grupo é calculada pelo BNF com números do Leetify, da Steam e da FACEIT. Ela vai de 10 a 100 e junta Premier, HLTV Rating, Leetify Rating, nível FACEIT, patente por mapa, horas de jogo e outros números, cada um com o seu peso. Cada número tem uma régua fixa, então a parte principal da sua nota não muda porque outra pessoa jogou. Só o bônus de "melhor que a média" compara você com a matilha.</p>
+  <p>A Nota do Grupo é calculada pelo BNF com números do Leetify, da Steam e da FACEIT. Ela vai de 10 a 100 e junta Premier, HLTV Rating, Leetify Rating, FACEIT Elo, patente por mapa, horas de jogo e outros números, cada um com o seu peso. Cada número tem uma régua fixa, então a parte principal da sua nota não muda porque outra pessoa jogou. Só o bônus de "melhor que a média" compara você com a matilha.</p>
 </div>
 <section class="card">
   <div class="table-wrap">
@@ -17,15 +17,16 @@
   <div class="prose">
     <h2>A conta</h2>
     <p><b>1. Régua de cada número.</b> O valor do jogador vira um número de 0 a 100 pela régua da tabela: o valor da coluna "Vale 0" dá 0, o da coluna "Vale 100" dá 100, e o que passa das pontas fica na ponta. Em Reaction Time, Preaim e Teammates Flashed per Flashbang menor é melhor, então a régua é invertida. As réguas foram escolhidas para cobrir a faixa em que a matilha joga, e o Premier usa 30.000, onde começa a faixa dourada.</p>
-    <p><b>2. Média com peso.</b> A base é a média desses números, cada um com o peso da tabela. Quando um número não existe para o jogador, ele sai da conta junto com o peso. Dado que falta não vira 0. A única exceção é o nível FACEIT: quem não tem FACEIT conta como nível 2.</p>
+    <p><b>2. Média com peso.</b> A base é a média desses números, cada um com o peso da tabela. Quando um número não existe para o jogador, ele sai da conta junto com o peso. Dado que falta não vira 0. A única exceção é o FACEIT Elo: quem não tem FACEIT conta como 700 de Elo.</p>
     <p><b>3. Partidas.</b> Quem tem mais partidas no Leetify ganha um bônus pequeno: <code>6 × partidas ÷ (partidas + 250)</code>. Com 250 partidas são 3 pontos, com 1.000 são 4,8, e o bônus nunca passa de 6. Com o resto igual, quem joga mais fica na frente, sem abrir muita distância.</p>
     <p><b>4. Melhor que a média.</b> No perfil, os blocos "Números do Leetify" e "Nas partidas recentes" marcam o que está "melhor que a média" da matilha (pelo menos 5% melhor que a média de quem tem o número). Cada item marcado soma 0,5 ponto. Hoje são 13 itens possíveis, então esse bônus vai de 0 a 6,5. É a mesma conta da tela: o que aparece marcado no perfil é o que conta.</p>
     <p><b>5. Sem Premier.</b> Quem aparece como "sem Premier" perde 30 pontos.</p>
     <p><b>6. Limites.</b> A nota fica entre 10 e 100, já com os bônus e a punição. Ninguém fica com zero.</p>
     <p>Com menos de 10 partidas no Leetify, a nota aparece como instável.</p>
+    <p>Quem está marcado como fora do ranking na lista da matilha continua com perfil no site e com nota, calculada com a mesma conta e comparada com a média de quem está no ranking. Essa nota aparece só no perfil e vale no sorteio do mix. A pessoa não tem posição e fica fora dos ranks, dos pódios, dos destaques e da média da matilha.</p>
     <h2>Steam e FACEIT</h2>
     <p><b>Tempo de jogo no CS</b> são as horas de CS2 que a Steam mostra no perfil. 4.000 horas ou mais valem 100. Se o perfil da Steam esconde as horas, esse número sai da conta.</p>
-    <p><b>Nível FACEIT</b> vem primeiro da própria FACEIT. Sem esse dado, vale o nível que o Leetify mostra. Quem não tem FACEIT conta como nível 2, que vale 20 na régua.</p>
+    <p><b>FACEIT Elo</b> vem primeiro da própria FACEIT. Sem esse dado, vale o Elo que o Leetify mostra. A régua vai de 0 a 2.001 de Elo, e acima disso vale 100. Quem não tem FACEIT conta como 700 de Elo, que vale 35 na régua.</p>
     <h2>O que é BNF 1.0</h2>
     <p><b>Premier Peak</b> é o maior Premier que a API mostra: o atual e o de cada partida Premier entre as recentes. O pico de todos os tempos não vem da API, e o site não guarda histórico, então o pico fica limitado a essas partidas. <b>Premier (temporada atual)</b> é o Premier de agora, como o Leetify entrega.</p>
     <p>O <b>HLTV Rating 1.0</b> é calculado aqui, com a fórmula pública do HLTV 1.0, somando as partidas recentes: kills por round, rounds em que o jogador sobreviveu e rounds com várias kills. 1.00 é o jogador médio.</p>
@@ -33,6 +34,7 @@
     <p><b>Patente por mapa</b> olha a patente do Competitivo em Ancient, Anubis, Cache, Dust II, Inferno, Mirage e Nuke. Em cada mapa vale a maior patente que a API mostra: a de agora ou a de alguma partida recente do Competitivo naquele mapa. A API não manda o pico de todos os tempos e o site não guarda histórico, então o pico fica limitado ao que aparece aí. A nota usa a média desses picos, só nos mapas em que o jogador tem patente: mapa sem patente sai da média e não puxa para baixo. Global Elite (18) vale 100.</p>
     <p><b>Win Streak</b> é a sequência atual nas partidas recentes. Vitórias contam para cima e derrotas para baixo, então cinco derrotas seguidas valem 0 e cinco vitórias valem 100.</p>
     <p>Partida marcada como "tinha cheater" sai de tudo isso: do HLTV, dos multikills, da sequência, do Premier e da patente das partidas, e do K/D que entra no bônus de "melhor que a média". Os números que o Leetify manda prontos, como Leetify Rating e Aim, continuam como vieram.</p>
+    <p>A partida também sai sozinha quando alguém de fora da matilha tem <b>Preaim</b> de 4° ou menos ou <b>Time to Damage</b> de 300 ms ou menos nela, jogando pelo menos 10 rounds, ou <b>Aim</b> de 97 ou mais na nota do perfil no Leetify. Quem está na lista da matilha nunca é apontado, nem com esses números. Na página da partida, quem foi pego aparece riscado, com o número em vermelho. Se não era cheater, alguém da matilha libera a partida pelo bot do Telegram: no link "Não era cheater?" em Fora da conta, no perfil, ou com /cheater no privado.</p>
     <p>Cada jogador é lido nas duas chaves da API do Leetify. Quando as duas mandam o número, fica a mediana. Quando só uma manda, vale o dela. Partida, mapa ou companheiro que só uma chave viu também entra.</p>
     <p>A mesma régua numa partida de pro, de major ou de campeonato está em <a href="/pro">Pro</a>. Cola o link do Leetify, ou um Steam64 com o perfil público. O número é daquela partida ou do perfil, e fica fora do ranking da matilha.</p>
   </div>

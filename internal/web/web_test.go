@@ -416,7 +416,7 @@ func TestTrendPeriodsAndPoints(t *testing.T) {
 	if strings.Count(body, `class="ix-pt ix-tip`) < 12 {
 		t.Error("pontos do gráfico de tendência faltando")
 	}
-	if !strings.Contains(body, `tabindex="0"`) || !strings.Contains(body, `role="group" aria-label="Leetify Rating por partida`) {
+	if !strings.Contains(body, `tabindex="0"`) || !strings.Contains(body, `role="group" aria-label="Variação do Leetify Rating por partida`) {
 		t.Error("gráfico sem foco e descrição")
 	}
 }
@@ -481,8 +481,8 @@ func TestRanksPageHasHLTVAndADR(t *testing.T) {
 	}
 }
 
-func TestFxFireAtThreeIceAtFive(t *testing.T) {
-	cases := map[int]string{2: "", 3: " fx-fire", 9: " fx-fire", -3: "", -4: "", -5: " fx-ice", 0: ""}
+func TestFxFireAndIceAtThree(t *testing.T) {
+	cases := map[int]string{2: "", 3: " fx-fire", 9: " fx-fire", -1: "", -2: "", -3: " fx-ice", -4: " fx-ice", -9: " fx-ice", 0: ""}
 	for n, want := range cases {
 		if got := fx(&stats.Player{Streak: n}); got != want {
 			t.Errorf("sequência %d: %q, queria %q", n, got, want)
@@ -533,7 +533,7 @@ func TestPartidaBothTeamsUsePackNames(t *testing.T) {
 	}
 	body := get(s, "GET", "/partida/"+mid).Body.String()
 	for _, want := range []string{"A matilha", "Do outro lado", "Alfa", "Bravo", "Delta", "steam_fora",
-		"Lado a lado", "foi melhor em", "Quem carregou", "Alfa fez 28. Nem Noé.", "Jogada da partida", "AWP 4K on a Force Buy", "https://media2.allstar.gg/clips/jogada.mp4", "Flash no inimigo", "Preaim", "Reaction Time", "Accuracy (Enemy Spotted)", "Rating no CT"} {
+		"Lado a lado", "foi melhor em", "Quem carregou", "Alfa fez 28. Nem Noé.", "Jogada da partida", "AWP 4K on a Force Buy", "https://media2.allstar.gg/clips/jogada.mp4", "Flash no inimigo", "Preaim", "Time to Damage", "Accuracy (Enemy Spotted)", "Rating no CT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("faltou %q", want)
 		}

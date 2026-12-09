@@ -77,7 +77,7 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 			derive(pl, now)
 			// Pro não joga Premier: sem a punição de quem está sem Premier, senão todo pro
 			// perderia 30 pontos por um motivo que não tem a ver com o jogo dele. Também sem o
-			// nível 2 de quem não tem FACEIT e sem o bônus de "melhor que a média", que é da matilha.
+			// Elo 700 de quem não tem FACEIT e sem o bônus de "melhor que a média", que é da matilha.
 			pl.Score = scoreOne(pl, false, 0)
 			pl.HLTV1, pl.ADR = hltv1(pl.Matches)
 		}

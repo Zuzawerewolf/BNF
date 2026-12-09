@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 )
@@ -203,4 +205,143 @@ func TestCheaterRateLimit(t *testing.T) {
 	if got := r.last(42); !strings.Contains(got, "Muita marcação") {
 		t.Fatalf("esperava o limite, veio %q", got)
 	}
+}
+
+func cheatF(v float64) *float64 { return &v }
+
+// Regra: a partida que a detecção automática tirou da conta ainda é avisada no grupo,
+// dizendo quem e qual número, com o nome escapado. Quem é da matilha nunca é citado.
+func TestPartyAvisaCheaterAutomatico(t *testing.T) {
+	w := fake.New(t0)
+	s := NewState()
+	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	t1 := t0.Add(10 * time.Minute)
+	w.AddGame(t1, fake.Game{ID: "trio-cheat", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
+		Mine: 7, Them: 13, Team: []int{1, 2, 3}, Kills: map[int]int{1: 10, 2: 11, 3: 9}})
+	snap := w.Snapshot(t1)
+	snap.Boards = map[string]store.MatchBoard{"trio-cheat": {ID: "trio-cheat", Players: []store.BoardPlayer{
+		{ID: fake.ID(1), Name: "a", Team: 2, Rounds: 20, Preaim: cheatF(2)},
+		{ID: "76561198000000999", Name: "<b>Hacker</b>", Team: 3, Rounds: 20, Preaim: cheatF(3.1), AimRead: true},
+		{ID: "76561198000000998", Name: "Mirador", Team: 3, Rounds: 20, Preaim: cheatF(9), AimFlag: true, AimRead: true},
+	}}}
+	snap.OppAim = map[string]store.OppAim{"76561198000000998": {Aim: cheatF(98), At: t1}}
+	v := stats.Build(snap, t1)
+	if len(v.Feed) > 0 && v.Feed[0].MatchID == "trio-cheat" {
+		t.Fatal("a partida com cheater não pode ficar no feed da conta")
+	}
+	var text string
+	for _, e := range DiffCom(v, s, t1, "https://x", party.Config{Min: 3}) {
+		if strings.HasPrefix(e.Key, "party:trio-cheat:") {
+			text = e.Text
+		}
+	}
+	for _, want := range []string{"Partida com cheater", "&lt;b&gt;Hacker&lt;/b&gt;", "Preaim 3.1°", "<b>Mirador</b> (Aim 98, nota do perfil no Leetify)", "fora da conta", "https://x/partida/trio-cheat"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("faltou %q no aviso: %s", want, text)
+		}
+	}
+	if strings.Contains(text, "<b>Hacker</b>") || strings.Contains(text, "Preaim 2.0") {
+		t.Errorf("nome sem escapar ou alguém da matilha citado: %s", text)
+	}
+}
+
+// Regra: partida que a detecção automática tirou não se desmarca, se libera. A liberação fica
+// gravada e um clique repetido não volta a tirar a partida.
+func TestCheaterReleaseAuto(t *testing.T) {
+	r := newCheatRig(t)
+	build := func() *stats.View {
+		s := r.world.Snapshot(t0)
+		s.Cheaters = r.marks.Snapshot()
+		s.Boards = map[string]store.MatchBoard{"duo-0": {ID: "duo-0", Players: []store.BoardPlayer{
+			{ID: "76561198000000999", Name: "Fulano", Team: 3, Rounds: 20, Reaction: cheatF(0.2)}}}}
+		return stats.Build(s, t0)
+	}
+	r.b.SetView(build())
+	r.b.OnMarks = func() { r.b.SetView(build()) }
+	friend := &User{ID: 7, Username: "alfa_tg"}
+	if !r.b.view.Matches["duo-0"].Out() {
+		t.Fatal("a detecção automática tinha que tirar a partida")
+	}
+	r.say(42, "private", friend, "/start cheat_duo-0")
+	if got := r.last(42); !strings.Contains(got, "Time to Damage 200 ms de Fulano") || !strings.Contains(got, "Não era cheater?") {
+		t.Fatalf("faltou oferecer a liberação: %q", got)
+	}
+	r.say(42, "private", friend, "/cheater")
+	if got := r.last(42); !strings.Contains(got, "detectada automaticamente") {
+		t.Fatalf("/cheater tinha que listar a partida da detecção: %q", got)
+	}
+	for range 2 {
+		r.click(42, friend, "um:duo-0")
+	}
+	if mk := r.marks.Snapshot()["duo-0"]; !mk.Cleared || mk.By != "Alfa" || r.marks.Has("duo-0") {
+		t.Fatalf("a liberação tinha que ficar gravada: %+v", mk)
+	}
+	if mi := r.b.view.Matches["duo-0"]; mi.Out() || mi.ClearedBy != "Alfa" {
+		t.Fatalf("a partida liberada tinha que voltar para a conta: %+v", mi)
+	}
+}
+
+// Regra: o aviso da partida espera a partida completa e a leitura do perfil de quem é de fora,
+// para não sair limpo numa partida que vai sair da conta. Passados 30 minutos do fim, sai como estiver.
+func TestPartyEsperaDeteccao(t *testing.T) {
+	w := fake.New(t0)
+	s := NewState()
+	Diff(stats.Build(w.Snapshot(t0), t0), s, t0, "https://x")
+	t1 := t0.Add(10 * time.Minute)
+	w.AddGame(t1, fake.Game{ID: "trio-espera", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
+		Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 20, 2: 11, 3: 9}})
+	aviso := func(snap *store.Snapshot, at time.Time) string {
+		for _, e := range DiffCom(stats.Build(snap, at), s, at, "https://x", party.Config{Min: 3}) {
+			if strings.HasPrefix(e.Key, "party:trio-espera:") {
+				return e.Text
+			}
+		}
+		return ""
+	}
+	snap := w.Snapshot(t1)
+	if got := aviso(snap, t1); got != "" {
+		t.Fatalf("sem a partida completa o aviso tinha que esperar: %s", got)
+	}
+	board := store.MatchBoard{ID: "trio-espera", Players: []store.BoardPlayer{
+		{ID: fake.ID(1), Name: "a", Team: 2, Rounds: 20},
+		{ID: "76561198000000998", Name: "Mirador", Team: 3, Rounds: 20}}}
+	snap.Boards = map[string]store.MatchBoard{"trio-espera": board}
+	if got := aviso(snap, t1); got != "" {
+		t.Fatalf("com o perfil de quem é de fora ainda por ler, o aviso tinha que esperar: %s", got)
+	}
+	board.Players[1].AimRead, board.Players[1].AimFlag = true, true
+	if got := aviso(snap, t1); !strings.Contains(got, "Partida com cheater") || !strings.Contains(got, "Mirador") {
+		t.Fatalf("com tudo lido, o aviso sai dizendo que teve cheater: %s", got)
+	}
+
+	// Outro caminho: a partida completa não veio, e passados 30 minutos o aviso sai como está.
+	w.AddGame(t1, fake.Game{ID: "trio-tarde", Map: "de_nuke", Source: "matchmaking", Ago: 31 * time.Minute,
+		Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 20, 2: 11, 3: 9}})
+	var late bool
+	for _, e := range DiffCom(stats.Build(w.Snapshot(t1), t1), s, t1, "https://x", party.Config{Min: 3}) {
+		late = late || strings.HasPrefix(e.Key, "party:trio-tarde:")
+	}
+	if !late {
+		t.Fatal("passado o teto de espera, o aviso tinha que sair")
+	}
+}
+
+// comBoards põe a partida completa de cada partida do snapshot, como o refresh faria, para o aviso
+// da partida não ficar esperando a detecção de cheater. Na partida de mentira só joga gente da
+// lista, então ninguém fica com leitura de perfil pendente.
+func comBoards(s *store.Snapshot) *store.Snapshot {
+	s.Boards = map[string]store.MatchBoard{}
+	for id, e := range s.Entries {
+		if e == nil {
+			continue
+		}
+		for _, m := range e.Matches {
+			b := s.Boards[m.ID]
+			b.ID, b.Map, b.FinishedAt = m.ID, m.Map, m.FinishedAt
+			b.Players = append(b.Players, store.BoardPlayer{ID: id, Kills: m.Kills, Deaths: m.Deaths, Assists: m.Assists,
+				Rounds: m.Rounds, Damage: m.Damage, Multi3k: m.Multi3k, Multi4k: m.Multi4k, Multi5k: m.Multi5k, Rating: m.Rating})
+			s.Boards[m.ID] = b
+		}
+	}
+	return s
 }

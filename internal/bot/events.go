@@ -1,14 +1,17 @@
 package bot
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -199,6 +202,35 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 		s.Podium = cur
 	}
 
+	// party é o aviso da partida da matilha. Sai uma vez por partida; numa partida com cheater
+	// o texto já diz isso (partyText).
+	party := func(it stats.FeedItem) {
+		if len(it.Players) < cfg.AutoMin() {
+			return
+		}
+		// Espera a detecção de cheater ter o que precisa, para o aviso não sair limpo e com
+		// destaques numa partida que vai sair da conta. Não marca como anunciado: tenta de novo.
+		if now.Sub(it.At) < partyHold && detectionPending(v, it.MatchID) {
+			return
+		}
+		who = v.ByID[it.Players[0].ID]
+		if top, ok := melhorLinha(linhasDaMatilha(v, it)); ok {
+			if p := v.ByID[top.id]; p != nil {
+				who = p
+			}
+		}
+		key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
+		emit(key, 2, partyText(v, it, site, cfg.Destaques), 0)
+		if len(out) > 0 && out[len(out)-1].Key == key {
+			if it.MatchID != "" {
+				out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
+			}
+			if c, ok := clipDaPartida(v, it); ok {
+				marcarJogada(&out[len(out)-1], c)
+			}
+		}
+	}
+
 	for _, it := range v.Feed {
 		if now.Sub(it.At) > eventWindow {
 			break
@@ -214,24 +246,15 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 				emit(key, 2, fill(pick(memeBomb, key), p.Name, web.MapName(it.Map), fmt.Sprint(fp.Kills))+link(p), 0)
 			}
 		}
-		if len(it.Players) >= cfg.AutoMin() {
-			who = v.ByID[it.Players[0].ID]
-			if top, ok := melhorLinha(linhasDaMatilha(v, it)); ok {
-				if p := v.ByID[top.id]; p != nil {
-					who = p
-				}
-			}
-			key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
-			emit(key, 2, partyText(v, it, site, cfg.Destaques), 0)
-			if len(out) > 0 && out[len(out)-1].Key == key {
-				if it.MatchID != "" {
-					out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
-				}
-				if c, ok := clipDaPartida(v, it); ok {
-					marcarJogada(&out[len(out)-1], c)
-				}
-			}
+		party(it)
+	}
+	// Partida com cheater saiu do Feed, mas o aviso sai igual, dizendo que teve cheater.
+	// Ace e 30 kills de partida fora da conta não viram aviso.
+	for _, it := range v.OutFeed {
+		if now.Sub(it.At) > eventWindow {
+			break
 		}
+		party(it)
 	}
 
 	s.prune(now)
@@ -268,7 +291,11 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		"{score}", fmt.Sprintf("%d a %d", it.MyScore, it.TheirScore),
 		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.nome), top.kills, top.deaths),
 	).Replace(pick(list, it.MatchID))
-	if destaques {
+	mi := v.Matches[it.MatchID]
+	if mi.Out() {
+		// Com cheater, os destaques da partida ficam de fora: não valem e podiam elogiar o cheater.
+		line += "\n" + cheaterLine(mi)
+	} else if destaques {
 		if extra := textoDestaque(v, it); extra != "" {
 			line += "\n" + extra
 		}
@@ -282,6 +309,43 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		line += fmt.Sprintf("\n<a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}
 	return line
+}
+
+// partyHold é o máximo que o aviso da partida espera a partida completa e a nota de Aim de quem é
+// de fora. Passado isso, o aviso sai do jeito que estiver.
+const partyHold = 30 * time.Minute
+
+// detectionPending diz que a detecção de cheater ainda não tem tudo: falta a partida completa ou
+// a leitura do perfil de alguém de fora da lista (convidado incluído).
+func detectionPending(v *stats.View, id string) bool {
+	b, ok := v.Boards[id]
+	if !ok || len(b.Players) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(b.Players, func(p store.BoardPlayer) bool {
+		m := v.ByID[p.ID]
+		return (m == nil || m.Guest) && !p.AimRead
+	})
+}
+
+// cheaterLine avisa que a partida teve cheater (quem e o número, quando foi a detecção automática)
+// e que ela ficou fora da conta.
+func cheaterLine(mi *stats.MatchInfo) string {
+	var who []string
+	for _, s := range mi.Auto {
+		stat := s.Stats()
+		if src := s.Source(); src != "" {
+			stat += ", " + src
+		}
+		who = append(who, "<b>"+esc(s.Name)+"</b> ("+esc(stat)+")")
+	}
+	text := "<b>Partida com cheater:</b> "
+	if len(who) > 0 {
+		text += strings.Join(who, ", ") + ", detectado automaticamente."
+	} else {
+		text += "marcada por <b>" + esc(cmp.Or(mi.MarkedBy, "a matilha")) + "</b>."
+	}
+	return text + " Ela ficou fora da conta e não mexe na Nota do Grupo."
 }
 
 func latestMatchID(p *stats.Player) string {

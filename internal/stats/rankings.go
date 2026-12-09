@@ -191,11 +191,12 @@ func tieBreak(a, b *Player) int {
 // BuildRankings ordena do melhor ao pior; quem não tem o valor fica de fora.
 func BuildRankings(players []*Player) []Ranking { return build(Rankings, players) }
 
-// BuildSteamRankings monta os ranks da Steam com a lista toda, sem os convidados.
+// BuildSteamRankings monta os ranks da Steam com a lista toda, sem os convidados e sem quem
+// está fora do ranking.
 func BuildSteamRankings(players []*Player) []Ranking {
 	var members []*Player
 	for _, p := range players {
-		if !p.Guest {
+		if !p.Guest && !p.Unranked {
 			members = append(members, p)
 		}
 	}
@@ -259,7 +260,7 @@ func useFaceitAPI(v *View) {
 		if v.Rankings[i].Def.ID == "faceit" {
 			var members []*Player
 			for _, p := range v.Players {
-				if !p.Guest {
+				if !p.Guest && !p.Unranked {
 					members = append(members, p)
 				}
 			}

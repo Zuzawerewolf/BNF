@@ -268,18 +268,18 @@
       var max = parseInt(file.getAttribute("data-max") || "0", 10);
       if (!f && !(link && link.value.trim())) {
         ev.preventDefault();
-        fail("Escolhe um vídeo ou cola um link.");
+        fail(form.getAttribute("data-empty") || "Escolhe um vídeo ou cola um link.");
         return;
       }
       if (f && max && f.size > max) {
         ev.preventDefault();
-        fail("Esse vídeo passa de 90 MB. Corta um pedaço ou sobe no YouTube e manda o link.");
+        fail(file.getAttribute("data-big") || "Esse vídeo passa de 90 MB. Corta um pedaço ou sobe no YouTube e manda o link.");
         return;
       }
       var btn = form.querySelector("button[type=submit]");
       if (btn) {
         btn.disabled = true;
-        btn.textContent = f ? "Enviando o vídeo… não fecha a página" : "Enviando…";
+        btn.textContent = f ? form.getAttribute("data-sending") || "Enviando o vídeo… não fecha a página" : "Enviando…";
       }
     });
   }
