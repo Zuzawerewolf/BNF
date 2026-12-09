@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,6 +51,7 @@ var mapPath = regexp.MustCompile(`^[a-z0-9_]+$`)
 var matchPath = regexp.MustCompile(`^[A-Za-z0-9-]{6,80}$`)
 
 type asset struct {
+	sum    [32]byte
 	body   []byte
 	gz     []byte
 	etag   string
@@ -59,8 +61,11 @@ type asset struct {
 }
 
 func newAsset(body []byte, ctype, cache string, status int) *asset {
-	sum := sha256.Sum256(body)
-	a := &asset{body: body, ctype: ctype, cache: cache, status: status, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+	return newAssetSum(body, sha256.Sum256(body), ctype, cache, status)
+}
+
+func newAssetSum(body []byte, sum [32]byte, ctype, cache string, status int) *asset {
+	a := &asset{sum: sum, body: body, ctype: ctype, cache: cache, status: status, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
 	if compressible(ctype) && len(body) > 512 {
 		var buf bytes.Buffer
 		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
@@ -95,6 +100,8 @@ type Site struct {
 	Ideas *suggest.Box
 	// OnIdea avisa o Zuza depois que a sugestão já está no arquivo. Pode ser nil.
 	OnIdea func(text string)
+	// ReadOnly é a réplica: serve tudo, mas não guarda clipe novo (os dados são da líder).
+	ReadOnly bool
 
 	tmpl    *template.Template
 	static  map[string]*asset
@@ -169,7 +176,7 @@ func New(baseURL, bot string, log *slog.Logger) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.static["/robots.txt"] = newAsset([]byte("User-agent: *\nAllow: /\n"), "text/plain; charset=utf-8", staticCache, 200)
+	s.static["/robots.txt"] = newAsset([]byte("User-agent: *\nAllow: /\n\nSitemap: "+s.BaseURL+"/sitemap.xml\n"), "text/plain; charset=utf-8", staticCache, 200)
 	if a := s.static["/s/favicon.ico"]; a != nil {
 		s.static["/favicon.ico"] = a
 	}
@@ -223,14 +230,9 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		base.Subs = s.Subs.List()
 		base.Upload = true
 	}
-	pages := map[string]*asset{}
-	add := func(p, name string, d pageData, status int) error {
-		body, err := s.render(name, d)
-		if err != nil {
-			return err
-		}
-		pages[p] = newAsset(body, "text/html; charset=utf-8", htmlCache, status)
-		return nil
+	var jobs []pageJob
+	add := func(p, name string, d pageData, status int) {
+		jobs = append(jobs, pageJob{path: p, name: name, d: d, status: status, cache: htmlCache})
 	}
 
 	home := base
@@ -252,25 +254,19 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 			home.Unavailable = append(home.Unavailable, p)
 		}
 	}
-	if err := add("/", "home", home, 200); err != nil {
-		return err
-	}
+	add("/", "home", home, 200)
 
 	ranks := base
 	ranks.Path, ranks.Nav, ranks.Title = "/ranks", "ranks", "Ranks"
 	ranks.Desc = "Quem lidera cada métrica na matilha: Premier, Leetify Rating, Aim, Head Accuracy, flash e mais."
 	ranks.Rankings = v.Rankings
-	if err := add("/ranks", "ranks", ranks, 200); err != nil {
-		return err
-	}
+	add("/ranks", "ranks", ranks, 200)
 
 	maps := base
 	maps.Path, maps.Nav, maps.Title = "/mapas", "mapas", "Mapas"
 	maps.Desc = "Em quais mapas a matilha ganha mais e quem é o alfa de cada um."
 	maps.MapSummary = summarizeMaps(v.Maps)
-	if err := add("/mapas", "mapas", maps, 200); err != nil {
-		return err
-	}
+	add("/mapas", "mapas", maps, 200)
 	seenMap := map[string]bool{}
 	for _, m := range v.Maps {
 		if seenMap[m.Map] || !mapPath.MatchString(m.Map) {
@@ -282,17 +278,13 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		d.Title, d.MapID = MapName(m.Map), m.Map
 		d.Desc = fmt.Sprintf("Como cada um da matilha vai em %s.", MapName(m.Map))
 		d.MapRows = mapBoard(v, m.Map)
-		if err := add(d.Path, "mapa", d, 200); err != nil {
-			return err
-		}
+		add(d.Path, "mapa", d, 200)
 	}
 
 	clips := base
 	clips.Path, clips.Nav, clips.Title = "/clips", "clips", "Clips"
 	clips.Desc = "Os melhores clips de CS2 da matilha: os do Allstar e os que a galera manda."
-	if err := add("/clips", "clips", clips, 200); err != nil {
-		return err
-	}
+	add("/clips", "clips", clips, 200)
 
 	if s.Mixes != nil {
 		list := s.Mixes.List()
@@ -318,9 +310,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		}
 		mixes.MixKings = mixKings(v, list)
 		mixes.MixElo = mixElo(v, list)
-		if err := add("/mix", "mixes", mixes, 200); err != nil {
-			return err
-		}
+		add("/mix", "mixes", mixes, 200)
 		for i := range list {
 			m := &list[i]
 			d := base
@@ -332,9 +322,7 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 					d.MixClips = append(d.MixClips, c)
 				}
 			}
-			if err := add(d.Path, "mix", d, 200); err != nil {
-				return err
-			}
+			add(d.Path, "mix", d, 200)
 		}
 	}
 
@@ -351,48 +339,123 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		d := base
 		d.Path, d.Title, d.Match = "/partida/"+it.MatchID, MapName(it.Map), mv
 		d.Desc = fmt.Sprintf("Partida da matilha em %s, %d a %d.", MapName(it.Map), it.MyScore, it.TheirScore)
-		if err := add(d.Path, "partida", d, 200); err != nil {
-			return err
-		}
+		add(d.Path, "partida", d, 200)
 	}
 
 	nota := base
 	nota.Path, nota.Nav, nota.Title = "/nota", "nota", "Nota do Grupo"
 	nota.Desc = "Como a Nota do Grupo do BNF é calculada: componentes, pesos e fórmula."
 	nota.Components = stats.ScoreComponents
-	if err := add("/nota", "nota", nota, 200); err != nil {
-		return err
-	}
+	add("/nota", "nota", nota, 200)
 
-	pagesOf := func(players []*stats.Player) error {
+	for _, players := range [][]*stats.Player{v.Players, v.Companions} {
 		for _, p := range players {
 			d := base
 			d.Path, d.Title = "/player/"+p.ID, p.Name
 			d.Desc = fmt.Sprintf("%s na matilha Bad News Furs: ranks, rating, mapas e partidas recentes.", p.Name)
-			if err := add(d.Path, "player", playerData(d, p), 200); err != nil {
-				return err
-			}
+			jobs = append(jobs, pageJob{path: d.Path, name: "player", d: d, player: p, status: 200, cache: htmlCache})
 		}
-		return nil
-	}
-	if err := pagesOf(v.Players); err != nil {
-		return err
-	}
-	if err := pagesOf(v.Companions); err != nil {
-		return err
 	}
 
 	nf := base
 	nf.Path, nf.Title = "/404", "Não encontrado"
-	if err := add("/404", "notfound", nf, 404); err != nil {
+	jobs = append(jobs, pageJob{path: "/404", name: "notfound", d: nf, status: 404, cache: "public, max-age=60"})
+
+	pages, err := s.renderAll(jobs)
+	if err != nil {
 		return err
 	}
-	pages["/404"].cache = "public, max-age=60"
-
+	pages["/sitemap.xml"] = s.sitemap(jobs, *s.pages.Load())
 	s.pages.Store(&pages)
 	s.updated.Store(v.UpdatedAt.Unix())
 	s.ready.Store(true)
 	return nil
+}
+
+// pageJob é uma página a renderizar. Com player, os dados da ficha são montados já no worker.
+type pageJob struct {
+	path, name string
+	d          pageData
+	player     *stats.Player
+	status     int
+	cache      string
+}
+
+// renderAll renderiza as páginas em paralelo. Quase nenhuma muda de uma atualização para a outra:
+// a página com o mesmo conteúdo reaproveita o asset anterior, já comprimido, e só a que mudou
+// passa de novo pelo gzip.
+func (s *Site) renderAll(jobs []pageJob) (map[string]*asset, error) {
+	old := *s.pages.Load()
+	out := make([]*asset, len(jobs))
+	var (
+		next  atomic.Int64
+		wg    sync.WaitGroup
+		errMu sync.Mutex
+		first error
+	)
+	workers := min(runtime.GOMAXPROCS(0), len(jobs))
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= len(jobs) {
+					return
+				}
+				j := &jobs[i]
+				d := j.d
+				if j.player != nil {
+					d = playerData(d, j.player)
+				}
+				body, err := s.render(j.name, d)
+				if err != nil {
+					errMu.Lock()
+					if first == nil {
+						first = err
+					}
+					errMu.Unlock()
+					continue
+				}
+				sum := sha256.Sum256(body)
+				if o := old[j.path]; o != nil && o.sum == sum && o.status == j.status && o.cache == j.cache {
+					out[i] = o
+					continue
+				}
+				out[i] = newAssetSum(body, sum, "text/html; charset=utf-8", j.cache, j.status)
+			}
+		}()
+	}
+	wg.Wait()
+	if first != nil {
+		return nil, first
+	}
+	pages := make(map[string]*asset, len(jobs))
+	for i, j := range jobs {
+		pages[j.path] = out[i]
+	}
+	return pages, nil
+}
+
+// sitemap lista as páginas fixas, os mapas e as fichas. Partida e mix ficam de fora: são muitas e mudam.
+func (s *Site) sitemap(jobs []pageJob, prev map[string]*asset) *asset {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	for _, j := range jobs {
+		if j.status != http.StatusOK || strings.HasPrefix(j.path, "/partida/") || strings.HasPrefix(j.path, "/mix/") {
+			continue
+		}
+		b.WriteString("<url><loc>")
+		template.HTMLEscape(&b, []byte(s.BaseURL+j.path))
+		b.WriteString("</loc></url>\n")
+	}
+	b.WriteString("</urlset>\n")
+	body := []byte(b.String())
+	sum := sha256.Sum256(body)
+	if o := prev["/sitemap.xml"]; o != nil && o.sum == sum {
+		return o
+	}
+	return newAssetSum(body, sum, "application/xml; charset=utf-8", "public, max-age=3600", http.StatusOK)
 }
 
 func (s *Site) Ready() bool { return s.ready.Load() }
@@ -451,8 +514,12 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(p) > 1 && strings.HasSuffix(p, "/") {
-		http.Redirect(w, r, strings.TrimRight(p, "/"), http.StatusMovedPermanently)
-		return
+		// "//outro.site/" sem a barra final vira "//outro.site", que o navegador lê como
+		// outro domínio. Só redireciona caminho local de verdade.
+		if to := strings.TrimRight(p, "/"); to != "" && !strings.HasPrefix(to, "//") && !strings.Contains(to, "\\") {
+			http.Redirect(w, r, to, http.StatusMovedPermanently)
+			return
+		}
 	}
 	pages := *s.pages.Load()
 	if a := pages[p]; a != nil {
@@ -512,9 +579,17 @@ func etagMatch(header, etag string) bool {
 func acceptsGzip(h string) bool {
 	for _, part := range strings.Split(h, ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			return !strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0") || strings.Contains(params, "q=0.")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
 		}
+		for _, param := range strings.Split(params, ";") {
+			k, v, _ := strings.Cut(strings.TrimSpace(param), "=")
+			if strings.EqualFold(strings.TrimSpace(k), "q") {
+				q, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+				return err == nil && q > 0
+			}
+		}
+		return true
 	}
 	return false
 }

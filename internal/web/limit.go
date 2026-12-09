@@ -3,6 +3,8 @@ package web
 import (
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 )
@@ -51,10 +53,25 @@ func (l *limiter) allow(key string, now time.Time) bool {
 	return true
 }
 
+// clientIP é o IP de quem pediu. O site só recebe conexão do proxy, pela VPN ou pela rede do
+// Docker, e aí o IP de verdade vem no X-Real-IP que o proxy monta (já resolvido da Cloudflare).
+// Conexão de endereço público não passou pelo proxy, então o cabeçalho dela não vale.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil || host == "" {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && trustedProxy(ip) {
+		if real, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("X-Real-IP"))); err == nil {
+			return real.Unmap().String()
+		}
 	}
 	return host
+}
+
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+func trustedProxy(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsLoopback() || ip.IsPrivate() || cgnat.Contains(ip)
 }

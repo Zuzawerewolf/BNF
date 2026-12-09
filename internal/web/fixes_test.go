@@ -1,0 +1,119 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
+)
+
+func TestTrailingSlashNeverLeavesTheSite(t *testing.T) {
+	s := site(t)
+	for _, p := range []string{"//evil.example/", "///evil.example/", "/\\evil.example/", "//"} {
+		w := get(s, http.MethodGet, p)
+		if loc := w.Header().Get("Location"); loc != "" {
+			t.Errorf("%q redirecionou para %q", p, loc)
+		}
+	}
+	w := get(s, http.MethodGet, "/ranks/")
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/ranks" {
+		t.Fatalf("/ranks/ deveria ir para /ranks: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+func TestAcceptsGzipQuality(t *testing.T) {
+	cases := map[string]bool{
+		"":                      false,
+		"gzip":                  true,
+		"br, gzip":              true,
+		"gzip;q=0":              false,
+		"gzip; q=0.0":           false,
+		"gzip;q=0.000":          false,
+		"gzip;q=0.5":            true,
+		"gzip;q=1":              true,
+		"deflate, gzip;q=0.001": true,
+		"identity":              false,
+	}
+	for h, want := range cases {
+		if got := acceptsGzip(h); got != want {
+			t.Errorf("acceptsGzip(%q) = %v, quero %v", h, got, want)
+		}
+	}
+}
+
+func TestClientIPTrustsOnlyTheProxy(t *testing.T) {
+	req := func(remote, real string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = remote
+		if real != "" {
+			r.Header.Set("X-Real-IP", real)
+		}
+		return r
+	}
+	cases := []struct{ remote, real, want string }{
+		{"100.105.205.121:5000", "203.0.113.7", "203.0.113.7"},
+		{"172.19.0.1:5000", "2001:db8::1", "2001:db8::1"},
+		{"127.0.0.1:5000", "198.51.100.2", "198.51.100.2"},
+		{"203.0.113.9:5000", "198.51.100.2", "203.0.113.9"},
+		{"100.105.205.121:5000", "lixo", "100.105.205.121"},
+		{"100.105.205.121:5000", "", "100.105.205.121"},
+	}
+	for _, c := range cases {
+		if got := clientIP(req(c.remote, c.real)); got != c.want {
+			t.Errorf("clientIP(%s, %q) = %s, quero %s", c.remote, c.real, got, c.want)
+		}
+	}
+}
+
+// Uma página que não mudou fica com o mesmo asset (e o mesmo gzip); a que mudou ganha um novo.
+func TestUpdateReusesUnchangedPages(t *testing.T) {
+	s := site(t)
+	before := *s.pages.Load()
+	if err := s.Update(stats.Build(fake.New(now).Snapshot(now), now), now); err != nil {
+		t.Fatal(err)
+	}
+	after := *s.pages.Load()
+	if len(after) != len(before) {
+		t.Fatalf("número de páginas mudou: %d → %d", len(before), len(after))
+	}
+	for p, a := range before {
+		if after[p] != a {
+			t.Errorf("%s foi refeita sem mudar", p)
+		}
+	}
+	later := now.Add(400 * 24 * time.Hour)
+	if err := s.Update(stats.Build(fake.New(later).Snapshot(later), later), later); err != nil {
+		t.Fatal(err)
+	}
+	changed := 0
+	for p, a := range *s.pages.Load() {
+		if before[p] != a {
+			changed++
+		}
+	}
+	if changed == 0 {
+		t.Fatal("com dados novos alguma página tinha de mudar")
+	}
+	if a := (*s.pages.Load())["/404"]; a == nil || a.status != 404 || a.cache != "public, max-age=60" {
+		t.Fatalf("/404 errada: %+v", a)
+	}
+}
+
+func TestSitemap(t *testing.T) {
+	s := site(t)
+	w := get(s, http.MethodGet, "/sitemap.xml")
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "<loc>https://exemplo.test/ranks</loc>") || !strings.Contains(body, "/player/") {
+		t.Fatalf("sitemap: %d\n%s", w.Code, body)
+	}
+	if strings.Contains(body, "/404") || strings.Contains(body, "/partida/") {
+		t.Fatal("sitemap com página que não devia")
+	}
+	if !strings.Contains(get(s, http.MethodGet, "/robots.txt").Body.String(), "Sitemap: https://exemplo.test/sitemap.xml") {
+		t.Fatal("robots.txt sem o sitemap")
+	}
+}
