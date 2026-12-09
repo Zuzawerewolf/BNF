@@ -2,7 +2,7 @@
 {{$d := .}}
 <div class="intro">
   <h1>Clips da matilha</h1>
-  <p class="note">Até quatro highlights de cada um no <a href="https://allstar.gg/" rel="noopener">Allstar</a>, mais os clipes que a galera manda pelo Bad News Furs Bot ou por aqui. O Encaminhar manda o clipe pelo privado do bot. Se ele não responder, manda um oi pra ele primeiro.</p>
+  <p class="note">Até 24 highlights de cada um no <a href="https://allstar.gg/" rel="noopener">Allstar</a>, mais os clipes que a galera manda pelo Bad News Furs Bot ou por aqui. O Encaminhar manda o clipe pelo privado do bot. Se ele não responder, manda um oi pra ele primeiro.</p>
   {{if .Upload}}
   <div class="card call send">
     <p>Tem clipe fora do Allstar? Escreve <b>mande a perfeitinha</b> pro {{if .Bot}}<a href="https://t.me/{{.Bot}}" rel="noopener">Bad News Furs Bot</a>{{else}}Bad News Furs Bot{{end}} e depois envia o vídeo ou o link. Ele aparece aqui na hora.</p>
@@ -85,6 +85,7 @@
     {{range .V.Clips}}{{template "clip-card" (clipctx . $d)}}{{end}}
     {{range .Subs}}{{template "sub-card" (dictsub . $d)}}{{end}}
   </div>
+  <button type="button" class="more-clips" data-more hidden>Mostrar mais</button>
   <div class="card empty clips-none" id="clips-none" hidden>
     <svg aria-hidden="true"><use href="#paw"/></svg>
     <h3>Nenhum clipe com essa combinação</h3>
@@ -111,7 +112,7 @@
 {{$fwd := forward $d.Bot $c.ID}}
 <article class="clip{{if $hero}} is-hero{{end}}"{{if not $hero}} id="c-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{cliptags $c}}"{{if not $c.CreatedAt.IsZero}} data-ts="{{$c.CreatedAt.Unix}}"{{end}} data-dur="{{$c.Duration}}" data-views="{{$c.Views}}"{{end}}>
   <div class="vid">
-    <video preload="none" playsinline poster="{{$c.Thumb}}" width="640" height="360" aria-label="Clipe de {{$name}}: {{$c.Title}}">
+    <video preload="none" playsinline {{if $hero}}poster{{else}}data-poster{{end}}="{{$c.Thumb}}" width="640" height="360" aria-label="Clipe de {{$name}}: {{$c.Title}}">
       <source src="{{$c.URL}}" type="video/mp4">
     </video>
     <a class="play" href="{{$page}}" rel="noopener" aria-label="Tocar o clipe: {{$c.Title}}">{{template "ic" "play"}}</a>

@@ -3,6 +3,7 @@ package allstar
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +13,8 @@ import (
 func TestSelectCapsPerPlayerAndDropsOutsiders(t *testing.T) {
 	allow := map[string]struct{}{"a": {}, "b": {}}
 	var in []Clip
-	for i := 0; i < 6; i++ {
-		in = append(in, Clip{ID: string(rune('a'+i)) + "a", SteamID: "a", URL: "https://media2.allstar.gg/a.mp4"})
+	for i := 0; i < PerPlayer+2; i++ {
+		in = append(in, Clip{ID: fmt.Sprintf("a%d", i), SteamID: "a", URL: "https://media2.allstar.gg/a.mp4"})
 	}
 	in = append(in,
 		Clip{ID: "fora", SteamID: "z", URL: "https://media2.allstar.gg/z.mp4"},
@@ -22,10 +23,10 @@ func TestSelectCapsPerPlayerAndDropsOutsiders(t *testing.T) {
 		Clip{ID: "b1", SteamID: "b", URL: "https://media2.allstar.gg/b.mp4"},
 	)
 	got := Select(in, allow)
-	if len(got) != 5 {
-		t.Fatalf("len = %d, queria 4 de a e 1 de b", len(got))
+	if len(got) != PerPlayer+1 {
+		t.Fatalf("len = %d, queria %d de a e 1 de b", len(got), PerPlayer)
 	}
-	if got[0].SteamID != "a" || got[4].ID != "b1" {
+	if got[0].SteamID != "a" || got[PerPlayer].ID != "b1" {
 		t.Fatalf("ordem: %+v", got)
 	}
 }
@@ -94,8 +95,8 @@ func TestBestFillsPlayersMissingFromTheGroupRanking(t *testing.T) {
 		if len(body.Variables.IDs) == 1 && body.Variables.IDs[0] == "76561198000000002" {
 			nodes = []string{node("b1", "76561198000000002"), node("b2", "76561198000000002"), node("b3", "76561198000000002")}
 		} else {
-			for i := 0; i < 5; i++ {
-				nodes = append(nodes, node("a"+string(rune('0'+i)), "76561198000000001"))
+			for i := 0; i < PerPlayer+1; i++ {
+				nodes = append(nodes, node(fmt.Sprintf("a%d", i), "76561198000000001"))
 			}
 		}
 		w.Write([]byte(`{"data":{"clipsNew":{"nodes":[` + strings.Join(nodes, ",") + `],"pageInfo":{"hasNextPage":false}}}}`))

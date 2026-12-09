@@ -339,37 +339,54 @@
       history.replaceState(null, "", location.pathname + (q.length ? "?" + q.join("&") : "") + location.hash);
     } catch (e) { /* sem history, segue sem URL */ }
   }
+  // A grade abre com PAGE clipes e o "Mostrar mais" vai abrindo de PAGE em PAGE.
+  // Filtro, busca e ordem valem para todos; só o que aparece é que é cortado.
+  var PAGE = 24;
+  var limit = PAGE;
+  var pin = null;
+  var moreBtn = ui.querySelector("[data-more]");
   function apply(announce) {
-    var shown = 0;
-    cards.forEach(function (c) {
-      var ok = matches(c, state.player, state.tag);
-      c.el.hidden = !ok;
-      if (ok) {
-        shown++;
-      } else {
-        var v = c.el.querySelector("video");
-        if (v && !v.paused) v.pause();
-      }
-    });
     var key = sorts[state.sort];
     var list = cards.slice().sort(function (a, b) {
       if (key && b[key] !== a[key]) return b[key] - a[key];
       return a.pos - b.pos;
     });
-    list.forEach(function (c) { grid.appendChild(c.el); });
+    var matched = 0;
+    var shown = 0;
+    list.forEach(function (c) {
+      var ok = matches(c, state.player, state.tag);
+      if (ok) matched++;
+      var vis = ok && (matched <= limit || c.el === pin);
+      c.el.hidden = !vis;
+      var v = c.el.querySelector("video");
+      if (vis) {
+        shown++;
+        if (v && !v.getAttribute("poster") && v.getAttribute("data-poster")) v.setAttribute("poster", v.getAttribute("data-poster"));
+      } else if (v && !v.paused) {
+        v.pause();
+      }
+      grid.appendChild(c.el);
+    });
+    if (moreBtn) {
+      var rest = matched - shown;
+      moreBtn.hidden = rest <= 0;
+      moreBtn.textContent = "Mostrar mais " + Math.min(PAGE, rest) + " (faltam " + rest + ")";
+    }
     paint("player", groups.player);
     paint("tag", groups.tag);
     if (sortEl) sortEl.value = state.sort;
     var filtered = !!(state.player || state.tag || state.q);
     if (barClear) barClear.hidden = !filtered;
-    if (none) none.hidden = shown !== 0;
-    grid.hidden = shown === 0;
+    if (none) none.hidden = matched !== 0;
+    grid.hidden = matched === 0;
     if (countEl) {
-      countEl.innerHTML = "Mostrando <b>" + shown + "</b> de " + total + (total === 1 ? " clipe" : " clipes");
+      countEl.innerHTML = "Mostrando <b>" + matched + "</b> de " + total + (total === 1 ? " clipe" : " clipes");
     }
     write();
   }
   function reset() {
+    limit = PAGE;
+    pin = null;
     state.player = "";
     state.tag = "";
     state.sort = "";
@@ -392,10 +409,18 @@
     var el = targetCard();
     if (!el) return;
     if (el.hidden) {
-      reset();
+      var c = cards.filter(function (x) { return x.el === el; })[0];
+      if (c && !matches(c, state.player, state.tag)) reset();
+      pin = el;
       apply();
     }
     el.scrollIntoView();
+  }
+  if (moreBtn) {
+    moreBtn.addEventListener("click", function () {
+      limit += PAGE;
+      apply();
+    });
   }
 
   ui.addEventListener("click", function (ev) {
@@ -413,17 +438,23 @@
     var key = btn.parentNode.getAttribute("data-filter") === "player" ? "player" : "tag";
     var val = btn.getAttribute("data-value") || "";
     state[key] = state[key] === val ? "" : val;
+    limit = PAGE;
+    pin = null;
     apply();
   });
   if (search) {
     search.addEventListener("input", function () {
       state.q = search.value.trim().toLowerCase();
+      limit = PAGE;
+      pin = null;
       apply();
     });
   }
   if (sortEl) {
     sortEl.addEventListener("change", function () {
       state.sort = sorts[sortEl.value] ? sortEl.value : "";
+      limit = PAGE;
+      pin = null;
       apply();
     });
   }

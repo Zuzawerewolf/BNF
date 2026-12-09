@@ -633,7 +633,7 @@ func highlights(v *stats.View, now time.Time) []highlight {
 }
 
 // withLatest devolve uma cópia da visão em que a grade de clips também tem o clip
-// da semana e os últimos do Allstar. O ranking BEST só traz até quatro por pessoa
+// da semana e os últimos do Allstar. O ranking BEST deixa de fora
 // e às vezes deixa de fora o que acabou de sair; sem isso o link da lista de
 // últimos apontava para um clip que não estava na página.
 func withLatest(v *stats.View) *stats.View {

@@ -5505,3 +5505,23 @@ a.lb-who:hover b {
 .mt-how p {
   max-width: 70ch;
 }
+
+.more-clips {
+  display: block;
+  margin: var(--s5) auto 0;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--accent-ink);
+  font: 800 0.95rem/1.2 var(--body);
+  border-radius: 999px;
+  padding: 12px 22px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+.more-clips:hover {
+  background: var(--surface-2);
+}
+.more-clips[hidden] {
+  display: none;
+}

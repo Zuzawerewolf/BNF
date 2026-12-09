@@ -17,8 +17,8 @@ const DefaultEndpoint = "https://a1.allstar.gg/graphql"
 const (
 	pageSize  = 24
 	maxPages  = 2
-	PerPlayer = 4
-	MaxClips  = 128
+	PerPlayer = 24
+	MaxClips  = 600
 )
 
 // Clip é um highlight público de CS2. A ordem vem do ranking BEST do Allstar.
