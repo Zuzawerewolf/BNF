@@ -218,7 +218,7 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 // update precisa de s.upd travado.
 func (s *Site) update(v *stats.View, now time.Time) error {
 	s.view.Store(v)
-	base := pageData{V: v, Now: now, CSS: s.cssPath, JS: s.jsPath, ChartJS: s.chartJS, BaseURL: s.BaseURL, Bot: s.Bot, Marking: s.Marking}
+	base := pageData{V: withLatest(v), Now: now, CSS: s.cssPath, JS: s.jsPath, ChartJS: s.chartJS, BaseURL: s.BaseURL, Bot: s.Bot, Marking: s.Marking}
 	if s.Subs != nil {
 		base.Subs = s.Subs.List()
 		base.Upload = true

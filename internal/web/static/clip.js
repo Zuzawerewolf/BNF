@@ -437,6 +437,14 @@
   apply();
   reveal();
   window.addEventListener("hashchange", reveal);
+  // Clicar de novo no link do clip que já está na barra não dispara hashchange.
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest('a[href^="#c-"], a[href^="#m-"]');
+    if (a && a.getAttribute("href") === location.hash) {
+      ev.preventDefault();
+      reveal();
+    }
+  });
 })();
 
 // Fun facts da home: um por vez, o botão passa para o próximo e volta ao primeiro no fim.

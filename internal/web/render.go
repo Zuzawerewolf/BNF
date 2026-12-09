@@ -632,6 +632,34 @@ func highlights(v *stats.View, now time.Time) []highlight {
 	return out
 }
 
+// withLatest devolve uma cópia da visão em que a grade de clips também tem o clip
+// da semana e os últimos do Allstar. O ranking BEST só traz até quatro por pessoa
+// e às vezes deixa de fora o que acabou de sair; sem isso o link da lista de
+// últimos apontava para um clip que não estava na página.
+func withLatest(v *stats.View) *stats.View {
+	if v == nil || v.Week == nil {
+		return v
+	}
+	have := map[string]bool{}
+	for _, c := range v.Clips {
+		have[c.ID] = true
+	}
+	var extra []allstar.Clip
+	for _, c := range append([]allstar.Clip{v.Week.Clip}, v.Week.Latest...) {
+		if c.ID == "" || c.URL == "" || have[c.ID] || v.ByID[c.SteamID] == nil {
+			continue
+		}
+		have[c.ID] = true
+		extra = append(extra, c)
+	}
+	if len(extra) == 0 {
+		return v
+	}
+	cp := *v
+	cp.Clips = append(slices.Clone(v.Clips), extra...)
+	return &cp
+}
+
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
 	d.MineSubs = subsFor(d.Subs, p.ID)

@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
+	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
@@ -148,5 +150,24 @@ func TestOnlyEnviarAcceptsPost(t *testing.T) {
 	body := get(s, "GET", "/enviar?t="+url.QueryEscape(tok)).Body.String()
 	if strings.Count(body, "<script") != 1 || !strings.Contains(body, `src="/s/clip.`) || hasInlineScript(body) {
 		t.Error("o formulário deveria ter só o clip.js externo")
+	}
+}
+
+func TestLatestClipsAreInTheGrid(t *testing.T) {
+	s := site(t)
+	snap := fake.New(now).Snapshot(now)
+	best := allstar.Clip{ID: "best1", Title: "4K", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/b.mp4", CreatedAt: now}
+	fresh := allstar.Clip{ID: "novo1", Title: "Ace novo", SteamID: fake.ID(1), URL: "https://media2.allstar.gg/n.mp4", CreatedAt: now}
+	snap.Clips = []allstar.Clip{best}
+	snap.Week = &allstar.Week{Clip: best, Latest: []allstar.Clip{fresh, best}}
+	if err := s.Update(stats.Build(snap, now), now); err != nil {
+		t.Fatal(err)
+	}
+	body := get(s, "GET", "/clips").Body.String()
+	if !strings.Contains(body, `href="#c-novo1"`) || !strings.Contains(body, `id="c-novo1"`) {
+		t.Fatal("o clip da lista de últimos tem que estar na grade, senão o link não leva a lugar nenhum")
+	}
+	if strings.Count(body, `id="c-best1"`) != 1 {
+		t.Fatal("clip repetido na grade")
 	}
 }
