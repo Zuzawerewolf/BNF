@@ -25,11 +25,32 @@ trap 'rm -f "$BNF_DEPLOY_COPY"' EXIT
 : "${BNF_HOST:=loona}"
 : "${BNF_PUBLISH:=100.105.195.180:3080:8080}"
 : "${BNF_BRANCH:=main}"
+# leader busca os dados e roda a bot; follower é a réplica que só serve o site com o
+# state copiado da líder (montado só leitura). Veja deploy/README-ha.md.
+: "${BNF_ROLE:=leader}"
+# Dono do state no host: o container roda com o mesmo uid para ler e gravar ali.
+: "${BNF_UID:=1000}"
+: "${BNF_MEMORY:=4g}"
+: "${BNF_GOMEMLIMIT:=3GiB}"
+# 1 = só sobe commit com o CI do GitHub Actions verde.
+: "${BNF_REQUIRE_CI:=1}"
 SRC="$BNF_HOME/src"
 STATE="$BNF_HOME/state"
 ENV_FILE="$BNF_HOME/bnf.env"
-HARDEN=(--user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges
+FAILED="$BNF_HOME/failed-revs"
+HARDEN=(--user "$BNF_UID:$BNF_UID" --read-only --cap-drop ALL --security-opt no-new-privileges
   --log-opt max-size=10m --log-opt max-file=3 --restart unless-stopped)
+# Com o Docker 25 ou mais novo, a versão nova confere a saúde a cada segundo enquanto sobe,
+# e a troca leva segundos em vez de um intervalo inteiro de 10 s.
+HEALTH=()
+if [ "$(docker version -f '{{.Server.Version}}' 2>/dev/null | cut -d. -f1)" -ge 25 ] 2>/dev/null; then
+  HEALTH=(--health-start-interval 1s)
+fi
+case "$BNF_ROLE" in
+  leader) STATE_MOUNT="$STATE:/data" ;;
+  follower) STATE_MOUNT="$STATE:/data:ro" ;;
+  *) echo "deploy.sh: BNF_ROLE precisa ser leader ou follower" >&2; exit 1 ;;
+esac
 
 host=$(hostname -s)
 if [ "${host,,}" != "${BNF_HOST,,}" ]; then
@@ -112,17 +133,73 @@ aviso_sobe() {
   echo "aviso na VPN ${ip}:8791"
 }
 
+# ci_status diz como está o CI de um commit: success, failure ou pending.
+# O repositório é público, então a API responde sem token (60 pedidos por hora por IP,
+# e só pergunta quando a main mudou).
+ci_status() {
+  local rev="$1" url repo
+  url=$(git -C "$SRC" remote get-url origin)
+  repo=$(printf '%s\n' "$url" | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')
+  curl -fsS --max-time 10 -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$repo/commits/$rev/check-runs?per_page=100" 2>/dev/null |
+    python3 -c '
+import json, sys
+try:
+    runs = json.load(sys.stdin).get("check_runs", [])
+except Exception:
+    print("pending"); sys.exit()
+runs = [r for r in runs if r.get("app", {}).get("slug") == "github-actions"]
+if not runs or any(r.get("status") != "completed" for r in runs):
+    print("pending")
+elif all(r.get("conclusion") in ("success", "skipped", "neutral") for r in runs):
+    print("success")
+else:
+    print("failure")
+' || echo pending
+}
+
+only_aviso() {
+  if [ "$BNF_ROLE" = leader ]; then
+    aviso_sobe "$1" || echo "aviso: a UI não subiu; o site segue no ar" >&2
+  fi
+}
+
 git -C "$SRC" fetch -q origin "$BNF_BRANCH"
 remote=$(git -C "$SRC" rev-parse "origin/$BNF_BRANCH")
 running=$(docker ps --filter label=bnf.app=1 --format '{{.Label "bnf.rev"}}' | head -1)
+running_tag="bnf-site:${running:0:12}"
 tag="bnf-site:${remote:0:12}"
-if [ "${1:-}" != "--force" ] && [ "$remote" = "$running" ]; then
-  aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
+force=0
+[ "${1:-}" = "--force" ] && force=1
+if [ "$force" != 1 ] && [ "$remote" = "$running" ]; then
+  only_aviso "$tag"
   exit 0
+fi
+# Commit que já falhou (no CI ou no build daqui) não é tentado de novo a cada minuto.
+if [ "$force" != 1 ] && grep -qx "$remote" "$FAILED" 2>/dev/null; then
+  [ -n "$running" ] && only_aviso "$running_tag"
+  exit 0
+fi
+if [ "$force" != 1 ] && [ "$BNF_REQUIRE_CI" = 1 ]; then
+  case "$(ci_status "$remote")" in
+    success) ;;
+    failure)
+      echo "CI falhou em ${remote:0:12}; fica no ar a versão atual" >&2
+      echo "$remote" >> "$FAILED"
+      exit 0 ;;
+    *)
+      # CI ainda rodando (ou API fora): tenta de novo no próximo minuto.
+      [ -n "$running" ] && only_aviso "$running_tag"
+      exit 0 ;;
+  esac
 fi
 git -C "$SRC" checkout -q --detach "$remote"
 echo "construindo $tag"
-docker build -q -t "$tag" "$SRC" >/dev/null
+if ! docker build -q -t "$tag" "$SRC" >/dev/null; then
+  echo "build de ${remote:0:12} falhou; fica no ar a versão atual" >&2
+  echo "$remote" >> "$FAILED"
+  exit 1
+fi
 
 if [ "$(docker inspect -f '{{.State.Running}}' bnf-net 2>/dev/null)" != true ]; then
   docker rm -f bnf-net >/dev/null 2>&1 || true
@@ -142,10 +219,10 @@ docker rm -f "$new" >/dev/null 2>&1 || true
 mkdir -p "$STATE"
 docker run -d --name "$new" \
   --label bnf.app=1 --label "bnf.rev=$remote" \
-  --network container:bnf-net "${HARDEN[@]}" \
-  --memory 4g --pids-limit 256 -e GOMEMLIMIT=3GiB \
-  --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data \
-  -v "$STATE:/data" \
+  --network container:bnf-net "${HARDEN[@]}" "${HEALTH[@]}" \
+  --memory "$BNF_MEMORY" --memory-swap "$BNF_MEMORY" --pids-limit 256 -e "GOMEMLIMIT=$BNF_GOMEMLIMIT" \
+  --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data -e "BNF_ROLE=$BNF_ROLE" \
+  -v "$STATE_MOUNT" \
   "$tag" >/dev/null
 
 status=starting
@@ -169,7 +246,7 @@ for c in $old; do
   docker stop -t 20 "$c" >/dev/null && docker rm "$c" >/dev/null
 done
 echo "no ar: $new (${remote:0:12})"
-aviso_sobe "$tag" || echo "aviso: a UI não subiu; o site segue no ar" >&2
+only_aviso "$tag"
 
 # Guarda as 3 imagens mais novas para rollback rápido; bnf-site:net fica.
 docker images bnf-site --format '{{.Tag}}' | grep -vx net | tail -n +4 | sed 's/^/bnf-site:/' | xargs -r docker rmi >/dev/null 2>&1 || true
