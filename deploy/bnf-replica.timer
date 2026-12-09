@@ -1,0 +1,10 @@
+[Unit]
+Description=Copia o state do BNF para a réplica a cada 30 segundos
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Copia o state do BNF para a réplica
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=zuza
+EnvironmentFile=-/home/zuza/bnf-site/replica.env
+ExecStart=/home/zuza/bnf-site/src/deploy/bnf-replica.sh
+TimeoutStartSec=5min

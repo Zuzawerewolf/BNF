@@ -6,4 +6,6 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=zuza
+# Na réplica: BNF_HOST, BNF_ROLE=follower, BNF_UID e BNF_PUBLISH (veja deploy/README-ha.md).
+EnvironmentFile=-/home/zuza/bnf-site/deploy.env
 ExecStart=/home/zuza/bnf-site/src/deploy/deploy.sh
