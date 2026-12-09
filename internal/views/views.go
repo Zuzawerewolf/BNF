@@ -28,10 +28,22 @@ type Store struct {
 	base    map[string]int // o que estava no arquivo na última leitura
 	pending map[string]int // o que esta instância contou e ainda não gravou
 	seen    map[string]time.Time
+	// readOnly é a réplica: só lê o views.json que a líder grava (e a cópia traz), não conta
+	// nem grava, e não cria o lock (a pasta é montada só para leitura).
+	readOnly bool
 }
 
 func Open(dir string) (*Store, error) {
 	s := &Store{dir: dir, base: map[string]int{}, pending: map[string]int{}, seen: map[string]time.Time{}}
+	if err := s.Flush(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// OpenReadOnly abre as contagens só para mostrar, como na réplica. Flush relê o arquivo.
+func OpenReadOnly(dir string) (*Store, error) {
+	s := &Store{dir: dir, base: map[string]int{}, pending: map[string]int{}, seen: map[string]time.Time{}, readOnly: true}
 	if err := s.Flush(); err != nil {
 		return nil, err
 	}
@@ -43,7 +55,7 @@ func (s *Store) path() string { return filepath.Join(s.dir, "views.json") }
 // Hit conta uma view de who (o endereço de quem tocou) no clip id.
 // Devolve false quando a mesma pessoa já contou há pouco.
 func (s *Store) Hit(id, who string, now time.Time) bool {
-	if id == "" {
+	if id == "" || s.readOnly {
 		return false
 	}
 	s.mu.Lock()
@@ -90,6 +102,16 @@ func (s *Store) Snapshot() map[string]int {
 
 // Flush grava o que foi contado e lê o que a outra instância contou.
 func (s *Store) Flush() error {
+	if s.readOnly {
+		disk, err := s.read()
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.base = disk
+		s.mu.Unlock()
+		return nil
+	}
 	lf, err := os.OpenFile(filepath.Join(s.dir, "views.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
@@ -100,18 +122,14 @@ func (s *Store) Flush() error {
 	}
 	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
 
-	disk := map[string]int{}
-	raw, err := os.ReadFile(s.path())
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+	disk, err := s.read()
+	if errors.Is(err, errCorrupt) {
+		// Arquivo estragado não pode zerar o contador de ninguém: guarda à parte e segue.
+		os.Rename(s.path(), s.path()+".bad")
+		disk, err = map[string]int{}, nil
+	}
+	if err != nil {
 		return err
-	case len(raw) > 0:
-		if err := json.Unmarshal(raw, &disk); err != nil {
-			// Arquivo estragado não pode zerar o contador de ninguém: guarda à parte e segue.
-			os.Rename(s.path(), s.path()+".bad")
-			disk = map[string]int{}
-		}
 	}
 
 	s.mu.Lock()
@@ -144,4 +162,22 @@ func (s *Store) Flush() error {
 	s.base = disk
 	s.mu.Unlock()
 	return nil
+}
+
+var errCorrupt = errors.New("views.json estragado")
+
+// read lê o views.json; sem arquivo, é tudo zero.
+func (s *Store) read() (map[string]int, error) {
+	disk := map[string]int{}
+	raw, err := os.ReadFile(s.path())
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, err
+	case len(raw) > 0:
+		if err := json.Unmarshal(raw, &disk); err != nil {
+			return nil, errCorrupt
+		}
+	}
+	return disk, nil
 }

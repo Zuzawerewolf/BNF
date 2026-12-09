@@ -158,11 +158,15 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Subs = sub
-	// Na réplica as views ficam desligadas: o arquivo é da líder e é sobrescrito na cópia.
-	if !follower {
-		if site.Views, err = views.Open(dataDir); err != nil {
-			return err
+	// Na réplica as views só são lidas: o arquivo é da líder e chega pela cópia. Sem isso, se a
+	// réplica assumisse, todo clip apareceria com 0 views.
+	if follower {
+		if site.Views, err = views.OpenReadOnly(dataDir); err != nil {
+			log.Warn("views.json ilegível na réplica, contador zerado", "err", err)
+			site.Views = nil
 		}
+	} else if site.Views, err = views.Open(dataDir); err != nil {
+		return err
 	}
 	site.Leetify = lc
 	// Na réplica a caixa de ideias fica desligada: o arquivo é da líder e é sobrescrito na cópia.
