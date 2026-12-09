@@ -77,6 +77,10 @@ func (s *Site) serveEnviar(w http.ResponseWriter, r *http.Request) {
 		}
 		s.renderForm(w, r, v, f, http.StatusOK)
 	case http.MethodPost:
+		if s.ReadOnly {
+			s.pausedEnviar(w, r, v)
+			return
+		}
 		s.postEnviar(w, r, v)
 	default:
 		h.Set("Allow", "GET, HEAD, POST")
@@ -194,6 +198,41 @@ func (s *Site) postEnviar(w http.ResponseWriter, r *http.Request, v *stats.View)
 	}
 	s.Refresh()
 	http.Redirect(w, r, "/clips#m-"+saved.ID, http.StatusSeeOther)
+}
+
+// pausedEnviar responde ao envio na réplica: não guarda nada, mas devolve o formulário
+// preenchido com o aviso, para a pessoa tentar de novo sem pedir outro link.
+func (s *Site) pausedEnviar(w http.ResponseWriter, r *http.Request, v *stats.View) {
+	f := formState{Err: "O envio está pausado por alguns minutos. Tenta de novo daqui a pouco."}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if mr, err := r.MultipartReader(); err == nil {
+		for range 4 {
+			part, err := mr.NextPart()
+			if err != nil || part.FormName() == "video" {
+				break
+			}
+			val, _ := io.ReadAll(io.LimitReader(part, 2048))
+			part.Close()
+			text := strings.TrimSpace(string(val))
+			switch part.FormName() {
+			case "t":
+				f.Token = text
+			case "titulo":
+				f.Title = text
+			case "link":
+				f.Link = text
+			case "quem":
+				f.Steam = text
+			}
+		}
+	}
+	if p, ok := s.Subs.Verify(f.Token, time.Now()); ok {
+		f.Name = p.Name
+	} else {
+		f.Token = ""
+	}
+	w.Header().Set("Retry-After", "300")
+	s.renderForm(w, r, v, f, http.StatusServiceUnavailable)
 }
 
 func (s *Site) formClip(f formState, pass subs.Pass, v *stats.View) subs.Clip {

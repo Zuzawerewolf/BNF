@@ -171,3 +171,20 @@ func TestLatestClipsAreInTheGrid(t *testing.T) {
 		t.Fatal("clip repetido na grade")
 	}
 }
+
+func TestReadOnlyReplicaKeepsNothing(t *testing.T) {
+	s, st := uploadSite(t)
+	s.ReadOnly = true
+	tok := st.Sign(42, "@zuza", time.Now().Add(time.Hour))
+	w := post(s, map[string]string{"t": tok, "titulo": "ace"}, mp4())
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "pausado") || !strings.Contains(body, `name="t"`) {
+		t.Fatalf("a réplica devia devolver o formulário com o aviso:\n%s", body)
+	}
+	if n := len(st.List()); n != 0 {
+		t.Fatalf("a réplica guardou %d clipes", n)
+	}
+}

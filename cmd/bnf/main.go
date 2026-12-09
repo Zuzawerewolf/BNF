@@ -97,11 +97,14 @@ func healthcheck(listen string) int {
 func run(log *slog.Logger, listen string) error {
 	dataDir := env("DATA_DIR", "./data-local")
 	baseURL := env("BASE_URL", "https://badnewsfurs.com.br")
+	// Seguidor é a réplica de outra máquina: serve o site com o DATA_DIR que a líder grava
+	// (copiado para cá, de preferência montado só leitura) e nunca busca dados nem roda a bot.
+	follower := env("BNF_ROLE", "") == "follower"
 	interval, err := time.ParseDuration(env("REFRESH_INTERVAL", "10m"))
 	if err != nil || interval < time.Minute {
 		return fmt.Errorf("REFRESH_INTERVAL inválido (mínimo 1m)")
 	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil && !follower {
 		return err
 	}
 
@@ -155,11 +158,15 @@ func run(log *slog.Logger, listen string) error {
 	}
 	site.Subs = sub
 	site.Leetify = lc
-	ideas, err := suggest.Open(filepath.Join(dataDir, "sugestoes.jsonl"))
-	if err != nil {
-		return err
+	// Na réplica a caixa de ideias fica desligada: o arquivo é da líder e é sobrescrito na cópia.
+	if !follower {
+		ideas, err := suggest.Open(filepath.Join(dataDir, "sugestoes.jsonl"))
+		if err != nil {
+			return err
+		}
+		site.Ideas = ideas
 	}
-	site.Ideas = ideas
+	site.ReadOnly = follower
 	mixes, err := mix.Open(dataDir)
 	if err != nil {
 		return err
@@ -274,7 +281,7 @@ func run(log *slog.Logger, listen string) error {
 			stop()
 		}
 	}()
-	log.Info("ouvindo", "addr", listen, "amigos", len(list), "intervalo", interval)
+	log.Info("ouvindo", "addr", listen, "amigos", len(list), "intervalo", interval, "seguidor", follower)
 
 	// Com duas instâncias na mesma porta, o /healthz de LISTEN pode cair na outra.
 	// HEALTH_LISTEN dá a cada instância um endereço só dela para o healthcheck.
@@ -293,8 +300,21 @@ func run(log *slog.Logger, listen string) error {
 	go func() {
 		lock := filepath.Join(dataDir, "leader.lock")
 		lastMarksErr := ""
+		// Clipes e mixes mudam pela bot da líder; aqui só o arquivo muda, então o site é refeito
+		// quando um deles muda no disco.
+		watched := []string{filepath.Join(dataDir, "subs.json"), filepath.Join(dataDir, "mix.json")}
+		seen := make([]time.Time, len(watched))
+		for i, p := range watched {
+			if st, err := os.Stat(p); err == nil {
+				seen[i] = st.ModTime()
+			}
+		}
 		for {
-			unlock, err := tryLock(lock)
+			var unlock func()
+			err := errFollower
+			if !follower {
+				unlock, err = tryLock(lock)
+			}
 			if err == nil {
 				log.Info("virei a instância que busca os dados")
 				// A outra instância pode ter gravado marcas nos últimos segundos.
@@ -326,12 +346,23 @@ func run(log *slog.Logger, listen string) error {
 					}
 				}
 			}
+			published := false
 			if st, err := os.Stat(cachePath); err == nil && st.ModTime().After(cacheMtime) {
 				if s, err := store.Load(cachePath, time.Now().UTC()); err == nil {
 					ref.Seed(s)
 					publish(s)
 					cacheMtime = st.ModTime()
+					published = true
 				}
+			}
+			changed := false
+			for i, p := range watched {
+				if st, err := os.Stat(p); err == nil && !st.ModTime().Equal(seen[i]) {
+					seen[i], changed = st.ModTime(), true
+				}
+			}
+			if changed && !published {
+				site.Refresh()
 			}
 			select {
 			case <-ctx.Done():
@@ -454,6 +485,8 @@ func reusePortListen(ctx context.Context, addr string) (net.Listener, error) {
 	}}
 	return lc.Listen(ctx, "tcp", addr)
 }
+
+var errFollower = errors.New("réplica não vira líder")
 
 func tryLock(path string) (func(), error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
