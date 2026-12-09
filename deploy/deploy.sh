@@ -143,7 +143,7 @@ mkdir -p "$STATE"
 docker run -d --name "$new" \
   --label bnf.app=1 --label "bnf.rev=$remote" \
   --network container:bnf-net "${HARDEN[@]}" \
-  --memory 768m --pids-limit 256 -e GOMEMLIMIT=600MiB \
+  --memory 4g --pids-limit 256 -e GOMEMLIMIT=3500MiB \
   --env-file "$ENV_FILE" -e LISTEN=:8080 -e "HEALTH_LISTEN=$health" -e DATA_DIR=/data \
   -v "$STATE:/data" \
   "$tag" >/dev/null
