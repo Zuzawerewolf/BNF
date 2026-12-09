@@ -18,7 +18,7 @@ const (
 	pageSize  = 24
 	maxPages  = 2
 	PerPlayer = 4
-	MaxClips  = 96
+	MaxClips  = 128
 )
 
 // Clip é um highlight público de CS2. A ordem vem do ranking BEST do Allstar.
