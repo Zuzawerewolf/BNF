@@ -41,5 +41,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      # --progress=plain mostra a saída do go test do Dockerfile: com -q, um teste que falha
+      # aparece só como "exit code: 1", sem dizer qual foi.
       - name: imagem
-        run: docker build -q -t bnf-ci .
+        run: docker build --progress=plain -t bnf-ci .
