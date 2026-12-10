@@ -14,7 +14,7 @@ import (
 
 // Regra: quem está com punição ou bônus temporário tem o selo ao lado do nome, com o que falta,
 // no rank da Nota do Grupo em /ranks e no perfil. A home (pódio da Nota do Grupo e "A matilha toda")
-// não mostra selo nenhum. O bônus permanente não tem selo, mas aparece na explicação do card da nota.
+// não mostra selo nenhum. O bônus permanente não tem selo, e o card da nota do perfil não detalha os ajustes.
 func TestNota12Badges(t *testing.T) {
 	w := fake.New(now)
 	w.AddGame(now, fake.Game{ID: "ruim", Map: "de_nuke", Source: "matchmaking", Ago: 50 * time.Minute, Mine: 5, Them: 13, Team: []int{2}, Kills: map[int]int{2: 1}})
@@ -49,12 +49,15 @@ func TestNota12Badges(t *testing.T) {
 	}
 
 	prof := get(s, "GET", "/player/"+fake.ID(2)).Body.String()
-	if !strings.Contains(between(t, prof, "<h1>", "</p>"), punish) || !strings.Contains(prof, "−5 de punição") {
-		t.Error("perfil do Bravo sem o selo da punição ou sem a explicação")
+	if !strings.Contains(between(t, prof, "<h1>", "</p>"), punish) {
+		t.Error("perfil do Bravo sem o selo da punição")
 	}
 	alfa := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
-	if !strings.Contains(alfa, `+1.5 permanente: Leetify Rating +4.12 no Partida a Partida em 12/03/2026`) {
-		t.Error("perfil do Alfa sem o bônus permanente na explicação da nota")
+	for _, body := range []string{prof, alfa} {
+		card := between(t, body, `<span class="k">Nota do Grupo`, "</div>")
+		if strings.Contains(card, "nadj-why") || strings.Contains(card, "punição") || strings.Contains(card, "permanente") || strings.Contains(card, "Sem esses ajustes") {
+			t.Errorf("o card Nota do Grupo do perfil não detalha bônus nem punição: %s", card)
+		}
 	}
 	if strings.Contains(between(t, alfa, "<h1>", "</p>"), "permanente") {
 		t.Error("bônus permanente não tem selo")
