@@ -43,7 +43,7 @@ func between(t *testing.T, body, start, end string) string {
 
 var (
 	homeRow  = regexp.MustCompile(`(?s)<a class="row[^"]*" href="/player/(\d+)">.*?<span class="val">([^<]*)<small>nota`)
-	notaKPI  = regexp.MustCompile(`Nota do Grupo <span class="tag ours">BNF 1.0</span></span><span class="v">([^<]*)<`)
+	notaKPI  = regexp.MustCompile(`Nota do Grupo <span class="tag ours">` + regexp.QuoteMeta(stats.Version) + `</span></span><span class="v">([^<]*)<`)
 	faceitKP = regexp.MustCompile(`<span class="k">FACEIT Elo</span><span class="v">([^<]*)<`)
 )
 

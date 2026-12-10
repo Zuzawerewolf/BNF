@@ -173,7 +173,12 @@ func buildMatch(v *stats.View, id string) *matchView {
 		banned[b.ID] = true
 	}
 	for _, o := range opps {
-		mv.Opps = append(mv.Opps, matchOpp{ID: o.ID, Name: o.Name, Banned: banned[o.ID], Friend: v.ByID[o.ID]})
+		// Quem está fora do ranking aparece pelo nome, sem link de membro, como na tabela.
+		f := v.ByID[o.ID]
+		if f != nil && f.Unranked {
+			f = nil
+		}
+		mv.Opps = append(mv.Opps, matchOpp{ID: o.ID, Name: o.Name, Banned: banned[o.ID], Friend: f})
 	}
 	mv.OT = mv.First.MyScore+mv.First.TheirScore > 24
 	return withClip(v, mv)

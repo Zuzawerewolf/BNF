@@ -233,6 +233,10 @@ func clipByKey(v *stats.View, key string) (allstar.Clip, bool) {
 		clips = append(clips, v.Week.Clip)
 		clips = append(clips, v.Week.Latest...)
 	}
+	// Os de quem está fora do ranking estão só no perfil dele, que também tem o botão de mandar.
+	for _, p := range v.Players {
+		clips = append(clips, p.OwnClips...)
+	}
 	for _, c := range clips {
 		if allstar.ClipKey(c.ID) == key && allstarVideo(c.URL) {
 			return c, true

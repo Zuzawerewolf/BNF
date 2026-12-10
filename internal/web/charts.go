@@ -1195,7 +1195,7 @@ func ctBarsOurs(in *stats.Insights) template.HTML {
 	}
 	add("CT", in.All.CT, "ct")
 	add("T", in.All.T, "t")
-	return hbars("Rating médio por lado nas partidas, BNF 1.0", items, ixBarOpt{})
+	return hbars("Rating médio por lado nas partidas, "+stats.Version, items, ixBarOpt{})
 }
 
 func rkp(all []*stats.Player, p *stats.Player, get func(*stats.Player) *float64) string {
@@ -1258,11 +1258,11 @@ func ranksFor(all []*stats.Player, p *stats.Player) []ixRank {
 		return ""
 	}
 	if p.HLTV1 != nil {
-		out = append(out, ixRank{Label: "HLTV Rating 1.0", Value: template.HTML(esc(FormatValue(*p.HLTV1, stats.UnitPlain, 2))), Sub: "BNF 1.0",
+		out = append(out, ixRank{Label: "HLTV Rating 1.0", Value: template.HTML(esc(FormatValue(*p.HLTV1, stats.UnitPlain, 2))), Sub: stats.Version,
 			Rank: rp(func(q *stats.Player) *float64 { return q.HLTV1 })})
 	}
 	if p.ADR != nil {
-		out = append(out, ixRank{Label: "ADR", Value: template.HTML(esc(FormatValue(*p.ADR, stats.UnitPlain, 1))), Sub: "BNF 1.0",
+		out = append(out, ixRank{Label: "ADR", Value: template.HTML(esc(FormatValue(*p.ADR, stats.UnitPlain, 1))), Sub: stats.Version,
 			Rank: rp(func(q *stats.Player) *float64 { return q.ADR })})
 	}
 	if p.KD != nil {

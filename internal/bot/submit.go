@@ -11,6 +11,7 @@ import (
 
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
+	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
 const (
@@ -292,7 +293,7 @@ func (b *Bot) submitLink(ctx context.Context, m *Message, link, title string, v 
 	}
 	for _, c := range b.Subs.List() {
 		if c.Link == link {
-			b.send(ctx, m.Chat.ID, "Esse link já está no site: "+b.Site+"/clips#m-"+c.ID, m.MessageID)
+			b.send(ctx, m.Chat.ID, "Esse link já está no site: "+b.Site+web.SubPath(v, c), m.MessageID)
 			return
 		}
 	}
@@ -353,7 +354,7 @@ func (b *Bot) subCard(c subs.Clip, v *stats.View, private bool) Out {
 		title = "Sem título"
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Recebi <b>%s</b>\nJá está no site: %s/clips#m-%s", esc(title), b.Site, c.ID)
+	fmt.Fprintf(&sb, "Recebi <b>%s</b>\nJá está no site: %s%s", esc(title), b.Site, web.SubPath(v, c))
 	if c.SteamID != "" && v != nil && v.ByID[c.SteamID] != nil {
 		fmt.Fprintf(&sb, "\nJogada de <b>%s</b>.", esc(v.ByID[c.SteamID].Name))
 	}
@@ -371,7 +372,7 @@ func (b *Bot) subCard(c subs.Clip, v *stats.View, private bool) Out {
 	if c.MixID != "" {
 		kb = append(kb, []Button{{Text: "Não é do mix", Data: "u:" + c.ID}})
 	}
-	kb = append(kb, []Button{{Text: "Ver no site", URL: b.Site + "/clips#m-" + c.ID}, {Text: "Apagar", Data: "x:" + c.ID}})
+	kb = append(kb, []Button{{Text: "Ver no site", URL: b.Site + web.SubPath(v, c)}, {Text: "Apagar", Data: "x:" + c.ID}})
 	return Out{Text: sb.String(), KB: kb}
 }
 

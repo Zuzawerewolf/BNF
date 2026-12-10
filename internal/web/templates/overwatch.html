@@ -1,37 +1,57 @@
 {{define "overwatch"}}{{template "head" .}}
-<div class="intro">
-  <h1>Overwatch</h1>
-  <p class="note">Viu algo estranho numa partida? Suba a demo e a matilha julga. Cada caso fica 7 dias em votação no grupo do Telegram; depois a demo é apagada e fica só o veredito.</p>
-  {{with .BotLink}}<p><a class="act strong" href="{{.}}" rel="noopener">Mandar uma demo</a></p>{{end}}
-</div>
-{{if .Cases}}
-{{with .OpenCases}}
+{{$d := .}}{{$open := .OpenCases}}
+<div class="hub">
+<header class="hub-top">
+  <div class="hub-lead">
+    <h1>Overwatch</h1>
+    <p class="hub-sub">Viu algo estranho numa partida? Mande a demo e a matilha julga no grupo do Telegram em 7 dias.</p>
+  </div>
+  <div class="card hub-do">
+    <p class="hub-do-k"><svg aria-hidden="true"><use href="#i-ow"/></svg>No privado do bot, mande</p>
+    <p><code class="hub-cmd">/overwatch</code></p>
+    <p class="hub-do-what">O bot responde com um link só seu para o formulário da demo. Cada pessoa tem até 2 casos em votação.</p>
+    {{with .BotLink}}<p class="hub-do-go"><a class="act strong hub-cta" href="{{.}}" rel="noopener">Mandar uma demo</a><small>abre {{$d.BotHandle}} no privado</small></p>{{end}}
+  </div>
+</header>
+
 <section aria-labelledby="h-ow-open">
-  <div class="sec-head"><h2 id="h-ow-open">Em votação</h2><span class="note">vote pelos botões no grupo</span></div>
+  <div class="sec-head"><h2 id="h-ow-open">Em votação</h2>{{if $open}}<span class="hub-aside">vote pelos botões no grupo</span>{{end}}</div>
+  {{with $open}}
   <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
+  {{else}}
+  <div class="card hub-empty">
+    <span class="hub-ic" aria-hidden="true"><svg><use href="#i-ow"/></svg></span>
+    <div><b>Nenhum caso em votação agora</b>
+    <p>Desconfiou de alguém? No privado do bot, <code>/overwatch</code> dá o link para mandar a demo.</p></div>
+  </div>
+  {{end}}
 </section>
-{{end}}
-{{with .ClosedCases}}
-<section aria-labelledby="h-ow-closed">
-  <div class="sec-head"><h2 id="h-ow-closed">Encerrados</h2><span class="note">a demo já foi apagada</span></div>
-  <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
-</section>
-{{end}}
-{{else}}
-<div class="card empty">
-  <svg aria-hidden="true"><use href="#i-ow"/></svg>
-  <h2>Nenhum caso aberto</h2>
-  <p>No privado do Bad News Furs Bot, mande <code>/overwatch</code> para receber o link do formulário.</p>
-</div>
-{{end}}
+
 <section aria-labelledby="h-ow-how">
   <div class="sec-head"><h2 id="h-ow-how">Como funciona</h2></div>
-  <ol class="card ow-steps">
-    <li><b>Manda a demo.</b> No privado do bot, <code>/overwatch</code> dá um link só seu para o formulário. Cada pessoa tem até 2 casos em votação.</li>
-    <li><b>A matilha vota.</b> O bot posta o caso no grupo com os botões Cheater, Na dúvida e Limpo. Vota quem é da matilha, um voto por pessoa, e dá para trocar. Quem abriu o caso não vota. A demo baixa por um link só seu, que o bot manda no privado.</li>
-    <li><b>Em 7 dias sai o veredito.</b> Vale a maioria simples; empate ou nenhum voto fecha sem veredito. A demo é apagada e fica só o resultado.</li>
+  <ol class="hub-steps">
+    <li class="card"><span class="hub-ic" aria-hidden="true"><svg><use href="#i-clips"/></svg></span><b>Mande a demo</b>
+      <p>No privado do bot, <code>/overwatch</code> dá um link só seu para o formulário: suspeito, partida e onde olhar.</p></li>
+    <li class="card"><span class="hub-ic" aria-hidden="true"><svg><use href="#i-ow"/></svg></span><b>A matilha vota</b>
+      <p>O caso sai no grupo com Cheater, Na dúvida e Limpo. Um voto por pessoa da matilha, dá para trocar, e quem abriu não vota.</p></li>
+    <li class="card"><span class="hub-ic" aria-hidden="true"><svg><use href="#i-nota"/></svg></span><b>Em 7 dias, o veredito</b>
+      <p>Vale a maioria simples; empate ou nenhum voto fecha sem veredito. A demo é apagada e fica só o resultado.</p></li>
   </ol>
 </section>
+
+{{with .RecentClosed}}
+<section aria-labelledby="h-ow-closed">
+  <div class="sec-head"><h2 id="h-ow-closed">Encerrados recentes</h2><span class="hub-aside">a demo já foi apagada</span></div>
+  <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
+  {{with $d.OlderClosed}}
+  <details class="hub-more">
+    <summary>Mais {{len .}} {{if eq (len .) 1}}caso encerrado{{else}}casos encerrados{{end}}</summary>
+    <ul class="ow-grid">{{range .}}<li>{{template "ow-card" .}}</li>{{end}}</ul>
+  </details>
+  {{end}}
+</section>
+{{end}}
+</div>
 {{template "foot" .}}{{end}}
 
 {{define "ow-status"}}{{if .Voting}}<span class="tag st-open">Em votação</span>{{else if .Late}}<span class="tag st-closed">Apurando</span>{{else}}<span class="tag ow-v v-{{.Verdict}}">{{.ResultLabel}}</span>{{end}}{{end}}

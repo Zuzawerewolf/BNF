@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"net/url"
@@ -84,6 +83,9 @@ type Event struct {
 	ClipSteam string
 	// URL é o link do botão, quando o aviso tem uma página certa. Vazio abre o site.
 	URL string
+	// Bare diz que o aviso vai só com o texto: sem foto, sem botões, sem vídeo e sem marcar
+	// ninguém. É o aviso de partida com cheater detectado (cheaterNotice).
+	Bare bool
 }
 
 func (s *State) seen(key string, now time.Time, cooldown time.Duration) bool {
@@ -165,7 +167,8 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 		emit(key, 2, text+link(lead), leaderCooldown)
 	}
 
-	for _, p := range v.Available() {
+	// Marco de Premier e sequência só para quem está no ranking: quem está fora dele não vira aviso.
+	for _, p := range v.Ranked() {
 		who = p
 		if pr := p.Profile.Ranks.Premier; pr != nil && !math.IsNaN(*pr) {
 			cur := int(*pr)
@@ -205,7 +208,7 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 	}
 
 	// party é o aviso da partida da matilha. Sai uma vez por partida; numa partida com cheater
-	// o texto já diz isso (partyText).
+	// o texto já diz isso (partyText). Com cheater detectado, o aviso é só o cheaterNotice.
 	party := func(it stats.FeedItem) {
 		if len(it.Players) < cfg.AutoMin() {
 			return
@@ -224,6 +227,12 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 		key := "party:" + it.MatchID + ":" + fmt.Sprint(it.MyScore)
 		emit(key, 2, partyText(v, it, site, cfg.Destaques), 0)
 		if len(out) > 0 && out[len(out)-1].Key == key {
+			if mi := v.Matches[it.MatchID]; mi.Out() {
+				// Só os nomes e a frase: sem foto, botão, link nem a jogada da partida.
+				e := &out[len(out)-1]
+				e.Photo, e.Bare = "", true
+				return
+			}
 			if it.MatchID != "" {
 				out[len(out)-1].URL = strings.TrimRight(site, "/") + "/partida/" + url.PathEscape(it.MatchID)
 			}
@@ -265,6 +274,12 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 }
 
 func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) string {
+	mi := v.Matches[it.MatchID]
+	if mi.Out() {
+		// Partida com cheater, detectado ou marcado à mão: o aviso é só quem foi pego (quando se
+		// sabe) e que a partida não valeu. Nada além disso.
+		return cheaterNotice(mi)
+	}
 	names := make([]string, 0, len(it.Players))
 	for _, fp := range it.Players {
 		names = append(names, "<b>"+esc(v.ByID[fp.ID].Name)+"</b>")
@@ -293,11 +308,7 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		"{score}", fmt.Sprintf("%d a %d", it.MyScore, it.TheirScore),
 		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.nome), top.kills, top.deaths),
 	).Replace(pick(list, it.MatchID))
-	mi := v.Matches[it.MatchID]
-	if mi.Out() {
-		// Com cheater, os destaques da partida ficam de fora: não valem e podiam elogiar o cheater.
-		line += "\n" + cheaterLine(mi)
-	} else if destaques {
+	if destaques {
 		if extra := textoDestaque(v, it); extra != "" {
 			line += "\n" + extra
 		}
@@ -328,26 +339,6 @@ func detectionPending(v *stats.View, id string) bool {
 		m := v.ByID[p.ID]
 		return (m == nil || m.Guest) && !p.AimRead
 	})
-}
-
-// cheaterLine avisa que a partida teve cheater (quem e o número, quando foi a detecção automática)
-// e que ela ficou fora da conta.
-func cheaterLine(mi *stats.MatchInfo) string {
-	var who []string
-	for _, s := range mi.Auto {
-		stat := s.Stats()
-		if src := s.Source(); src != "" {
-			stat += ", " + src
-		}
-		who = append(who, "<b>"+esc(s.Name)+"</b> ("+esc(stat)+")")
-	}
-	text := "<b>Partida com cheater:</b> "
-	if len(who) > 0 {
-		text += strings.Join(who, ", ") + ", detectado automaticamente."
-	} else {
-		text += "marcada por <b>" + esc(cmp.Or(mi.MarkedBy, "a matilha")) + "</b>."
-	}
-	return text + " Ela ficou fora da conta e não mexe na Nota do Grupo."
 }
 
 func latestMatchID(p *stats.Player) string {

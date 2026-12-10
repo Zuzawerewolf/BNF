@@ -51,6 +51,9 @@ type Bot struct {
 
 	username string
 	mu       sync.Mutex
+	// mixMu serializa a edição do cartão do mix com a expiração: um clique que grava logo antes
+	// de o lobby vencer não pode pôr o cartão com botões por cima do "Mix expirado".
+	mixMu    sync.Mutex
 	state    *State
 	view     *stats.View
 	clipHits map[int64][]time.Time
@@ -281,6 +284,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.refreshAtos(ctx, v)
 	b.checkMixes(ctx, v, now)
 	b.remindMixes(ctx, now)
+	b.expireMixes(ctx, now)
 	for _, id := range callChats {
 		b.sendOut(ctx, id, b.mixCall(playing), 0)
 	}
@@ -436,6 +440,13 @@ func (b *Bot) send(ctx context.Context, chat int64, text string, reply int64) {
 
 // sendParty manda o texto do jogo e, se o clipe já saiu, responde essa mensagem com o vídeo.
 func (b *Bot) sendParty(ctx context.Context, chats []int64, ev Event) {
+	if ev.Bare {
+		// Aviso de cheater: só o texto, sem foto, botões, menções nem a jogada respondendo depois.
+		for _, id := range chats {
+			b.sendOut(ctx, id, Out{Text: ev.Text}, 0)
+		}
+		return
+	}
 	o := Out{Text: b.comMencoes(ev.Text), Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}
 	msgs := map[string]int64{}
 	for _, id := range chats {
@@ -1001,7 +1012,10 @@ func helpText(site, username string) string {
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
-	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n\n")
+	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n")
+	sb.WriteString("• " + expireRule() + "\n\n")
+	sb.WriteString("<b>Cheater</b>\n")
+	sb.WriteString("• " + cheatRule() + "\n\n")
 	sb.WriteString("<b>Overwatch</b>\n")
 	sb.WriteString("• /overwatch no privado dá o link pra subir a demo de um suspeito. O caso sai no grupo e a matilha vota em Cheater, Na dúvida ou Limpo. A demo baixa por um link só seu, que eu mando no privado (botão do cartão ou /overwatch). Em 7 dias fecha pela maioria e a demo é apagada.\n\n")
 	sb.WriteString("<b>Tudo que eu sei</b>\n")
@@ -1052,7 +1066,7 @@ func rankText(v *stats.View, id string, n int, site string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "<b>%s</b>", esc(r.Def.Title))
 	if r.Def.Ours {
-		sb.WriteString(" (BNF 1.0)")
+		sb.WriteString(" (" + stats.Version + ")")
 	}
 	if r.Def.Steam {
 		sb.WriteString(" (Steam)")

@@ -91,6 +91,10 @@ func linhasDaPartida(v *stats.View, it stats.FeedItem) []linha {
 func linhasDoBoard(v *stats.View, b store.MatchBoard) []linha {
 	out := make([]linha, 0, len(b.Players))
 	for _, p := range b.Players {
+		// Quem está fora do ranking não vira destaque no aviso.
+		if m := v.ByID[p.ID]; m != nil && m.Unranked {
+			continue
+		}
 		out = append(out, linha{
 			id: p.ID, nome: nomeCerto(v, p.ID, p.Name),
 			kills: p.Kills, deaths: p.Deaths, assists: p.Assists,
@@ -350,6 +354,10 @@ func clipsDoView(v *stats.View) []allstar.Clip {
 	seen := map[string]bool{}
 	add := func(c allstar.Clip) {
 		if c.ID == "" || c.URL == "" || seen[c.ID] {
+			return
+		}
+		// A jogada de quem está fora do ranking não responde o aviso da partida.
+		if p := v.ByID[c.SteamID]; p != nil && p.Unranked {
 			return
 		}
 		seen[c.ID] = true
