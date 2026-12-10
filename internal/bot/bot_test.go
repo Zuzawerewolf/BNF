@@ -881,3 +881,23 @@ func TestOnlyBNFRankingLeaderAlerts(t *testing.T) {
 		t.Fatalf("a troca na Nota do Grupo tinha que avisar uma vez: %+v", lead)
 	}
 }
+
+// O mesmo caso real do lado do bot: o clipe de prorrogação não responde no aviso da Cache.
+func TestJogadaNaoVaiParaAPartidaErrada(t *testing.T) {
+	end := t0.Add(-3 * time.Hour)
+	cache := stats.FeedItem{MatchID: "cache-13-0", At: end, MyScore: 13, TheirScore: 0,
+		Players: []stats.FeedPlayer{{ID: fake.ID(1)}}}
+	clip := allstar.Clip{ID: "ot", Title: "AK-47 3K in Overtime", SteamID: fake.ID(1),
+		URL: "https://media2.allstar.gg/68c7/clips/ot.mp4", Play: 110,
+		PlayedAt: end.Add(84 * time.Minute), CreatedAt: end.Add(101 * time.Minute)}
+	v := &stats.View{Feed: []stats.FeedItem{cache}, Clips: []allstar.Clip{clip}}
+	if c, ok := clipDaPartida(v, cache); ok {
+		t.Fatalf("o clipe da Mirage foi parar na Cache: %+v", c)
+	}
+	mirage := stats.FeedItem{MatchID: "mirage-14-16", At: end.Add(30 * time.Minute), MyScore: 14, TheirScore: 16,
+		Players: []stats.FeedPlayer{{ID: fake.ID(1)}}}
+	v.Feed = []stats.FeedItem{mirage, cache}
+	if c, ok := clipDaPartida(v, mirage); !ok || c.ID != "ot" {
+		t.Fatalf("com a Mirage no feed, a jogada é dela: %+v %v", c, ok)
+	}
+}

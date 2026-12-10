@@ -416,7 +416,7 @@ func clipDaPartida(v *stats.View, it stats.FeedItem) (allstar.Clip, bool) {
 }
 
 func clipNoHorario(v *stats.View, it stats.FeedItem, c allstar.Clip) bool {
-	if it.At.IsZero() {
+	if it.At.IsZero() || !allstar.Fits(c, it.Map, it.At, it.MyScore+it.TheirScore) {
 		return false
 	}
 	if !c.PlayedAt.IsZero() {

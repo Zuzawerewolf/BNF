@@ -596,3 +596,26 @@ func TestWeekClipsPreferThisWeek(t *testing.T) {
 		t.Fatalf("ordem: %v", ids)
 	}
 }
+
+// Caso real (10/12): a Mirage com prorrogação ainda não tinha chegado do Leetify e o clipe
+// "AK-47 3K in Overtime" foi parar na Cache de 13 a 0, a partida anterior.
+func TestMatchClipWaitsForTheRightMatch(t *testing.T) {
+	cache := stats.FeedItem{MatchID: "cache-13-0", At: now.Add(-3 * time.Hour), MyScore: 13, TheirScore: 0,
+		Players: []stats.FeedPlayer{{ID: fake.ID(1)}}}
+	clip := allstar.Clip{ID: "ot", Title: "AK-47 3K in Overtime", SteamID: fake.ID(1),
+		URL: "https://media2.allstar.gg/clips/ot.mp4", Play: 110,
+		PlayedAt: cache.At.Add(84 * time.Minute), CreatedAt: cache.At.Add(101 * time.Minute)}
+	v := &stats.View{Feed: []stats.FeedItem{cache}, Clips: []allstar.Clip{clip}}
+	if c, ok := matchClip(v, cache.MatchID); ok {
+		t.Fatalf("antes da Mirage chegar, o clipe não é da Cache: %+v", c)
+	}
+	mirage := stats.FeedItem{MatchID: "mirage-14-16", At: cache.At.Add(30 * time.Minute), MyScore: 14, TheirScore: 16,
+		Players: []stats.FeedPlayer{{ID: fake.ID(1)}}}
+	v.Feed = []stats.FeedItem{mirage, cache}
+	if c, ok := matchClip(v, mirage.MatchID); !ok || c.ID != "ot" {
+		t.Fatalf("com a Mirage no feed, o clipe é dela: %+v %v", c, ok)
+	}
+	if _, ok := matchClip(v, cache.MatchID); ok {
+		t.Fatal("e a Cache continua sem ele")
+	}
+}

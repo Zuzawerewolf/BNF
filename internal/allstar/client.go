@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -273,4 +274,43 @@ func Select(in []Clip, allow map[string]struct{}) []Clip {
 		}
 	}
 	return out
+}
+
+// lateGap é o máximo que a hora da jogada no Allstar fica depois do fim que o Leetify grava.
+// Nos dados reais o maior foi 54 minutos; passou disso, houve outra partida depois, que o
+// Leetify ainda não trouxe.
+const lateGap = 70 * time.Minute
+
+// Fits diz se o clipe pode ser da partida em gameMap (de_mirage...) que terminou em end com
+// rounds rounds jogados. Não acha a partida: só descarta as que com certeza não são (título
+// com outro mapa, jogada de prorrogação numa partida sem prorrogação, ou jogada muito depois
+// do fim).
+func Fits(c Clip, gameMap string, end time.Time, rounds int) bool {
+	title := strings.ToLower(c.Title)
+	if rounds > 0 && rounds <= 24 && strings.Contains(title, "overtime") {
+		return false
+	}
+	if m := titleMap(title); m != "" && gameMap != "" && !strings.Contains(strings.ToLower(gameMap), m) {
+		return false
+	}
+	if !c.PlayedAt.IsZero() && !end.IsZero() && c.PlayedAt.Sub(end) > lateGap {
+		return false
+	}
+	return true
+}
+
+// mapWords são os mapas que o Allstar põe no título ("Mirage AK-47 1V4 Clutch"), como
+// aparecem no nome do mapa da partida (de_dust2).
+var mapWords = []string{"mirage", "inferno", "nuke", "ancient", "anubis", "dust2", "train", "overpass",
+	"vertigo", "cache", "office", "italy", "agency", "cobblestone", "thera", "mills", "basalt", "edin", "golden", "palais", "whistle", "jura", "grail", "brewery", "dogtown"}
+
+var mapWord = regexp.MustCompile(`\b(dust ?ii|dust ?2|` + strings.Join(mapWords, "|") + `)\b`)
+
+// titleMap devolve o mapa citado no título (já em minúsculas), ou "".
+func titleMap(title string) string {
+	m := mapWord.FindString(title)
+	if strings.HasPrefix(m, "dust") {
+		return "dust2"
+	}
+	return m
 }

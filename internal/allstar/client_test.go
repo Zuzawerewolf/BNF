@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSelectCapsPerPlayerAndDropsOutsiders(t *testing.T) {
@@ -114,5 +115,37 @@ func TestBestFillsPlayersMissingFromTheGroupRanking(t *testing.T) {
 	}
 	if n["76561198000000001"] != PerPlayer || n["76561198000000002"] != 3 {
 		t.Fatalf("por pessoa: %v", n)
+	}
+}
+
+func TestFits(t *testing.T) {
+	end := time.Date(2026, 12, 10, 1, 2, 0, 0, time.UTC)
+	ot := Clip{Title: "AK-47 3K in Overtime", PlayedAt: end.Add(-10 * time.Minute)}
+	if Fits(ot, "de_cache", end, 13) || !Fits(ot, "de_mirage", end, 30) || !Fits(ot, "", end, 0) {
+		t.Fatal("jogada de prorrogação só cabe em partida com mais de 24 rounds (0 = placar desconhecido)")
+	}
+	late := Clip{Title: "AK-47 3K", PlayedAt: end.Add(84 * time.Minute)}
+	if Fits(late, "de_cache", end, 13) {
+		t.Fatal("jogada 84 min depois do fim é de outra partida")
+	}
+	if !Fits(Clip{Title: "M4A4 4K", PlayedAt: end.Add(54 * time.Minute)}, "de_nuke", end, 20) || !Fits(Clip{Title: "M4A4 4K"}, "de_nuke", end, 20) {
+		t.Fatal("atraso normal do Allstar, ou sem hora da jogada, ainda cabe")
+	}
+}
+
+// Caso real: "Mirage AK-47 1V4 Clutch" estava ligado a uma partida de Ancient.
+func TestFitsMapInTitle(t *testing.T) {
+	end := time.Date(2026, 12, 10, 1, 2, 0, 0, time.UTC)
+	c := Clip{Title: "Mirage AK-47 1V4 Clutch"}
+	if Fits(c, "de_ancient", end, 21) || !Fits(c, "de_mirage", end, 21) || !Fits(c, "", end, 21) {
+		t.Fatal("título com mapa só cabe no mesmo mapa")
+	}
+	for title, gm := range map[string]string{"Dust II AWP 4K": "de_dust2", "dust2 deagle 3K": "de_dust2", "AK-47 3K on a Force Buy": "de_inferno", "Cache-Clutch": "de_cache"} {
+		if !Fits(Clip{Title: title}, gm, end, 20) {
+			t.Errorf("%q devia caber em %s", title, gm)
+		}
+	}
+	if Fits(Clip{Title: "Dust II AWP 4K"}, "de_nuke", end, 20) {
+		t.Error("Dust II não cabe em Nuke")
 	}
 }
