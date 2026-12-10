@@ -143,6 +143,9 @@ type Snapshot struct {
 	// Cheaters são as partidas que a matilha marcou como "tinha cheater". Vem de marks.go
 	// na hora de montar a view, e não vai para o cache em disco.
 	Cheaters map[string]Mark `json:"-"`
+	// Rating4 são as conquistas do bônus permanente da Nota do Grupo (rating4.go). Também vem
+	// de fora na hora de montar a view e não vai para o cache.
+	Rating4 map[string]Rating4 `json:"-"`
 }
 
 // BoardScore é o placar de um time na partida completa.

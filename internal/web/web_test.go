@@ -354,7 +354,7 @@ func TestInsightsSectionAndBans(t *testing.T) {
 	one := get(s, "GET", "/player/"+fake.ID(1)).Body.String()
 	for _, want := range []string{`data-ix`, `Partida a partida`, `data-metric="rating"`, `Rating por área`, `CT vs T`,
 		"média da matilha", "Partidas com banido", "só avisa que a partida teve alguém banido", "Multi-kills", "Quando joga", "Sequência de resultados",
-		"então não dá para tirar", `<span class="tag ours">BNF 1.0</span>`} {
+		"então não dá para tirar", `<span class="tag ours">` + stats.Version + `</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("perfil sem %q", want)
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	mrand "math/rand/v2"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -585,6 +586,11 @@ func (b *Bot) postMix(ctx context.Context, m mix.Mix, reply int64) {
 	old := m.Msg
 	if _, err := b.Mixes.Update(m.ID, func(x *mix.Mix) error { x.Msg = id; return nil }); err != nil {
 		b.Log.Warn("não consegui guardar a mensagem do mix", "err", err)
+		if errors.Is(err, mix.ErrNotFound) {
+			// O lobby venceu enquanto o cartão subia: o cartão novo, com botões, não fica.
+			b.TG.Delete(ctx, m.Chat, id)
+			return
+		}
 	}
 	if old != 0 && old != id {
 		b.TG.Delete(ctx, m.Chat, old)
@@ -594,12 +600,26 @@ func (b *Bot) postMix(ctx context.Context, m mix.Mix, reply int64) {
 // editMix atualiza o cartão no lugar.
 func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 	b.mixPhotos(m)
-	if m.Msg == 0 {
+	b.mixMu.Lock()
+	defer b.mixMu.Unlock()
+	b.editMixLocked(ctx, m)
+}
+
+// editMixLocked é o editMix com b.mixMu já travado. Se o lobby venceu entre o clique e aqui,
+// o cartão fica com o aviso de "Mix expirado".
+func (b *Bot) editMixLocked(ctx context.Context, m mix.Mix) {
+	if m.Msg == 0 || !b.mixAlive(m.ID) {
 		return
 	}
 	if err := b.TG.Edit(ctx, m.Chat, m.Msg, b.mixCard(m, b.mixClips(m.ID))); err != nil {
 		b.Log.Info("não deu para editar o mix", "err", err)
 	}
+}
+
+// mixAlive diz se o mix ainda está guardado (não venceu nem saiu).
+func (b *Bot) mixAlive(id string) bool {
+	_, ok := b.Mixes.Get(id)
+	return ok
 }
 
 func mixHelp() string {
@@ -608,7 +628,20 @@ func mixHelp() string {
 		"Os times saem no Sortear times, no Equilibrar times (a menor diferença de Nota possível, sem sorte; no 4x5, a menor que a busca acha) ou no Capitães escolhem. Sem mapa marcado, os capitães banem um mapa cada, alternando, até sobrar um.\n" +
 		"Pra achar a hora que junta mais gente: <code>/mix horario</code> ou o botão Sugerir horário.\n" +
 		"O placar vai com <code>/placar 13 9</code> ou no botão do time.\n" +
-		"No fim, tem voto de MVP e Revanche."
+		"No fim, tem voto de MVP e Revanche.\n" +
+		expireRule()
+}
+
+// hoursText escreve uma duração redonda em horas: "6 horas".
+func hoursText(d time.Duration) string {
+	n := int(d.Hours())
+	return fmt.Sprintf("%d %s", n, plural(n, "hora", "horas"))
+}
+
+// expireRule é a regra do lobby vencido, para as ajudas.
+func expireRule() string {
+	return fmt.Sprintf("Lobby sem placar some sozinho %s depois do horário marcado (ou %s depois de aberto, se não tem horário; com times sorteados, nunca antes de %s depois do sorteio), e o cartão avisa que expirou.",
+		hoursText(mix.LateGrace), hoursText(mix.StaleAfter), hoursText(mix.ClipWindow))
 }
 
 // sendMixGuide manda o passo a passo do mix em imagem; se a imagem falhar, vai o texto.
@@ -791,7 +824,7 @@ func mixErr(err error) string {
 	case errors.Is(err, mix.ErrState):
 		return "Esse passo do mix já passou."
 	case errors.Is(err, mix.ErrNotFound):
-		return "Esse mix não existe mais."
+		return "Esse mix expirou."
 	case errors.Is(err, mix.ErrGame):
 		return "Esse jogo ainda não tem os dois times."
 	}
@@ -968,6 +1001,9 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 		return "Revanche aberta"
 	}
 	b.changedMix()
+	if !b.mixAlive(updated.ID) {
+		return mixErr(mix.ErrNotFound)
+	}
 	if updated.Msg != q.Message.MessageID {
 		// Clique numa cópia antiga do cartão: troca a antiga pelo estado atual.
 		b.replace(ctx, q.Message, b.mixCard(updated, b.mixClips(updated.ID)))
@@ -1150,6 +1186,109 @@ func (b *Bot) remindMixes(ctx context.Context, now time.Time) {
 		}
 		b.send(ctx, updated.Chat, text, updated.Msg)
 	}
+}
+
+// expiredCard é o cartão do lobby que passou da data: só texto, sem botões.
+func expiredCard(m mix.Mix) Out {
+	var sb strings.Builder
+	sb.WriteString(mixHead(m))
+	sb.WriteString("\n<b>Mix expirado</b>\n")
+	if !m.At.IsZero() {
+		fmt.Fprintf(&sb, "O horário marcado (%s) passou há mais de %s sem placar anotado, então o lobby saiu do site.",
+			m.At.In(brt).Format("02/01 às 15:04"), hoursText(mix.LateGrace))
+	} else {
+		fmt.Fprintf(&sb, "O lobby ficou %s aberto sem placar anotado, então saiu do site.", hoursText(mix.StaleAfter))
+	}
+	if len(m.Players) > 0 {
+		sb.WriteString("\n\nEstavam na lista: " + names(m.Players, true))
+	}
+	sb.WriteString("\n\nPra jogar, marque outro com <code>/mix</code>.")
+	return Out{Text: sb.String()}
+}
+
+const (
+	// expireCardFor: só o cartão de quem venceu há menos que isso vira "Mix expirado".
+	// O mais velho sai do arquivo calado, porque ninguém mais olha para aquele cartão.
+	expireCardFor = 48 * time.Hour
+	// expireEdits é o máximo de cartões editados por ciclo, para não estourar o limite do
+	// Telegram no grupo (e derrubar os outros avisos). O resto fica para o próximo ciclo.
+	expireEdits = 5
+)
+
+// expireMixes tira os lobbies que passaram da data sem placar e troca o cartão de cada um
+// pelo aviso, sem botões. Mix com clipe ligado foi jogado e fica. O lobby só sai do arquivo
+// depois de o cartão ser editado: se o Telegram pedir calma (429) ou a rede falhar, ele
+// espera o próximo ciclo. Mensagem que não dá mais para editar (apagada, por exemplo) não segura o lobby.
+func (b *Bot) expireMixes(ctx context.Context, now time.Time) {
+	if b.Mixes == nil {
+		return
+	}
+	b.mixMu.Lock()
+	defer b.mixMu.Unlock()
+	played := b.clipMixIDs()
+	var drop []string
+	edited := map[string]bool{}
+	n, hold := 0, false
+	for _, m := range b.Mixes.Expiring(now) {
+		switch {
+		case played[m.ID]:
+			continue
+		case m.Chat == 0 || m.Msg == 0 || now.Sub(m.ExpiresAt()) > expireCardFor:
+			drop = append(drop, m.ID)
+			continue
+		case hold || n == expireEdits:
+			continue
+		}
+		n++
+		if err := b.TG.Edit(ctx, m.Chat, m.Msg, expiredCard(m)); err != nil {
+			var ae *APIError
+			if !errors.As(err, &ae) || ae.Code == http.StatusTooManyRequests {
+				b.Log.Info("cartão do mix expirado fica para o próximo ciclo", "id", m.ID, "err", err)
+				hold = true
+				continue
+			}
+			b.Log.Info("não deu para editar o mix expirado", "id", m.ID, "err", err)
+		} else {
+			edited[m.ID] = true
+		}
+		drop = append(drop, m.ID)
+	}
+	if len(drop) == 0 {
+		return
+	}
+	gone, err := b.Mixes.Drop(now, drop)
+	if err != nil {
+		b.Log.Warn("não consegui tirar os mixes vencidos", "err", err)
+		return
+	}
+	out := map[string]bool{}
+	for _, m := range gone {
+		out[m.ID] = true
+		b.Log.Info("mix expirado", "id", m.ID)
+	}
+	// Ganhou placar ou voltou a valer entre a edição e a gravação: o cartão normal volta.
+	for id := range edited {
+		if m, ok := b.Mixes.Get(id); ok && !out[id] {
+			b.editMixLocked(ctx, m)
+		}
+	}
+	if len(gone) > 0 {
+		b.changedMix()
+	}
+}
+
+// clipMixIDs são os mixes com clipe ligado.
+func (b *Bot) clipMixIDs() map[string]bool {
+	out := map[string]bool{}
+	if b.Subs == nil {
+		return out
+	}
+	for _, c := range b.Subs.List() {
+		if c.MixID != "" {
+			out[c.MixID] = true
+		}
+	}
+	return out
 }
 
 // draftCard é o cartão enquanto os capitães escolhem.

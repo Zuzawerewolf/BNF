@@ -33,15 +33,20 @@ type reel struct {
 }
 
 // reels junta os clipes do Allstar e os mandados à mão, do mais novo para o mais velho.
-// Com steam preenchido, fica só com os dessa pessoa.
+// Com steam preenchido, fica só com os dessa pessoa. Os clipes de quem está fora do ranking só
+// aparecem quando se pede os dele (/clips nome), como no perfil.
 func (b *Bot) reels(v *stats.View, steam string) []reel {
 	if v == nil {
 		return nil
 	}
+	hidden := func(id string) bool {
+		p := v.ByID[id]
+		return p != nil && p.Unranked && id != steam
+	}
 	seen := map[string]bool{}
 	var out []reel
 	addAllstar := func(c allstar.Clip) {
-		if c.ID == "" || seen["a"+c.ID] || !allstarVideo(c.URL) || v.ByID[c.SteamID] == nil {
+		if c.ID == "" || seen["a"+c.ID] || !allstarVideo(c.URL) || v.ByID[c.SteamID] == nil || hidden(c.SteamID) {
 			return
 		}
 		seen["a"+c.ID] = true
@@ -60,9 +65,14 @@ func (b *Bot) reels(v *stats.View, steam string) []reel {
 	for _, c := range v.Clips {
 		addAllstar(c)
 	}
+	if p := v.ByID[steam]; p != nil && p.Unranked {
+		for _, c := range p.OwnClips {
+			addAllstar(c)
+		}
+	}
 	if b.Subs != nil {
 		for _, c := range b.Subs.List() {
-			if !c.Video() {
+			if !c.Video() || hidden(c.SteamID) {
 				continue
 			}
 			r := reel{key: "s" + c.ID, steam: c.SteamID, title: c.Title, videoFile: c.TGFile, anchor: "m-" + c.ID, at: c.CreatedAt}
@@ -87,6 +97,14 @@ func (b *Bot) reels(v *stats.View, steam string) []reel {
 	}
 	slices.SortStableFunc(out, func(a, b reel) int { return b.at.Compare(a.at) })
 	return out
+}
+
+// reelPage é onde o clipe está no site: /clips, ou o perfil de quem está fora do ranking.
+func reelPage(v *stats.View, r reel) string {
+	if p := v.ByID[r.steam]; p != nil && p.Unranked {
+		return "/player/" + p.ID + "#" + r.anchor
+	}
+	return "/clips#" + r.anchor
 }
 
 // browse monta a página i dos clipes, com setas para navegar editando a mesma mensagem.
@@ -121,7 +139,7 @@ func (b *Bot) browse(v *stats.View, steam string, i int) Out {
 	if n > 1 {
 		kb = append(kb, []Button{{Text: "◀", Data: nav(i - 1)}, {Text: "Aleatório", Data: "n:r:" + steam}, {Text: "▶", Data: nav(i + 1)}})
 	}
-	links := []Button{{Text: "No site", URL: b.Site + "/clips#" + r.anchor}}
+	links := []Button{{Text: "No site", URL: b.Site + reelPage(v, r)}}
 	if r.allstar != "" {
 		links = append(links, Button{Text: "Allstar", URL: "https://allstar.gg/clip?clip=" + r.allstar})
 	}

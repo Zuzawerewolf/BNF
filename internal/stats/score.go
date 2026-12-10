@@ -147,6 +147,18 @@ type Score struct {
 	Bonus      float64 // Better × BetterBonus
 	Penalty    float64 // 0 ou NoPremierPenalty
 	Components []ComponentScore
+	// Ajustes da BNF 1.2 (nota12.go), por cima da nota de cima. Value já vem com eles; Pre é a
+	// nota antes deles, a que as contas da própria fórmula enxergam.
+	Pre      float64
+	Adjusted bool
+	// Rating4 é a conquista do bônus permanente (Leetify Rating ≥ Rating4Min no Partida a Partida).
+	Rating4      *store.Rating4
+	Rating4Bonus float64
+	// Tops são os rankings em que está no TOP 5 e que dão bônus; TopBonus é a soma.
+	Tops     []RankTop
+	TopBonus float64
+	// Punish é a punição de quem fez PunishKills kills ou menos numa partida recente.
+	Punish *Punish
 }
 
 func ok(v *float64) bool { return v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) }

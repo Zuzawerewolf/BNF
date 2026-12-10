@@ -238,6 +238,12 @@ func run(log *slog.Logger, listen string) error {
 		log.Warn("cheaters.json ilegível, ignorando as marcas", "err", err)
 	}
 	site.Marking = b != nil
+	// O bônus permanente da Nota do Grupo (BNF 1.2) fica num arquivo próprio, porque a partida que
+	// deu o bônus sai da janela do /matches. A réplica só lê: o arquivo chega pela cópia do state.
+	r4, err := store.OpenRating4(filepath.Join(dataDir, "rating4.json"))
+	if err != nil {
+		log.Warn("rating4.json ilegível, o bônus permanente fica só com o que está nas partidas", "err", err)
+	}
 
 	// publish roda no tick, no seguidor e na bot (depois de marcar). O mutex serializa os três e o
 	// snapshot das marcas é tirado dentro dele, então uma view mais velha nunca cobre a mais nova.
@@ -253,7 +259,16 @@ func run(log *slog.Logger, listen string) error {
 		cp.Friends = list
 		cp.ProList = proList
 		cp.Cheaters = marks.Snapshot()
+		if _, err := r4.Reload(); err != nil {
+			log.Warn("rating4.json ilegível", "err", err)
+		}
+		cp.Rating4 = r4.Snapshot()
 		v := stats.Build(&cp, now)
+		if len(v.NewRating4) > 0 && !follower {
+			if _, err := r4.Add(v.NewRating4); err != nil {
+				log.Warn("bônus permanente não gravado", "err", err)
+			}
+		}
 		if err := site.Update(v, now); err != nil {
 			log.Error("falha ao renderizar", "err", err)
 		}

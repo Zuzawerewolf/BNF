@@ -270,8 +270,12 @@ func (s *Site) Update(v *stats.View, now time.Time) error {
 func (s *Site) update(v *stats.View, now time.Time) error {
 	s.view.Store(v)
 	base := pageData{V: withLatest(v), Now: now, CSS: s.cssPath, JS: s.jsPath, ChartJS: s.chartJS, BaseURL: s.BaseURL, Bot: s.Bot, Marking: s.Marking}
+	// allSubs tem os clipes mandados por todo mundo; base.Subs, só os de quem está no ranking.
+	// Os de quem está fora do ranking aparecem só no perfil dele.
+	var allSubs []subs.Clip
 	if s.Subs != nil {
-		base.Subs = s.Subs.List()
+		allSubs = s.Subs.List()
+		base.Subs = rankedSubs(v, allSubs)
 		base.Upload = true
 	}
 	if s.Views != nil {
@@ -293,13 +297,14 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 	home.Best = bestPodium(v, 3)
 	home.Squad = v.SquadMatches(3)
 	home.Facts = facts.Daily(facts.All(v, now, MapName), now, 10)
+	// Quem está fora do ranking não aparece nas listas da home; o perfil dele continua pelo link.
 	for _, p := range v.Players {
-		if p.Playing {
+		if p.Playing && !p.Unranked {
 			home.Playing = append(home.Playing, p)
 		}
 	}
 	for _, p := range v.Players {
-		if !p.Available() {
+		if !p.Available() && !p.Unranked {
 			home.Unavailable = append(home.Unavailable, p)
 		}
 	}
@@ -423,6 +428,9 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		for _, p := range players {
 			d := base
 			d.Path, d.Title = "/player/"+p.ID, p.Name
+			if p.Unranked {
+				d.Subs = allSubs
+			}
 			d.Desc = fmt.Sprintf("%s na matilha Bad News Furs: ranks, rating, mapas e partidas recentes.", p.Name)
 			jobs = append(jobs, pageJob{path: d.Path, name: "player", d: d, player: p, status: 200, cache: htmlCache})
 		}

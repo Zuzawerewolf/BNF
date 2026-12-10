@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
+	"github.com/Zuzawerewolf/BNF/internal/store"
 )
 
 // SquadMinMembers é o mínimo de membros da matilha jogando a mesma partida para ela entrar
@@ -25,6 +26,22 @@ type SquadMatch struct {
 	TheirScore int
 	Members    []string // ids de quem jogou e tem ganho calculável, na ordem do maior ganho
 	Gain       float64  // média dos ganhos de Premier dos membros
+	// Team é o time da matilha na partida, todo mundo (View.SquadMatches): da partida completa
+	// quando ela está no cache; sem ela, só os membros que jogaram.
+	Team []SquadPlayer
+}
+
+// SquadPlayer é alguém do time da matilha numa partida do pódio.
+type SquadPlayer struct {
+	ID   string
+	Name string
+	// P é o membro da matilha (no ranking ou fora dele); nil para quem é de fora.
+	P *Player
+	// Ranked diz que é membro no ranking: só ele ganha link para o perfil.
+	Ranked bool
+	// Gain é o ganho de Premier na partida, quando HasGain.
+	Gain    float64
+	HasGain bool
 }
 
 // premierRanks devolve o Premier depois de cada partida Premier recente, da mais antiga para
@@ -133,6 +150,114 @@ func SquadMatches(feed []FeedItem, players []*Player, n int) []SquadMatch {
 	return out[:min(n, len(out))]
 }
 
-// SquadMatches é o pódio de melhores partidas da matilha, da home.
-// Quem está fora do ranking não conta como membro.
-func (v *View) SquadMatches(n int) []SquadMatch { return SquadMatches(v.Feed, v.Ranked(), n) }
+// SquadMatches é o pódio de melhores partidas da matilha, da home. Conta quem é da matilha,
+// esteja ou não no ranking: o feed é montado de novo com quem está fora do ranking, porque
+// v.Feed não o tem. Isso fica só aqui; o feed e as outras listas seguem sem ele.
+func (v *View) SquadMatches(n int) []SquadMatch {
+	feed := buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Matches })
+	var members []*Player
+	for _, p := range v.Players {
+		if !p.Guest {
+			members = append(members, p)
+		}
+	}
+	out := SquadMatches(feed, members, n)
+	for i := range out {
+		out[i].Team = v.squadTeam(out[i], feed)
+	}
+	return out
+}
+
+// squadTeam monta o time da matilha: com a partida completa, os jogadores do time em que está a
+// maior parte dos membros (o adversário fica de fora); sem ela, os membros que jogaram. Membros
+// primeiro, do maior ganho para o menor; depois quem é de fora, por kills.
+func (v *View) squadTeam(sm SquadMatch, feed []FeedItem) []SquadPlayer {
+	member := func(id string) *Player {
+		if p := v.ByID[id]; p != nil && !p.Guest {
+			return p
+		}
+		return nil
+	}
+	sp := func(id, name string) SquadPlayer {
+		s := SquadPlayer{ID: id, Name: cmp.Or(name, "Jogador")}
+		if p := member(id); p != nil {
+			s.P, s.Name, s.Ranked = p, p.Name, !p.Unranked
+			if g, has := p.PremierGains[sm.MatchID]; has {
+				s.Gain, s.HasGain = g, true
+			}
+		}
+		return s
+	}
+	kills := map[string]int{}
+	var team []SquadPlayer
+	if b, has := v.Boards[sm.MatchID]; has && len(b.Players) > 0 {
+		count := map[int]int{}
+		for _, id := range sm.Members {
+			for _, bp := range b.Players {
+				if bp.ID == id {
+					count[bp.Team]++
+				}
+			}
+		}
+		best, bestN := 0, 0
+		for t, c := range count {
+			if c > bestN || (c == bestN && t < best) {
+				best, bestN = t, c
+			}
+		}
+		if bestN > 0 {
+			for _, bp := range b.Players {
+				if bp.Team == best {
+					team = append(team, sp(bp.ID, bp.Name))
+					kills[bp.ID] = bp.Kills
+				}
+			}
+		}
+	}
+	if len(team) == 0 {
+		// Sem a partida completa: o item do feed (um por lado) com mais membros do pódio.
+		var side *FeedItem
+		hits := -1
+		for i := range feed {
+			if feed[i].MatchID != sm.MatchID {
+				continue
+			}
+			n := 0
+			for _, fp := range feed[i].Players {
+				if slices.Contains(sm.Members, fp.ID) {
+					n++
+				}
+			}
+			if n > hits {
+				side, hits = &feed[i], n
+			}
+		}
+		if side != nil {
+			for _, fp := range side.Players {
+				if member(fp.ID) != nil {
+					team = append(team, sp(fp.ID, ""))
+					kills[fp.ID] = fp.Kills
+				}
+			}
+		}
+	}
+	rank := func(s SquadPlayer) int {
+		switch {
+		case s.P != nil && s.HasGain:
+			return 0
+		case s.P != nil:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(team, func(a, b SquadPlayer) int {
+		if c := cmp.Compare(rank(a), rank(b)); c != 0 {
+			return c
+		}
+		if a.HasGain && b.HasGain && a.Gain != b.Gain {
+			return cmp.Compare(b.Gain, a.Gain)
+		}
+		return cmp.Or(cmp.Compare(kills[b.ID], kills[a.ID]), strings.Compare(a.ID, b.ID))
+	})
+	return team
+}

@@ -209,8 +209,10 @@ func TestCheaterRateLimit(t *testing.T) {
 
 func cheatF(v float64) *float64 { return &v }
 
-// Regra: a partida que a detecção automática tirou da conta ainda é avisada no grupo,
-// dizendo quem e qual número, com o nome escapado. Quem é da matilha nunca é citado.
+// Regra: a partida que a detecção automática tirou da conta ainda é avisada no grupo, mas o aviso
+// é só o nome de todos os pegos (escapado) e a frase "Essa partida não valeu, bora de novo!".
+// Nada de placar, mapa, destaques, motivo, número, foto, link, botão ou vídeo. Quem é da matilha
+// nunca é citado.
 func TestPartyAvisaCheaterAutomatico(t *testing.T) {
 	w := fake.New(t0)
 	s := NewState()
@@ -229,19 +231,48 @@ func TestPartyAvisaCheaterAutomatico(t *testing.T) {
 	if len(v.Feed) > 0 && v.Feed[0].MatchID == "trio-cheat" {
 		t.Fatal("a partida com cheater não pode ficar no feed da conta")
 	}
-	var text string
-	for _, e := range DiffCom(v, s, t1, "https://x", party.Config{Min: 3}) {
+	var ev Event
+	for _, e := range DiffCom(v, s, t1, "https://x", party.Config{Min: 3, Destaques: true}) {
 		if strings.HasPrefix(e.Key, "party:trio-cheat:") {
-			text = e.Text
+			ev = e
 		}
 	}
-	for _, want := range []string{"Partida com cheater", "&lt;b&gt;Hacker&lt;/b&gt;", "Preaim 3.1°", "<b>Mirador</b> (Aim 98, nota do perfil no Leetify)", "fora da conta", "https://x/partida/trio-cheat"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("faltou %q no aviso: %s", want, text)
-		}
+	want := "Cheaters: <b>&lt;b&gt;Hacker&lt;/b&gt;</b>, <b>Mirador</b>\nEssa partida não valeu, bora de novo!"
+	if ev.Text != want {
+		t.Fatalf("aviso de cheater:\n%q\nqueria\n%q", ev.Text, want)
 	}
-	if strings.Contains(text, "<b>Hacker</b>") || strings.Contains(text, "Preaim 2.0") {
-		t.Errorf("nome sem escapar ou alguém da matilha citado: %s", text)
+	if !ev.Bare || ev.Photo != "" || ev.URL != "" || ev.Video != "" {
+		t.Fatalf("o aviso de cheater vai só com o texto: %+v", ev)
+	}
+	// O mesmo texto pelo partyText, que o /postar também usa.
+	if got := partyText(v, stats.FeedItem{MatchID: "trio-cheat", Map: "de_ancient", MyScore: 7, TheirScore: 13,
+		Players: []stats.FeedPlayer{{ID: fake.ID(1)}}}, "https://x", true); got != want {
+		t.Fatalf("partyText = %q, queria %q", got, want)
+	}
+
+	// Um pego só: "Cheater", no singular.
+	one := &stats.MatchInfo{Auto: []stats.Suspect{{ID: "1", Name: "Fulano", Reaction: cheatF(0.2)}}}
+	if got := cheaterNotice(one); got != "Cheater: <b>Fulano</b>\nEssa partida não valeu, bora de novo!" {
+		t.Fatalf("cheaterNotice com um = %q", got)
+	}
+
+	// No Telegram sai só o texto: sem foto, sem botões e sem a jogada respondendo.
+	ft := &fakeTelegram{}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	tg := NewTelegram("token-teste")
+	tg.BaseURL = srv.URL
+	b := &Bot{TG: tg, Site: "https://x", Log: slog.New(slog.NewTextHandler(io.Discard, nil)), view: v, state: NewState()}
+	ev.Video, ev.ClipID = "https://allstar.gg/clip?clip=x", "x"
+	b.sendParty(context.Background(), []int64{-100}, ev)
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if len(ft.sent) != 1 {
+		t.Fatalf("o aviso de cheater é uma mensagem só, saíram %d", len(ft.sent))
+	}
+	m := ft.sent[0]
+	if m["text"] != want || m["reply_markup"] != nil || m["photo"] != nil || m["video"] != nil || m["reply_parameters"] != nil {
+		t.Fatalf("mensagem do aviso de cheater: %+v", m)
 	}
 }
 
@@ -310,7 +341,7 @@ func TestPartyEsperaDeteccao(t *testing.T) {
 		t.Fatalf("com o perfil de quem é de fora ainda por ler, o aviso tinha que esperar: %s", got)
 	}
 	board.Players[1].AimRead, board.Players[1].AimFlag = true, true
-	if got := aviso(snap, t1); !strings.Contains(got, "Partida com cheater") || !strings.Contains(got, "Mirador") {
+	if got := aviso(snap, t1); got != "Cheater: <b>Mirador</b>\nEssa partida não valeu, bora de novo!" {
 		t.Fatalf("com tudo lido, o aviso sai dizendo que teve cheater: %s", got)
 	}
 
@@ -344,4 +375,44 @@ func comBoards(s *store.Snapshot) *store.Snapshot {
 		}
 	}
 	return s
+}
+
+// Regra: a partida marcada à mão como "tinha cheater" antes do aviso sair tem o mesmo aviso curto.
+// A marca não diz quem era o cheater: sem detecção, sai só a frase; com detecção junto, os nomes.
+// Sem foto, botão, link, vídeo ou placar.
+func TestPartyAvisoCurtoMarcadaAMao(t *testing.T) {
+	const frase = "Essa partida não valeu, bora de novo!"
+	for _, c := range []struct {
+		name  string
+		board []store.BoardPlayer
+		want  string
+	}{
+		{"só a marca", nil, frase},
+		{"marca e detecção", []store.BoardPlayer{{ID: "76561198000000999", Name: "Fulano", Team: 3, Rounds: 20, Preaim: cheatF(2), AimRead: true}},
+			"Cheater: <b>Fulano</b>\n" + frase},
+	} {
+		w := fake.New(t0)
+		s := NewState()
+		Diff(stats.Build(comBoards(w.Snapshot(t0)), t0), s, t0, "https://x")
+		t1 := t0.Add(10 * time.Minute)
+		w.AddGame(t1, fake.Game{ID: "trio-marcada", Map: "de_ancient", Source: "matchmaking", Ago: 2 * time.Minute,
+			Mine: 13, Them: 7, Team: []int{1, 2, 3}, Kills: map[int]int{1: 20, 2: 11, 3: 9}})
+		snap := comBoards(w.Snapshot(t1))
+		b := snap.Boards["trio-marcada"]
+		b.Players = append(b.Players, c.board...)
+		snap.Boards["trio-marcada"] = b
+		snap.Cheaters = map[string]store.Mark{"trio-marcada": {By: "Alfa", At: t1}}
+		var ev Event
+		for _, e := range DiffCom(stats.Build(snap, t1), s, t1, "https://x", party.Config{Min: 3, Destaques: true}) {
+			if strings.HasPrefix(e.Key, "party:trio-marcada:") {
+				ev = e
+			}
+		}
+		if ev.Text != c.want {
+			t.Errorf("%s: aviso %q, queria %q", c.name, ev.Text, c.want)
+		}
+		if !ev.Bare || ev.Photo != "" || ev.URL != "" || ev.Video != "" {
+			t.Errorf("%s: o aviso vai só com o texto: %+v", c.name, ev)
+		}
+	}
 }

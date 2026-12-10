@@ -61,7 +61,8 @@ const playingCooldown = 90 * time.Minute
 func (s *State) claimPlaying(v *stats.View, now time.Time, min int) []*stats.Player {
 	var playing []*stats.Player
 	for _, p := range v.Players {
-		if p.Playing && !p.Guest {
+		// Quem está fora do ranking não entra no aviso nem conta para ele sair.
+		if p.Playing && !p.Guest && !p.Unranked {
 			playing = append(playing, p)
 		}
 	}
@@ -111,7 +112,7 @@ func (b *Bot) playingCall(playing []*stats.Player) Out {
 func (b *Bot) claimMixCall(v *stats.View, now time.Time) ([]int64, []*stats.Player) {
 	var playing []*stats.Player
 	for _, p := range v.Players {
-		if p.Playing && !p.Guest {
+		if p.Playing && !p.Guest && !p.Unranked {
 			playing = append(playing, p)
 		}
 	}

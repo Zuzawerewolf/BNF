@@ -706,6 +706,33 @@ section + section,
   font-size: 0.8rem;
   line-height: 1.3;
 }
+/* Time inteiro no cartão: quem é da matilha com anel de destaque; quem é de fora, mais apagado. */
+.pod-sq.first .pod-faces .av {
+  --size: 52px;
+}
+.pod-faces .av.sq-mem {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.pod-faces .av.sq-out {
+  opacity: 0.7;
+}
+.pod-names .sq-mem {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pod-names .sq-mem small {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.pod-names .sq-out {
+  color: var(--ink-3);
+}
+/* No celular os cartões de 2º e 3º ficam lado a lado: rostos menores para não cobrir a medalha. */
+@media (max-width: 560px) {
+  .pod-sq:not(.first) .pod-faces .av {
+    --size: 30px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .pod-faces .av {
     transition: none;
@@ -5843,13 +5870,357 @@ a.ow-card:hover {
   padding-top: var(--s3);
   border-top: 1px solid var(--line);
 }
-.ow-steps {
+
+/* ---------- Telas iniciais do Mix e do Overwatch ("mixes" em mix.html, "overwatch" em overwatch.html) ---------- */
+
+.hub-top {
+  display: grid;
+  gap: var(--s4);
+  align-items: center;
+}
+@media (min-width: 860px) {
+  .hub-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+    gap: var(--s6);
+  }
+}
+.hub-lead {
+  display: grid;
+  gap: var(--s2);
+}
+.hub-sub {
+  max-width: 42ch;
+  color: var(--ink-2);
+  font-size: 1.1rem;
+}
+.hub-do {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  padding: var(--s4) var(--s5) var(--s5);
+  border-top: 3px solid var(--accent);
+}
+.hub-do-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.hub-do-k svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-ink);
+}
+.hub-cmd {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--accent-ink);
+  font: 600 1.05rem/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.hub-do-what {
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+.hub-do-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin-top: var(--s2);
+}
+.hub-cta {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 0.95rem;
+}
+.hub-do-go small {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+@media (max-width: 559px) {
+  .hub-do,
+  .hub-do-go {
+    justify-items: stretch;
+  }
+  .hub-do-go {
+    display: grid;
+    justify-items: center;
+  }
+  .hub-cta {
+    width: 100%;
+  }
+}
+.hub-top + section,
+.hub > .hub-two,
+.hub-two + section {
+  margin-top: var(--s6);
+}
+.hub .sec-head {
+  flex-wrap: wrap;
+}
+.hub-aside {
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.hub-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--bean) 22%, var(--surface-2));
+  color: var(--accent-ink);
+}
+.hub-ic svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+.hub-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5);
+  color: var(--ink-2);
+}
+.hub-empty b {
+  color: var(--ink);
+  font-weight: 800;
+}
+.hub-empty p {
+  font-size: 0.92rem;
+}
+.hub-empty-sm {
+  padding: var(--s3) var(--s4);
+  font-size: 0.92rem;
+}
+.hub-steps {
   display: grid;
   gap: var(--s3);
   margin: 0;
-  padding: var(--s4) var(--s5) var(--s4) calc(var(--s5) + 1em);
+  padding: 0;
+  list-style: none;
+  counter-reset: hub;
+}
+@media (min-width: 760px) {
+  .hub-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.hub-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: var(--s1) var(--s3);
+  padding: var(--s4);
+  counter-increment: hub;
+}
+.hub-steps .hub-ic {
+  grid-row: span 2;
+}
+.hub-steps b {
+  align-self: center;
+  font-weight: 800;
+}
+.hub-steps b::before {
+  content: counter(hub) ". ";
+  color: var(--accent-ink);
+}
+.hub-steps p {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+.hub-live {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5) var(--s4);
+  border-left: 4px solid var(--accent);
+}
+.hub-live + .hub-live {
+  margin-top: var(--s3);
+}
+.hub-live-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+a.hub-live-head:hover b {
+  text-decoration: underline;
+}
+.hub-map {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+}
+.hub-live-t {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+}
+.hub-live-t b {
+  font: 600 1.3rem/1.2 var(--display);
+}
+.hub-live-t small {
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.hub-meter {
+  display: grid;
+  gap: 6px;
+}
+.hub-meter p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.hub-meter p b {
+  margin-right: 2px;
+  color: var(--ink);
+  font: 600 1.5rem/1 var(--display);
+}
+.hub-meter p span {
+  color: var(--ink-3);
+}
+.hub-meter p .hub-n {
   color: var(--ink-2);
 }
-.ow-steps b {
-  color: var(--ink);
+.hub-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.hub-bar i {
+  display: block;
+  width: var(--p, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.hub-teams {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 640px) {
+  .hub-teams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.hub-teams li {
+  display: grid;
+  gap: 2px;
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--team);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--team) 8%, var(--surface));
+}
+.hub-teams span {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+.hub-live-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.hub-live-foot p {
+  flex: 1 1 18rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+.hub-two {
+  display: grid;
+  gap: var(--s6) var(--s5);
+}
+@media (min-width: 900px) {
+  .hub-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.hub-two > section + section {
+  margin-top: 0;
+}
+.hub-more {
+  margin-top: var(--s3);
+}
+.hub-more summary {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hub-more .ow-grid {
+  margin-top: var(--s3);
+}
+
+/* ---------- Nota do Grupo BNF 1.2: selos de punição e bônus temporário ao lado do nome ---------- */
+
+.nadjs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+  max-width: 100%;
+}
+.nadj {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font: 700 0.7rem/1.45 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+.nadj-s {
+  white-space: nowrap;
+}
+.nadj.down {
+  background: color-mix(in oklab, var(--loss) 16%, transparent);
+  color: var(--loss);
+}
+.nadj.up {
+  background: color-mix(in oklab, var(--win) 16%, transparent);
+  color: var(--win);
+}
+.pod .nadjs {
+  justify-content: center;
+  margin-top: 0;
+}
+.hero h1 + .nadjs {
+  margin: 4px 0 2px;
+}
+.kpi .nadj-why {
+  line-height: 1.4;
 }

@@ -197,7 +197,18 @@ func (s *Site) postEnviar(w http.ResponseWriter, r *http.Request, v *stats.View)
 		return
 	}
 	s.Refresh()
-	http.Redirect(w, r, "/clips#m-"+saved.ID, http.StatusSeeOther)
+	http.Redirect(w, r, SubPath(v, *saved), http.StatusSeeOther)
+}
+
+// SubPath é onde o clipe mandado aparece no site: em /clips, ou no perfil de quem está fora do
+// ranking, que é o único lugar com os clipes dele.
+func SubPath(v *stats.View, c subs.Clip) string {
+	if v != nil {
+		if p := v.ByID[c.SteamID]; p != nil && p.Unranked {
+			return "/player/" + p.ID + "#m-" + c.ID
+		}
+	}
+	return "/clips#m-" + c.ID
 }
 
 // pausedEnviar responde ao envio na réplica: não guarda nada, mas devolve o formulário

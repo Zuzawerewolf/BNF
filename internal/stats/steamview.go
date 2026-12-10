@@ -87,6 +87,10 @@ func buildBannedOpps(v *View, s *store.Snapshot) []BannedOpp {
 	}
 	found := map[string]*BannedOpp{}
 	for _, p := range v.Players {
+		// Quem está fora do ranking não entra: a partida só dele não vira aviso de ban.
+		if p.Unranked {
+			continue
+		}
 		for _, m := range p.Matches {
 			for _, o := range m.Opp {
 				ob, ok := s.OppBans[o.ID]
@@ -107,6 +111,9 @@ func buildBannedOpps(v *View, s *store.Snapshot) []BannedOpp {
 	var out []BannedOpp
 	for _, b := range found {
 		for _, p := range v.Players {
+			if p.Unranked {
+				continue
+			}
 			for _, m := range p.Matches {
 				if m.ID == b.Match.ID && !slices.Contains(b.With, p.Name) {
 					b.With = append(b.With, p.Name)

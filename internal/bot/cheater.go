@@ -267,14 +267,15 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		why  []string
 		auto bool
 	}
+	// Partida só de quem está fora do ranking não entra na lista (soOsDeFora).
 	list := map[string]*fora{}
 	for id, mk := range b.Marks.Snapshot() {
-		if !mk.Cleared {
+		if !mk.Cleared && !soOsDeFora(v, v.Matches[id]) {
 			list[id] = &fora{at: mk.At, why: []string{"marcada por " + esc(mk.By)}}
 		}
 	}
 	for id, mi := range v.Matches {
-		if len(mi.Auto) == 0 {
+		if len(mi.Auto) == 0 || soOsDeFora(v, mi) {
 			continue
 		}
 		f := list[id]
@@ -338,7 +339,7 @@ func namesOf(v *stats.View, mi *stats.MatchInfo) string {
 	}
 	var names []string
 	for _, id := range mi.Players {
-		if p := v.ByID[id]; p != nil {
+		if p := v.ByID[id]; p != nil && !p.Unranked {
 			names = append(names, esc(p.Name))
 		}
 	}
@@ -349,6 +350,48 @@ func namesOf(v *stats.View, mi *stats.MatchInfo) string {
 		return names[0]
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " e " + names[len(names)-1]
+}
+
+// cheaterNoticeEnd é a frase do aviso de partida com cheater detectado.
+const cheaterNoticeEnd = "Essa partida não valeu, bora de novo!"
+
+// cheaterNotice é o aviso no grupo da partida com cheater: os nomes de todos que a detecção
+// automática pegou, como vieram na partida, e a frase. A marca à mão não diz quem era, então sem
+// detecção sai só a frase. Sem placar, mapa, destaques, motivo nem números. Liberar não depende
+// dessa mensagem: é pelo link do site ou pelo /cheater no privado.
+func cheaterNotice(mi *stats.MatchInfo) string {
+	if len(mi.Auto) == 0 {
+		return cheaterNoticeEnd
+	}
+	names := make([]string, 0, len(mi.Auto))
+	for _, s := range mi.Auto {
+		names = append(names, "<b>"+esc(s.Name)+"</b>")
+	}
+	label := "Cheater"
+	if len(names) > 1 {
+		label = "Cheaters"
+	}
+	return label + ": " + strings.Join(names, ", ") + "\n" + cheaterNoticeEnd
+}
+
+// cheatRule é a regra da detecção automática, para a ajuda.
+func cheatRule() string {
+	return fmt.Sprintf("A partida sai da conta sozinha quando alguém de fora da matilha tem Preaim até %s° ou Time to Damage até %s ms (em %d rounds ou mais), ou Aim %s ou mais na nota do perfil no Leetify. Não era cheater? /cheater no privado libera.",
+		strconv.FormatFloat(stats.CheatPreaim, 'f', -1, 64), strconv.FormatFloat(stats.CheatTTD*1000, 'f', 0, 64),
+		stats.CheatMinRounds, strconv.FormatFloat(stats.CheatAim, 'f', 0, 64))
+}
+
+// soOsDeFora diz que na partida só jogou quem está fora do ranking: ela não aparece nas listas.
+func soOsDeFora(v *stats.View, mi *stats.MatchInfo) bool {
+	if mi == nil || len(mi.Players) == 0 {
+		return false
+	}
+	for _, id := range mi.Players {
+		if p := v.ByID[id]; p == nil || !p.Unranked {
+			return false
+		}
+	}
+	return true
 }
 
 func writeFailText(err error, what string) string {

@@ -191,6 +191,7 @@ type fakeTelegram struct {
 	block    int // responde 403 para este chat
 	badPhoto bool
 	answered int
+	slowDown bool // responde 429 a toda edição
 }
 
 func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +231,10 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(out)
 	case "editMessageText", "editMessageMedia":
+		if f.slowDown {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 429, "description": "Too Many Requests: retry after 5", "parameters": map[string]any{"retry_after": 5}})
+			return
+		}
 		body["_method"] = method
 		f.edits = append(f.edits, body)
 		reply(true)

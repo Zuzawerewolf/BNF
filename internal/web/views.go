@@ -46,6 +46,14 @@ func (s *Site) knownClip(key string) bool {
 		if v.Week != nil && v.Week.Clip.ID == id {
 			return true
 		}
+		// Os de quem está fora do ranking só estão no perfil dele, mas a view conta igual.
+		for _, p := range v.Players {
+			for _, c := range p.OwnClips {
+				if c.ID == id {
+					return true
+				}
+			}
+		}
 	case "m":
 		if s.Subs != nil {
 			_, found := s.Subs.Get(id)

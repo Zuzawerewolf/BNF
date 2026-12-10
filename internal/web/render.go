@@ -205,6 +205,28 @@ func (d pageData) SubWho(c subs.Clip) string {
 	return "Alguém da matilha"
 }
 
+// rankedSubs tira os clipes mandados por quem está fora do ranking, que ficam só no perfil dele.
+func rankedSubs(v *stats.View, in []subs.Clip) []subs.Clip {
+	if v == nil {
+		return in
+	}
+	return slices.DeleteFunc(slices.Clone(in), func(c subs.Clip) bool {
+		p := v.ByID[c.SteamID]
+		return p != nil && p.Unranked
+	})
+}
+
+// Pack é a fila de rostos da home: a matilha sem quem está fora do ranking.
+func (d pageData) Pack() []*stats.Player {
+	var out []*stats.Player
+	for _, p := range d.V.Players {
+		if !p.Unranked {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // Members é a matilha sem os convidados, para o formulário.
 func (d pageData) Members() []*stats.Player {
 	var out []*stats.Player
@@ -394,7 +416,7 @@ var funcs = template.FuncMap{
 	"nearpros": func(ps []*stats.Player) []*stats.Player {
 		var out []*stats.Player
 		for _, p := range ps {
-			if l := p.LikePro; l != nil && l.Gap != nil && math.Abs(*l.Gap) <= stats.NearGap {
+			if l := p.LikePro; l != nil && l.Gap != nil && math.Abs(*l.Gap) <= stats.NearGap && !p.Unranked {
 				out = append(out, p)
 			}
 		}
@@ -681,7 +703,12 @@ func withLatest(v *stats.View) *stats.View {
 func playerData(d pageData, p *stats.Player) pageData {
 	d.P = p
 	d.MineSubs = subsFor(d.Subs, p.ID)
-	for _, c := range d.V.Clips {
+	clips := d.V.Clips
+	if p.Unranked {
+		// Os clipes de quem está fora do ranking não estão em View.Clips: ficam só aqui.
+		clips = p.OwnClips
+	}
+	for _, c := range clips {
 		if c.SteamID != p.ID {
 			continue
 		}
@@ -930,7 +957,7 @@ func mixElo(v *stats.View, list []mix.Mix) []mixKing {
 		k := mixKing{Elo: int(math.Round(e))}
 		if name, ok := strings.CutPrefix(key, "nome:"); ok {
 			k.Name = name
-		} else if p := v.ByID[key]; p != nil {
+		} else if p := v.ByID[key]; p != nil && !p.Unranked {
 			k.Name, k.P = p.Name, p
 		} else {
 			continue
@@ -952,7 +979,7 @@ func mixKings(v *stats.View, list []mix.Mix) []mixKing {
 		k := mixKing{Wins: n}
 		if name, ok := strings.CutPrefix(key, "nome:"); ok {
 			k.Name = name
-		} else if p := v.ByID[key]; p != nil {
+		} else if p := v.ByID[key]; p != nil && !p.Unranked {
 			k.Name, k.P = p.Name, p
 		} else {
 			continue

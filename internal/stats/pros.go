@@ -146,8 +146,10 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 		}
 		return d
 	}
+	// A matilha entra com a nota sem os ajustes da BNF 1.2 (PreScore): a do pro não tem bônus nem
+	// punição, e a comparação é "a mesma conta".
 	gapOf := func(pro *ProView, p *Player) *float64 {
-		if a, b := pro.P.ScoreValue(), p.ScoreValue(); a != nil && b != nil {
+		if a, b := pro.P.ScoreValue(), p.PreScore(); a != nil && b != nil {
 			g := *a - *b
 			return &g
 		}
@@ -176,7 +178,7 @@ func buildPros(v *View, s *store.Snapshot, now time.Time) []*ProView {
 	}
 	// Nível: o pro com nota logo acima da pessoa, qualquer estilo.
 	for _, p := range v.Available() {
-		mine := p.ScoreValue()
+		mine := p.PreScore()
 		if mine == nil {
 			continue
 		}

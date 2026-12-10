@@ -62,6 +62,9 @@ type Player struct {
 	// (ScoreOutside, para o perfil e o mix), mas fica sem posição e fora dos ranks, dos pódios,
 	// dos destaques, dos fatos e da média da matilha.
 	Unranked bool
+	// OwnClips são os clipes do Allstar de quem está fora do ranking. Eles não entram em
+	// View.Clips nem em View.Week: aparecem só no perfil da pessoa (unrankedClips).
+	OwnClips []allstar.Clip
 	// SteamCS são horas e carreira vindas da Steam; nil se o perfil não mostra.
 	SteamCS *steam.CS2
 	// Playing diz que a pessoa está com o CS2 aberto agora, pela Steam.
@@ -200,6 +203,9 @@ type View struct {
 	Banned []BannedOpp
 	// Boards são as partidas com os dois times.
 	Boards map[string]store.MatchBoard
+	// NewRating4 são as conquistas do bônus permanente vistas agora e que ainda não estavam
+	// gravadas (Snapshot.Rating4). Quem publica grava em DATA_DIR/rating4.json.
+	NewRating4 map[string]store.Rating4
 }
 
 func (v *View) Available() []*Player {
@@ -347,6 +353,8 @@ func Build(s *store.Snapshot, now time.Time) *View {
 	}
 	v.Rankings = append(BuildRankings(v.Ranked()), BuildSteamRankings(v.Players)...)
 	useFaceitAPI(v)
+	// BNF 1.2: bônus permanente, bônus de TOP 5 e punição, com os rankings já como /ranks mostra.
+	applyNota12(v, s, now)
 	if r := v.Ranking("nota"); r != nil {
 		for i, e := range r.Entries {
 			v.ByID[e.ID].Position = i + 1
@@ -366,25 +374,70 @@ func Build(s *store.Snapshot, now time.Time) *View {
 		}
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
-	v.Feed = buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Matches })
-	v.OutFeed = buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Excluded })
+	// Feed, OutFeed, duplas e mapas são da matilha ranqueada: quem está fora do ranking não entra
+	// (rankedMatches), e a partida só dele some. Ele continua no próprio perfil e na página da partida.
+	v.Feed = buildFeed(v, rankedMatches(func(p *Player) []store.PlayerMatch { return p.Matches }))
+	v.OutFeed = buildFeed(v, rankedMatches(func(p *Player) []store.PlayerMatch { return p.Excluded }))
 	v.Pros = buildPros(v, s, now)
 	v.Banned = buildBannedOpps(v, s)
 	v.Boards = s.Boards
-	v.Duos = buildDuos(v)
-	buildMates(v)
+	// As duplas saem do feed com todo mundo, para o perfil de quem está fora do ranking ainda
+	// mostrar com quem joga; v.Duos e o "Com quem joga" dos outros ficam sem ele (buildMates).
+	duos := buildDuos(buildFeed(v, func(p *Player) []store.PlayerMatch { return p.Matches }))
+	v.Duos = slices.DeleteFunc(slices.Clone(duos), func(d Duo) bool { return v.ByID[d.A].Unranked || v.ByID[d.B].Unranked })
+	buildMates(v, duos)
 	v.Maps = buildGroupMaps(v)
+	// Clipes: só de quem é da matilha e está no ranking. Os de quem está fora dele ficam no perfil.
 	allow := map[string]struct{}{}
 	for _, f := range s.Friends {
-		allow[f.Steam64ID] = struct{}{}
-	}
-	v.Clips = allstar.Select(s.Clips, allow)
-	if s.Week != nil {
-		if _, ok := allow[s.Week.Clip.SteamID]; ok && s.Week.Clip.URL != "" {
-			v.Week = s.Week
+		if p := v.ByID[f.Steam64ID]; p != nil && !p.Unranked {
+			allow[f.Steam64ID] = struct{}{}
 		}
 	}
+	v.Clips = allstar.Select(s.Clips, allow)
+	v.Week = rankedWeek(s.Week, s.Clips, allow)
+	unrankedClips(v, s)
 	return v
+}
+
+// rankedWeek é o clip da semana sem quem está fora do ranking: os últimos dele saem da lista e,
+// se o clip da semana é dele, vale o melhor dos outros na mesma janela (allstar.PickWeek). Sem
+// nenhum, não há clip da semana.
+func rankedWeek(w *allstar.Week, clips []allstar.Clip, allow map[string]struct{}) *allstar.Week {
+	if w == nil {
+		return nil
+	}
+	in := func(c allstar.Clip) bool { _, ok := allow[c.SteamID]; return ok }
+	cp := *w
+	cp.Latest = slices.DeleteFunc(slices.Clone(w.Latest), func(c allstar.Clip) bool { return !in(c) })
+	if !in(w.Clip) || w.Clip.URL == "" {
+		var pool []allstar.Clip
+		for _, c := range append(slices.Clone(clips), w.Latest...) {
+			if in(c) {
+				pool = append(pool, c)
+			}
+		}
+		best := allstar.PickWeek(pool, w.From, w.To)
+		if best == nil {
+			return nil
+		}
+		cp.Clip = *best
+	}
+	return &cp
+}
+
+// unrankedClips guarda em Player.OwnClips os clipes de quem está fora do ranking, para o perfil.
+func unrankedClips(v *View, s *store.Snapshot) {
+	all := slices.Clone(s.Clips)
+	if s.Week != nil {
+		all = append(append(all, s.Week.Clip), s.Week.Latest...)
+	}
+	for _, p := range v.Players {
+		if !p.Unranked {
+			continue
+		}
+		p.OwnClips = allstar.Select(all, map[string]struct{}{p.ID: {}})
+	}
 }
 
 // withoutCheaters separa as partidas com cheater das demais e devolve o perfil sem elas em RecentMatches.
@@ -597,6 +650,16 @@ func buildFeed(v *View, list func(*Player) []store.PlayerMatch) []FeedItem {
 	return out
 }
 
+// rankedMatches deixa de fora as partidas de quem está fora do ranking (Unranked).
+func rankedMatches(list func(*Player) []store.PlayerMatch) func(*Player) []store.PlayerMatch {
+	return func(p *Player) []store.PlayerMatch {
+		if p.Unranked {
+			return nil
+		}
+		return list(p)
+	}
+}
+
 func rating(r *float64) float64 {
 	if ok(r) {
 		return *r
@@ -605,10 +668,10 @@ func rating(r *float64) float64 {
 }
 
 // buildDuos conta cada partida uma vez por dupla, a partir dos itens do feed.
-func buildDuos(v *View) []Duo {
+func buildDuos(feed []FeedItem) []Duo {
 	type pair struct{ a, b string }
 	duos := map[pair]*Duo{}
-	for _, it := range v.Feed {
+	for _, it := range feed {
 		for i := 0; i < len(it.Players); i++ {
 			for j := i + 1; j < len(it.Players); j++ {
 				k := pair{it.Players[i].ID, it.Players[j].ID}
@@ -637,10 +700,17 @@ func buildDuos(v *View) []Duo {
 	return out
 }
 
-func buildMates(v *View) {
-	for _, d := range v.Duos {
-		v.ByID[d.A].Mates = append(v.ByID[d.A].Mates, MateStat{ID: d.B, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
-		v.ByID[d.B].Mates = append(v.ByID[d.B].Mates, MateStat{ID: d.A, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
+// buildMates monta o "Com quem joga" de cada um. Quem está fora do ranking não aparece no de
+// ninguém, mas o dele, no próprio perfil, continua com quem é da matilha.
+func buildMates(v *View, duos []Duo) {
+	for _, d := range duos {
+		a, b := v.ByID[d.A], v.ByID[d.B]
+		if !b.Unranked {
+			a.Mates = append(a.Mates, MateStat{ID: d.B, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
+		}
+		if !a.Unranked {
+			b.Mates = append(b.Mates, MateStat{ID: d.A, Matches: d.Matches, Wins: d.Wins, WinsKnown: true})
+		}
 	}
 	var owner *Player
 	for _, p := range v.Players {

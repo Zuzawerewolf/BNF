@@ -134,6 +134,51 @@ func (s *Store) Update(id string, fn func(m *Mix) error) (Mix, error) {
 	return out, err
 }
 
+// errSame avisa a modify que fn não mudou nada e o arquivo fica como está.
+var errSame = errors.New("nada mudou")
+
+// Expiring são os lobbies que já passaram da data (Mix.Expired), do que venceu
+// primeiro para o último. Só lê: quem tira do arquivo é Drop.
+func (s *Store) Expiring(now time.Time) []Mix {
+	var out []Mix
+	for _, m := range s.List() {
+		if m.Expired(now) {
+			out = append(out, m)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Mix) int { return a.ExpiresAt().Compare(b.ExpiresAt()) })
+	return out
+}
+
+// Drop tira do arquivo os mixes de ids que continuam vencidos e devolve os que saíram.
+// A conferência é feita com o arquivo travado, para não apagar um mix que outro processo
+// acabou de anotar ou reabrir. Sem nada para tirar, não grava.
+func (s *Store) Drop(now time.Time, ids []string) ([]Mix, error) {
+	var gone []Mix
+	err := s.modify(func(list []Mix) ([]Mix, error) {
+		gone = nil
+		keep := list[:0]
+		for _, m := range list {
+			if slices.Contains(ids, m.ID) && m.Expired(now) {
+				gone = append(gone, m)
+				continue
+			}
+			keep = append(keep, m)
+		}
+		if len(gone) == 0 {
+			return nil, errSame
+		}
+		return keep, nil
+	})
+	if errors.Is(err, errSame) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gone, nil
+}
+
 // modify trava o arquivo, relê, aplica fn e grava.
 func (s *Store) modify(fn func(list []Mix) ([]Mix, error)) error {
 	s.mu.Lock()

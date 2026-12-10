@@ -35,6 +35,11 @@ const (
 	ActiveFor = 24 * time.Hour
 	// ClipWindow é por quanto tempo depois de fechar um clipe mandado entra no mix.
 	ClipWindow = 12 * time.Hour
+	// LateGrace é a folga depois do horário marcado antes de o lobby sem placar
+	// expirar. É larga para não sumir com um mix que ainda está rolando.
+	LateGrace = 6 * time.Hour
+	// StaleAfter é quanto tempo um lobby sem horário fica de pé, contado de quando abriu.
+	StaleAfter = 24 * time.Hour
 )
 
 // Estados de um mix.
@@ -138,6 +143,8 @@ type Mix struct {
 	MVPVotes map[string]string `json:"mvp_votes,omitempty"`
 	// Draft guarda a escolha de times pelos capitães: a fila de quem falta e de quem é a vez.
 	Draft *Draft `json:"draft,omitempty"`
+	// DraftAt é o último passo da escolha dos capitães (o começo ou a última escolha).
+	DraftAt time.Time `json:"draft_at,omitzero"`
 	// Veto é o veto de mapas pelos capitães (veto.go). Mix antigo não tem.
 	Veto *Veto `json:"veto,omitempty"`
 	// How diz como os times saíram: HowDraw, HowDraft ou HowEven (even.go). Mix antigo não tem.
@@ -177,6 +184,7 @@ func (m *Mix) StartDraft(now time.Time) error {
 	slices.SortStableFunc(playing, func(a, b Player) int { return cmp.Compare(b.Rating, a.Rating) })
 	m.Teams = []Team{{Name: TeamNames[0], Players: []Player{playing[0]}}, {Name: TeamNames[1], Players: []Player{playing[1]}}}
 	m.Draft = &Draft{Pool: playing[2:]}
+	m.DraftAt = now
 	m.State = StateDraft
 	m.How = HowDraft
 	// Com veto, voto de mapa não vale: o mapa sai dos capitães.
@@ -210,6 +218,7 @@ func (m *Mix) Pick(tg int64, name string, admin bool, now time.Time) error {
 	m.Teams[t].Players = append(m.Teams[t].Players, m.Draft.Pool[i])
 	m.Draft.Pool = slices.Delete(m.Draft.Pool, i, i+1)
 	m.Draft.Picks++
+	m.DraftAt = now
 	if len(m.Draft.Pool) == 0 {
 		m.finishDraft(now)
 	}
@@ -478,6 +487,36 @@ func newID() string {
 // Active diz se o mix ainda está valendo no grupo.
 func (m Mix) Active(now time.Time) bool {
 	return (m.State == StateOpen || m.State == StateClosed || m.State == StateDraft) && now.Sub(m.CreatedAt) < ActiveFor
+}
+
+// ExpiresAt é quando o lobby sem placar vence. Vale o mais tarde entre: o horário marcado
+// mais LateGrace (sem horário, a criação mais StaleAfter); com os capitães escolhendo, o
+// último passo da escolha mais LateGrace; com os times prontos, o sorteio mais ClipWindow,
+// que é até quando a bot ainda procura o placar no Leetify e um clipe entra no mix.
+func (m Mix) ExpiresAt() time.Time {
+	end := m.CreatedAt.Add(StaleAfter)
+	if !m.At.IsZero() {
+		end = m.At.Add(LateGrace)
+	}
+	if m.State == StateDraft && m.DraftAt.After(end.Add(-LateGrace)) {
+		end = m.DraftAt.Add(LateGrace)
+	}
+	if m.State == StateClosed && m.ClosedAt.After(end.Add(-ClipWindow)) {
+		end = m.ClosedAt.Add(ClipWindow)
+	}
+	return end
+}
+
+// Expired diz se o lobby passou da data sem placar e deve sair (ExpiresAt). Mix com
+// algum jogo anotado segue o fluxo normal, e encerrado ou cancelado nunca expira.
+func (m Mix) Expired(now time.Time) bool {
+	if m.State != StateOpen && m.State != StateDraft && m.State != StateClosed {
+		return false
+	}
+	if m.anyPlayed() {
+		return false
+	}
+	return now.After(m.ExpiresAt())
 }
 
 // Need é quantos faltam para fechar o primeiro confronto completo.

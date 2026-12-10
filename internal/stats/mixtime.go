@@ -129,7 +129,8 @@ func MixTimes(v *View, now time.Time) []MixSlot {
 	}
 	var people []person
 	for _, p := range v.Players {
-		if p.Guest {
+		// Convidado e quem está fora do ranking não entram na sugestão de horário.
+		if p.Guest || p.Unranked {
 			continue
 		}
 		if ch := chances(p, now); ch != nil {

@@ -30,7 +30,7 @@ func hasMatch(ms []store.PlayerMatch, id string) bool {
 	return slices.ContainsFunc(ms, func(m store.PlayerMatch) bool { return m.ID == id })
 }
 
-// Regra: alguém de fora da matilha com Preaim até 4° ou Time to Damage até 300 ms, em pelo menos
+// Regra: alguém de fora da matilha com Preaim até 4° ou Time to Damage até 370 ms, em pelo menos
 // 10 rounds, ou com a marca de Aim do perfil (AimFlag, posta pelo refresh) tira a partida da conta,
 // como a marca manual. Zero, ausente e NaN são falta de dado.
 func TestAutoCheaterTakesMatchOut(t *testing.T) {
@@ -41,8 +41,9 @@ func TestAutoCheaterTakesMatchOut(t *testing.T) {
 		out  bool
 	}{
 		{"preaim no limite", store.BoardPlayer{Rounds: 10, Preaim: cheatPtr(4), Reaction: cheatPtr(0.6)}, true},
-		{"ttd no limite", store.BoardPlayer{Rounds: 10, Preaim: cheatPtr(9), Reaction: cheatPtr(0.3)}, true},
-		{"acima dos dois", store.BoardPlayer{Rounds: 20, Preaim: cheatPtr(4.05), Reaction: cheatPtr(0.301)}, false},
+		{"ttd no limite", store.BoardPlayer{Rounds: 10, Preaim: cheatPtr(9), Reaction: cheatPtr(0.37)}, true},
+		{"ttd entre 300 e 370 ms", store.BoardPlayer{Rounds: 10, Preaim: cheatPtr(9), Reaction: cheatPtr(0.33)}, true},
+		{"acima dos dois", store.BoardPlayer{Rounds: 20, Preaim: cheatPtr(4.05), Reaction: cheatPtr(0.371)}, false},
 		{"poucos rounds", store.BoardPlayer{Rounds: 9, Preaim: cheatPtr(1), Reaction: cheatPtr(0.1)}, false},
 		{"aim do perfil", store.BoardPlayer{Rounds: 3, Preaim: cheatPtr(9), AimFlag: true}, true},
 		{"zero e NaN", store.BoardPlayer{Rounds: 20, Preaim: cheatPtr(0), Reaction: cheatPtr(math.NaN())}, false},
