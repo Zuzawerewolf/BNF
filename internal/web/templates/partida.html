@@ -53,8 +53,8 @@
         <td>{{kdOf .M.Kills .M.Deaths}}</td>
         <td>{{printf "%.0f" .ADR}}</td><td>{{printf "%.0f" .HS}}%</td>
         <td>{{signed .M.Rating 2}}</td>
-        <td{{if .CheatPreaim}} class="cheat-cell" title="Irregular: Preaim até 4°"{{end}}>{{.PreaimText}}{{if .CheatPreaim}}<span class="vh"> (irregular)</span>{{end}}</td>
-        <td{{if .CheatTTD}} class="cheat-cell" title="Irregular: Time to Damage até 370 ms"{{end}}>{{.TTDText}}{{if .CheatTTD}}<span class="vh"> (irregular)</span>{{end}}</td>
+        <td{{if .CheatPreaim}} class="cheat-cell" title="Irregular: Preaim até 3,5°"{{end}}>{{.PreaimText}}{{if .CheatPreaim}}<span class="vh"> (irregular)</span>{{end}}</td>
+        <td{{if .CheatTTD}} class="cheat-cell" title="Irregular: Time to Damage até 350 ms"{{end}}>{{.TTDText}}{{if .CheatTTD}}<span class="vh"> (irregular)</span>{{end}}</td>
         <td>{{if gt .M.Multi5k 0}}<span class="badge">ACE</span> {{end}}{{if gt .M.Multi4k 0}}{{.M.Multi4k}}×4K {{end}}{{if gt .M.Multi3k 0}}{{.M.Multi3k}}×3K{{end}}</td>
       </tr>
       {{end}}

@@ -13,8 +13,8 @@ import (
 )
 
 // Regra: quem está com punição ou bônus temporário tem o selo ao lado do nome, com o que falta,
-// no pódio e na lista da home, no rank da Nota do Grupo em /ranks e no perfil. O bônus permanente
-// não tem selo, mas aparece na explicação do card da nota.
+// no rank da Nota do Grupo em /ranks e no perfil. A home (pódio da Nota do Grupo e "A matilha toda")
+// não mostra selo nenhum. O bônus permanente não tem selo, mas aparece na explicação do card da nota.
 func TestNota12Badges(t *testing.T) {
 	w := fake.New(now)
 	w.AddGame(now, fake.Game{ID: "ruim", Map: "de_nuke", Source: "matchmaking", Ago: 50 * time.Minute, Mine: 5, Them: 13, Team: []int{2}, Kills: map[int]int{2: 1}})
@@ -31,13 +31,12 @@ func TestNota12Badges(t *testing.T) {
 	bravoLink := `href="/player/` + fake.ID(2) + `"`
 
 	home := get(s, "GET", "/").Body.String()
-	pod := between(t, home, `aria-labelledby="h-podio"`, "</section>")
-	if !strings.Contains(pod, top) {
-		t.Error("pódio da nota sem o selo de bônus de TOP 5")
+	if strings.Contains(home, `class="nadjs"`) || strings.Contains(home, "Punição temporária") || strings.Contains(home, top) {
+		t.Error("a home não pode mostrar selo de bônus ou punição")
 	}
 	list := between(t, home, `aria-labelledby="h-todos"`, "</section>")
-	if row := between(t, list, bravoLink, "</a>"); !strings.Contains(row, punish) || !strings.Contains(row, `aria-label="Punição temporária`) {
-		t.Errorf("linha do Bravo na home sem o selo da punição: %s", row)
+	if !strings.Contains(list, bravoLink) {
+		t.Error("o Bravo punido devia continuar na lista da home, só sem o selo")
 	}
 
 	ranks := get(s, "GET", "/ranks").Body.String()
