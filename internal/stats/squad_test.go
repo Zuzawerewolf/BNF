@@ -126,3 +126,22 @@ func TestSquadMatchesOrderAndTies(t *testing.T) {
 		t.Fatalf("ganho negativo entra na ordem: %+v", all)
 	}
 }
+
+// Regra: partida em que algum membro ganhou mais que SquadMaxGain pontos de Premier não conta para
+// o pódio de melhores partidas, nem com a média alta; exatamente SquadMaxGain ainda conta.
+func TestSquadMatchesSkipsHugeGain(t *testing.T) {
+	t0 := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	at := func(h int) time.Time { return t0.Add(-time.Duration(h) * time.Hour) }
+	// Em "salto" o x volta de um tempo parado e ganha 1001; em "teto" o y ganha exatamente 1000.
+	px := premierPlayer("x", rm("x0", at(50), "matchmaking", 10000), rm("salto", at(30), "matchmaking", 11001), rm("teto", at(20), "matchmaking", 11101))
+	py := premierPlayer("y", rm("y0", at(50), "matchmaking", 20000), rm("salto", at(30), "matchmaking", 20100), rm("teto", at(20), "matchmaking", 21100))
+	pz := premierPlayer("z", rm("z0", at(50), "matchmaking", 30000), rm("salto", at(30), "matchmaking", 30100), rm("teto", at(20), "matchmaking", 30200))
+	feed := []FeedItem{
+		{MatchID: "salto", At: at(30), DataSource: "matchmaking", Players: []FeedPlayer{{ID: "x"}, {ID: "y"}, {ID: "z"}}},
+		{MatchID: "teto", At: at(20), DataSource: "matchmaking", Players: []FeedPlayer{{ID: "x"}, {ID: "y"}, {ID: "z"}}},
+	}
+	got := SquadMatches(feed, []*Player{px, py, pz}, 3)
+	if len(got) != 1 || got[0].MatchID != "teto" {
+		t.Fatalf("só a partida \"teto\" (ganho de exatamente %v) entra; a com +1001 fica de fora: %+v", SquadMaxGain, got)
+	}
+}

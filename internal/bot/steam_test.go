@@ -40,7 +40,10 @@ func TestMixCallOncePerDayAndBanOnce(t *testing.T) {
 	ft := &fakeTelegram{}
 	b, _, _ := subBot(t, ft)
 	b.state.Ready = true
-	now := time.Now().UTC()
+	// Meio-dia em Brasília: o chamado é um por dia de Brasília, e com o relógio de verdade a
+	// segunda passada (um minuto depois) às 23:59 caía no dia seguinte e chamava de novo.
+	today := time.Now().In(brt)
+	now := time.Date(today.Year(), today.Month(), today.Day(), 12, 0, 0, 0, brt).UTC()
 	v := b.view
 	for _, p := range v.Players[:4] {
 		p.Playing = true

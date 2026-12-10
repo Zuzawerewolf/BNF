@@ -43,7 +43,7 @@
       {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
       <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
       <span class="ring tier-{{tier $p.Profile.Ranks.Premier}}"><span class="av {{if eq $i 0}}xl{{else}}lg{{end}}" style="--h:{{hue $p.ID}}">{{template "avatar" $p}}</span></span>
-      <span class="name">{{$p.Name}}</span>{{nadj $p}}
+      <span class="name">{{$p.Name}}</span>
       {{if eq $i 0}}<span class="title-tag alfa">Alfa Supremo</span>{{else if eq $i 2}}<span class="title-tag bottom">Bottom Favorito</span>{{end}}
       <span class="score">{{fmtv $e.Value 0 1}}<small>Nota do Grupo</small></span>
       {{template "prem" $p.Profile.Ranks.Premier}}
@@ -97,7 +97,7 @@
     </div>
     {{end}}
   </div>
-  <p class="note podsw-note">Só Premier, com pelo menos {{.SquadMin}} da matilha na mesma partida, contando quem é da matilha esteja ou não no ranking da Nota do Grupo. O cartão mostra o time inteiro; quem é de fora aparece sem destaque e não entra na conta. O ganho de cada um é o rank depois da partida menos o da partida Premier anterior dele; a nota é a média desses ganhos. Partida marcada como "tinha cheater" fica de fora.</p>
+  <p class="note podsw-note">Só Premier, com pelo menos {{.SquadMin}} da matilha na mesma partida, contando quem é da matilha esteja ou não no ranking da Nota do Grupo. O cartão mostra o time inteiro; quem é de fora aparece sem destaque e não entra na conta. O ganho de cada um é o rank depois da partida menos o da partida Premier anterior dele; a nota é a média desses ganhos. Partida marcada como "tinha cheater" ou em que alguém da matilha ganhou mais de {{.SquadMaxGain}} pontos fica de fora.</p>
   </div>
   {{end}}
 </section>
@@ -170,7 +170,7 @@
     <li><a class="row{{fx .}}" href="/player/{{.ID}}">{{template "fxl" .}}
       <span class="pos">{{.Position}}</span>
       <span class="av" style="--h:{{hue .ID}}">{{template "avatar" .}}</span>
-      <span class="who"><b>{{.Name}}</b>{{nadj .}}<small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small><span class="mini"><i style="--w:{{width .ScoreValue 100}}"></i></span></span>
+      <span class="who"><b>{{.Name}}</b><small>{{streak .Streak}}{{if lowdata .}} · poucas partidas{{end}}</small><span class="mini"><i style="--w:{{width .ScoreValue 100}}"></i></span></span>
       <span class="side">{{template "prem" .Profile.Ranks.Premier}}</span>
       <span class="val">{{fmt .ScoreValue 0 1}}<small>nota</small></span>
     </a></li>

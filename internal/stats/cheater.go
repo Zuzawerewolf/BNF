@@ -16,10 +16,10 @@ import (
 // Basta um suspeito para a partida sair da conta, como a marca manual de "tinha cheater".
 const (
 	// CheatPreaim é o Preaim (graus) a partir do qual, para baixo, a mira é suspeita.
-	CheatPreaim = 4.0
+	CheatPreaim = 3.5
 	// CheatTTD é o Time to Damage, em segundos como a API manda (reaction_time), a partir do qual,
-	// para baixo, a reação é suspeita: 0.37 s são 370 ms.
-	CheatTTD = 0.37
+	// para baixo, a reação é suspeita: 0.35 s são 350 ms.
+	CheatTTD = 0.35
 	// CheatMinRounds é o mínimo de rounds jogados (rounds_count) para Preaim e Time to Damage
 	// valerem: em partida curta, ou para quem saiu cedo, poucos duelos dão números baixos sem cheat.
 	CheatMinRounds = 10

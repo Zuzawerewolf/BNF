@@ -151,7 +151,7 @@ func TestPartidaMarksAutoCheater(t *testing.T) {
 		`<th scope="col">Preaim</th><th scope="col">Time to Damage</th>`,
 		"8.2°", "512 ms", // formato do site, a partir dos segundos da API
 		`<tr class="cheater">`, `<s>Fulano</s> <small class="tag cheat">cheater</small>`,
-		`class="cheat-cell" title="Irregular: Preaim até 4°">3.1°`,
+		`class="cheat-cell" title="Irregular: Preaim até 3,5°">3.1°`,
 		"Detectado automaticamente: Preaim 3.1° de Fulano.",
 	} {
 		if !strings.Contains(body, want) {

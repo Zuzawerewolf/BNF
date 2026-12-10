@@ -23,3 +23,6 @@ func bestPodium(v *stats.View, n int) []stats.BestMatch {
 	}
 	return out
 }
+
+// SquadMaxGain é o ganho de Premier de um membro acima do qual a partida sai das melhores partidas.
+func (d pageData) SquadMaxGain() int { return int(stats.SquadMaxGain) }

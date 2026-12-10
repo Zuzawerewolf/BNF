@@ -48,7 +48,6 @@ func init() {
 	funcs["bnf"] = func() string { return stats.Version }
 	funcs["rules"] = rules
 	funcs["nadj"] = notaBadges
-	funcs["nwhy"] = notaWhy
 }
 
 func partidas(n int) string {
@@ -105,32 +104,6 @@ func badge(b *strings.Builder, cls, why string, vis []string) {
 		fmt.Fprintf(b, `<span class="nadj-s">%s</span>`, template.HTMLEscapeString(v))
 	}
 	b.WriteString(`</span>`)
-}
-
-// notaWhy explica, no card da nota do perfil, o que a BNF 1.2 somou e tirou.
-func notaWhy(p *stats.Player) template.HTML {
-	if p == nil || p.Score == nil || p.Score.Value == nil || !p.Score.Adjusted {
-		return ""
-	}
-	s := p.Score
-	var parts []string
-	if r := s.Rating4; r != nil {
-		parts = append(parts, fmt.Sprintf("+%s permanente: Leetify Rating %s no Partida a Partida em %s",
-			fixed(s.Rating4Bonus, 1), FormatValue(r.Value, stats.UnitSigned, 2), r.At.In(brt).Format("02/01/2006")))
-	}
-	if len(s.Tops) > 0 {
-		parts = append(parts, fmt.Sprintf("+%s de TOP %d em %s", fixed(s.TopBonus, 1), stats.RankTopN,
-			rankingsN(len(s.Tops))))
-	}
-	if s.Punish != nil {
-		parts = append(parts, fmt.Sprintf("−%s de punição", fixed(stats.PunishPoints, 1)))
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	out := `<small class="nadj-why">` + template.HTMLEscapeString(strings.Join(parts, " · ")) +
-		template.HTMLEscapeString(fmt.Sprintf(". Sem esses ajustes da %s: %s", stats.Version, fixed(s.Pre, 1))) + `</small>`
-	return template.HTML(out)
 }
 
 func rankingsN(n int) string {

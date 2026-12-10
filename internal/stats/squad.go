@@ -15,6 +15,11 @@ import (
 // senão a média não seria "em conjunto".
 const SquadMinMembers = 3
 
+// SquadMaxGain é o teto do ganho de Premier de um membro numa partida do pódio: se alguém da
+// matilha ganhou mais que isso (rank de volta depois de um tempo parado, calibração), a partida
+// não conta para o ranking e não entra no pódio.
+const SquadMaxGain = 1000.0
+
 // SquadMatch é uma partida de Premier jogada por pelo menos SquadMinMembers da matilha,
 // com a média dos pontos de Premier que eles ganharam (ou perderam) nela.
 type SquadMatch struct {
@@ -88,7 +93,8 @@ func PremierGains(p *leetify.Profile) map[string]float64 {
 
 // SquadMatches devolve as n partidas de Premier com maior média de ganho de pontos entre os
 // membros da matilha que jogaram (mínimo SquadMinMembers com dado). Partida de cheater já
-// saiu do feed; o ganho vem de Player.PremierGains, calculado antes de tirá-la do perfil. Empate: mais membros, depois a mais nova.
+// saiu do feed; o ganho vem de Player.PremierGains, calculado antes de tirá-la do perfil. Partida em que
+// algum membro ganhou mais que SquadMaxGain fica de fora. Empate: mais membros, depois a mais nova.
 func SquadMatches(feed []FeedItem, players []*Player, n int) []SquadMatch {
 	if n <= 0 {
 		return nil
@@ -126,12 +132,14 @@ func SquadMatches(feed []FeedItem, players []*Player, n int) []SquadMatch {
 			g  float64
 		}
 		var ms []mg
+		jump := false
 		for pid := range a.seen {
 			if g, has := gains[pid][id]; has {
 				ms = append(ms, mg{pid, g})
+				jump = jump || g > SquadMaxGain
 			}
 		}
-		if len(ms) < SquadMinMembers {
+		if jump || len(ms) < SquadMinMembers {
 			continue
 		}
 		slices.SortFunc(ms, func(x, y mg) int { return cmp.Or(cmp.Compare(y.g, x.g), strings.Compare(x.id, y.id)) })

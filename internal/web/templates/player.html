@@ -31,7 +31,7 @@
 {{$pr := $p.Profile}}
 <section aria-label="Ranks">
   <div class="kpis">
-    <div class="card kpi"><span class="k">Nota do Grupo <span class="tag ours">{{bnf}}</span></span><span class="v">{{fmt $p.ScoreValue 0 1}}</span>{{if lowdata $p}}<small>poucas partidas, nota instável</small>{{end}}{{nwhy $p}}</div>
+    <div class="card kpi"><span class="k">Nota do Grupo <span class="tag ours">{{bnf}}</span></span><span class="v">{{fmt $p.ScoreValue 0 1}}</span>{{if lowdata $p}}<small>poucas partidas, nota instável</small>{{end}}</div>
     <div class="card kpi"><span class="k">Premier</span><span class="v">{{template "prem" $pr.Ranks.Premier}}</span></div>
     <div class="card kpi"><span class="k">Leetify Rating</span><span class="v">{{signed $pr.Ranks.Leetify 2}}</span></div>
     <div class="card kpi"><span class="k">FACEIT Elo</span><span class="v">{{int $p.FaceitElo}}</span></div>
@@ -179,7 +179,7 @@
   <div class="card">
     <div class="card-head"><h2 id="h-fora">Fora da conta</h2><span class="tag">tinha cheater</span></div>
     <ul class="mlist">{{range $p.Excluded}}{{template "match-row" (mctx . $d true)}}{{end}}</ul>
-    <p class="note">Partidas que a matilha marcou como "tinha cheater" ou que a detecção automática tirou: alguém de fora da matilha com Preaim até 4° ou Time to Damage até 370 ms (em 10 rounds ou mais), ou Aim (nota do perfil no Leetify) de 97 ou mais. Não entram em K/D, forma, sequência, mapas, duplas nem na Nota do Grupo.</p>
+    <p class="note">Partidas que a matilha marcou como "tinha cheater" ou que a detecção automática tirou: alguém de fora da matilha com Preaim até 3,5° ou Time to Damage até 350 ms (em 10 rounds ou mais), ou Aim (nota do perfil no Leetify) de 97 ou mais. Não entram em K/D, forma, sequência, mapas, duplas nem na Nota do Grupo.</p>
   </div>
 </section>
 {{end}}
