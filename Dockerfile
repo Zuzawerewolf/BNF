@@ -2,7 +2,9 @@ FROM golang:1.26-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache ca-certificates
 COPY . .
-RUN go vet ./... && go test ./...
+# -short pula só as checagens de tempo (o CI confere): na máquina de produção o build divide a
+# CPU com o site no ar, e um teste de velocidade não pode barrar o deploy.
+RUN go vet ./... && go test -short ./...
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/bnf ./cmd/bnf
 
 FROM scratch

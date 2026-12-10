@@ -165,7 +165,7 @@ func TestEqualizeThreeTeamsIsExact(t *testing.T) {
 		if err := m.Equalize(t0); err != nil {
 			t.Fatal(err)
 		}
-		if d := time.Since(start); d > slow*200*time.Millisecond {
+		if d := time.Since(start); !testing.Short() && d > slow*200*time.Millisecond {
 			t.Errorf("3x5 levou %v", d)
 		}
 		if want := bestSpread(notes, 3); spread(m.Teams) > want+1e-6 {
@@ -183,7 +183,7 @@ func TestEqualizeFourTeamsBeatsDraws(t *testing.T) {
 			m := rated(size, notes...)
 			start := time.Now()
 			m.Equalize(t0)
-			if d := time.Since(start); d > slow*3*time.Second { // folga para a suíte rodando em paralelo
+			if d := time.Since(start); !testing.Short() && d > slow*3*time.Second { // folga para a suíte rodando em paralelo
 				t.Errorf("4x%d levou %v", size, d)
 			}
 			for s := range 30 {
