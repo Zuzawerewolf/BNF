@@ -63,7 +63,9 @@ const (
 	keepKeys       = 10 * 24 * time.Hour
 )
 
-var watchedLeaders = []string{"nota", "premier", "aim", "leetify", "hs", "flash_friend"}
+// watchedLeaders são os rankings cuja troca de líder vira aviso no grupo. Só a Nota do Grupo
+// (o ranking do BNF): as trocas nos rankings do Leetify (Aim, HS, flash...) eram barulho demais.
+var watchedLeaders = []string{"nota"}
 
 type Event struct {
 	Key  string

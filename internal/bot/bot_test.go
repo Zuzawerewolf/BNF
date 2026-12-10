@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -58,10 +59,15 @@ func TestDiffEventsAndDedupe(t *testing.T) {
 
 	evs := Diff(v, s, t1, "https://x")
 	got := keys(evs)
-	for _, k := range []string{"lead", "prem", "ace", "bomb", "party"} {
+	for _, k := range []string{"prem", "ace", "bomb", "party"} {
 		if !got[k] {
 			t.Errorf("faltou evento %q; veio %v", k, got)
 		}
+	}
+	// O Bravo passou a ter o maior Aim e o Charlie o maior Premier, mas troca de líder em
+	// ranking que não é a Nota do Grupo não avisa mais.
+	if got["lead"] {
+		t.Errorf("troca de líder fora da Nota do Grupo virou aviso: %v", got)
 	}
 	tag := regexp.MustCompile(`</?([a-z]+)`)
 	for _, e := range evs {
@@ -847,4 +853,26 @@ func callbackNamed(t *testing.T, m map[string]any, label string) string {
 func fmtAny(m map[string]any) string {
 	b, _ := json.Marshal(m)
 	return string(b)
+}
+
+// Troca de líder só vira aviso no ranking do BNF (Nota do Grupo), nunca nos do Leetify.
+func TestOnlyBNFRankingLeaderAlerts(t *testing.T) {
+	if !slices.Equal(watchedLeaders, []string{"nota"}) {
+		t.Fatalf("watchedLeaders = %v", watchedLeaders)
+	}
+	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
+	s := NewState()
+	Diff(v, s, t0, "https://x")
+	// Como se o líder da Nota antes fosse o Bravo: agora é o Alfa, e isso avisa.
+	s.Leaders["nota"] = fake.ID(2)
+	evs := Diff(v, s, t0.Add(time.Minute), "https://x")
+	var lead []Event
+	for _, e := range evs {
+		if strings.HasPrefix(e.Key, "lead:") {
+			lead = append(lead, e)
+		}
+	}
+	if len(lead) != 1 || !strings.HasPrefix(lead[0].Key, "lead:nota:") || !strings.Contains(lead[0].Text, "Nota do Grupo") {
+		t.Fatalf("a troca na Nota do Grupo tinha que avisar uma vez: %+v", lead)
+	}
 }
