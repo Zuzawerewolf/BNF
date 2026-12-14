@@ -26,3 +26,11 @@ func bestPodium(v *stats.View, n int) []stats.BestMatch {
 
 // SquadMaxGain é o ganho de Premier de um membro acima do qual a partida sai das melhores partidas.
 func (d pageData) SquadMaxGain() int { return int(stats.SquadMaxGain) }
+
+// fallenPod liga o evento temporário do pódio da Nota do Grupo na home: o FalleN em 1º, com nota
+// 100 e o título "3x Campeão do Major", e a matilha uma posição abaixo (só aparecem dois). Fica
+// até a matilha pedir para tirar: false volta o pódio de sempre. Não mexe em ranking nenhum.
+const fallenPod = true
+
+// FallenPod diz se o pódio da Nota do Grupo mostra o FalleN em 1º.
+func (pageData) FallenPod() bool { return fallenPod }

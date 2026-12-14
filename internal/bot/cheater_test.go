@@ -284,6 +284,7 @@ func TestCheaterReleaseAuto(t *testing.T) {
 		s := r.world.Snapshot(t0)
 		s.Cheaters = r.marks.Snapshot()
 		s.Boards = map[string]store.MatchBoard{"duo-0": {ID: "duo-0", Players: []store.BoardPlayer{
+			{ID: fake.ID(1), Name: "a", Team: 2, Rounds: 20},
 			{ID: "76561198000000999", Name: "Fulano", Team: 3, Rounds: 20, Reaction: cheatF(0.2)}}}}
 		return stats.Build(s, t0)
 	}

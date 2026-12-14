@@ -710,6 +710,23 @@ const aimCap = 10
 // aimWindow é o que conta como partida nova para a regra de Aim: só elas têm o perfil lido.
 const aimWindow = 24 * time.Hour
 
+// CheatPool diz quem da partida passa pela detecção de cheater: quem não é da matilha (member) e
+// joga no time adversário. Quem joga do lado da matilha nunca é suspeito, convidado incluído. Com
+// gente da matilha nos dois times a partida é mix e ninguém passa; sem ninguém da matilha no board
+// não dá para saber o lado, e também ninguém passa.
+func CheatPool(b MatchBoard, member func(id string) bool) func(BoardPlayer) bool {
+	pack := map[int]bool{}
+	for _, p := range b.Players {
+		if p.ID != "" && member(p.ID) {
+			pack[p.Team] = true
+		}
+	}
+	if len(pack) != 1 {
+		return func(BoardPlayer) bool { return false }
+	}
+	return func(p BoardPlayer) bool { return p.ID != "" && !member(p.ID) && !pack[p.Team] }
+}
+
 // fillAim lê a nota de Aim do perfil de quem não está na lista, nas partidas novas que já têm
 // board, uma vez por steam64 (OppAim) e no máximo aimCap por ciclo, das partidas mais novas
 // para as mais velhas. Erro de rede ou de limite fica para o próximo ciclo.
@@ -721,10 +738,16 @@ func (r *Refresher) fillAim(ctx context.Context, s *Snapshot, now time.Time) {
 	for _, f := range r.Friends {
 		members[f.Steam64ID] = true
 	}
-	pending := func(p BoardPlayer) bool { return !p.AimRead && p.ID != "" && !members[p.ID] }
+	member := func(id string) bool { return members[id] }
+	// Só o adversário da matilha passa pela detecção (CheatPool): o perfil de quem jogou do nosso
+	// lado, ou de quem jogou um mix, não precisa ser lido.
+	pendingIn := func(b MatchBoard) func(BoardPlayer) bool {
+		pool := CheatPool(b, member)
+		return func(p BoardPlayer) bool { return !p.AimRead && pool(p) }
+	}
 	var ids []string
 	for id, b := range s.Boards {
-		if now.Sub(b.FinishedAt) <= aimWindow && slices.ContainsFunc(b.Players, pending) {
+		if now.Sub(b.FinishedAt) <= aimWindow && slices.ContainsFunc(b.Players, pendingIn(b)) {
 			ids = append(ids, id)
 		}
 	}
@@ -737,6 +760,7 @@ func (r *Refresher) fillAim(ctx context.Context, s *Snapshot, now time.Time) {
 	budget := aimCap
 	for _, id := range ids {
 		b := s.Boards[id]
+		pending := pendingIn(b)
 		cloned := false
 		for i, p := range b.Players {
 			if !pending(p) {

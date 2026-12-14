@@ -4,13 +4,11 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
-	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
@@ -324,21 +322,14 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 	return line
 }
 
-// partyHold é o máximo que o aviso da partida espera a partida completa e a nota de Aim de quem é
-// de fora. Passado isso, o aviso sai do jeito que estiver.
+// partyHold é o máximo que o aviso da partida espera a partida completa e a nota de Aim dos
+// adversários. Passado isso, o aviso sai do jeito que estiver.
 const partyHold = 30 * time.Minute
 
 // detectionPending diz que a detecção de cheater ainda não tem tudo: falta a partida completa ou
-// a leitura do perfil de alguém de fora da lista (convidado incluído).
+// a leitura do perfil de algum adversário da matilha (store.CheatPool).
 func detectionPending(v *stats.View, id string) bool {
-	b, ok := v.Boards[id]
-	if !ok || len(b.Players) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(b.Players, func(p store.BoardPlayer) bool {
-		m := v.ByID[p.ID]
-		return (m == nil || m.Guest) && !p.AimRead
-	})
+	return stats.DetectionPending(v, v.Boards, id)
 }
 
 func latestMatchID(p *stats.Player) string {

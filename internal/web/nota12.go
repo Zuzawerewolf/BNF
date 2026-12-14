@@ -14,7 +14,7 @@ import (
 // notaRules são as constantes da BNF 1.2 para a página /nota, para o texto nunca sair da conta.
 type notaRules struct {
 	PunishKills, PunishMatches    int
-	PunishMinRounds               int
+	PunishMinRounds, PunishTopN   int
 	PunishPoints                  string
 	Rating4Min, Rating4Bonus      string
 	RankTopN                      int
@@ -26,6 +26,7 @@ type notaRules struct {
 func rules() notaRules {
 	r := notaRules{
 		PunishKills: stats.PunishKills, PunishMatches: stats.PunishMatches, PunishMinRounds: stats.PunishMinRounds,
+		PunishTopN:   stats.PunishTopN,
 		PunishPoints: fixed(stats.PunishPoints, 1), Rating4Min: fmt.Sprintf("%.1f", stats.Rating4Min),
 		Rating4Bonus: fixed(stats.Rating4Bonus, 1), RankTopN: stats.RankTopN, RankTopBonus: fixed(stats.RankTopBonus, 1),
 		RankTopEx4: fixed(4*stats.RankTopBonus, 1), PunishHoldMin: int(stats.PunishHold.Minutes()),

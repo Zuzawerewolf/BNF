@@ -105,7 +105,7 @@ func TestNavLabelAndMolodoyButtons(t *testing.T) {
 		`popovertarget="molodoy-sim">Lógico que é Molodoy porra</button>`,
 		`popovertarget="molodoy-nao">Não é Molodoy</button>`,
 		`id="molodoy-sim" popover`, `id="molodoy-nao" popover`,
-		`src="/s/memes/molodoy-cabelo.`, `src="/s/memes/fallen-meme.`, `alt="Molodoy`, `alt="Meme do FalleN`,
+		`src="/s/memes/molodoy-major.`, `src="/s/memes/fallen-meme.`, `alt="Molodoy`, `alt="Meme do FalleN`,
 		`popovertargetaction="hide"`,
 	} {
 		if !strings.Contains(body, want) {

@@ -39,9 +39,12 @@ func TestOppAimCapAndMissingProfiles(t *testing.T) {
 			w.Players[fake.ID(n)] = pl
 			enemy = append(enemy, n)
 		}
+		// Convidado do lado da matilha: nunca é suspeito, então o perfil não é lido.
+		w.Players[fake.ID(40)] = &fake.Player{Friend: friends.Friend{Nome: "Parceiro", Steam64ID: fake.ID(40)},
+			Profile: &leetify.Profile{PrivacyMode: "public", Steam64ID: fake.ID(40), Rating: leetify.Rating{Aim: pf(99)}}}
 	})
 	w.AddGame(now, fake.Game{ID: "aim-1", Map: "de_inferno", Source: "matchmaking", Ago: 5 * time.Minute,
-		Mine: 13, Them: 5, Team: []int{1}, Enemy: enemy, Kills: map[int]int{1: 20}})
+		Mine: 13, Them: 5, Team: []int{1, 40}, Enemy: enemy, Kills: map[int]int{1: 20}})
 	r := refresher(t, w)
 
 	read := func(s *store.Snapshot) map[string]store.BoardPlayer {
@@ -50,6 +53,9 @@ func TestOppAimCapAndMissingProfiles(t *testing.T) {
 			if p.ID == fake.ID(1) && (p.AimRead || p.AimFlag) {
 				t.Fatal("quem está na lista não tem o perfil lido para a regra de Aim")
 			}
+			if p.ID == fake.ID(40) && (p.AimRead || p.AimFlag) {
+				t.Fatal("quem jogou do lado da matilha não tem o perfil lido para a regra de Aim")
+			}
 			if p.AimRead {
 				out[p.ID] = p
 			}
@@ -57,6 +63,13 @@ func TestOppAimCapAndMissingProfiles(t *testing.T) {
 		return out
 	}
 	s1 := r.Refresh(context.Background())
+	team := map[string]int{}
+	for _, p := range s1.Boards["aim-1"].Players {
+		team[p.ID] = p.Team
+	}
+	if t40, ok := team[fake.ID(40)]; !ok || t40 != team[fake.ID(1)] {
+		t.Fatalf("o Parceiro tinha que estar no board, no time do Alfa: %v", team)
+	}
 	if n := len(read(s1)); n != 10 || len(s1.OppAim) != 10 {
 		t.Fatalf("primeiro ciclo leu %d perfis (cache %d), queria o teto de 10", n, len(s1.OppAim))
 	}

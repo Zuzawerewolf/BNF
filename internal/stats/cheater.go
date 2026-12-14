@@ -10,9 +10,10 @@ import (
 )
 
 // Detecção automática de cheater: Preaim, Time to Damage (da partida) ou nota de Aim (do perfil).
-// Vale para quem está na partida completa (/v2/matches) e não é
-// da matilha: quem está no friends.json nunca é suspeito, nem com esses números. Convidado
-// (quem joga com o Zuza e não está na lista) não é da matilha e entra na regra.
+// Vale para quem está na partida completa (/v2/matches), não é da matilha e jogou no time
+// adversário (store.CheatPool): quem está no friends.json nunca é suspeito, nem com esses números,
+// e quem jogou do lado da matilha também não, convidado incluído. Mix (gente da matilha nos dois
+// times) não tem detecção.
 // Basta um suspeito para a partida sair da conta, como a marca manual de "tinha cheater".
 const (
 	// CheatPreaim é o Preaim (graus) a partir do qual, para baixo, a mira é suspeita.
@@ -47,12 +48,13 @@ func CheatPreaimHit(v *float64) bool { return ok(v) && *v > 0 && *v <= CheatPrea
 // CheatTTDHit diz se o Time to Damage (segundos) está no limite de cheater. Zero ou ausente é falta de dado.
 func CheatTTDHit(v *float64) bool { return ok(v) && *v > 0 && *v <= CheatTTD }
 
-// Suspects aplica a regra aos jogadores da partida que não estão em members. aims é a nota de
-// Aim do perfil ainda no cache (Snapshot.OppAim), só para mostrar o número.
+// Suspects aplica a regra aos adversários da matilha na partida (store.CheatPool com members). aims
+// é a nota de Aim do perfil ainda no cache (Snapshot.OppAim), só para mostrar o número.
 func Suspects(b store.MatchBoard, members map[string]bool, aims map[string]store.OppAim) []Suspect {
+	pool := store.CheatPool(b, func(id string) bool { return members[id] })
 	var out []Suspect
 	for _, p := range b.Players {
-		if p.ID == "" || members[p.ID] {
+		if !pool(p) {
 			continue
 		}
 		s := Suspect{ID: p.ID, Name: p.Name, AimFlag: p.AimFlag}

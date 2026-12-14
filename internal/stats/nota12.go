@@ -36,9 +36,15 @@ const (
 	// Outra partida ruim no meio não acumula: a punição continua a mesma e a contagem recomeça dela.
 	// Só contam as partidas que entram na conta da nota: com cheater, nem dispara nem conta.
 	// Wingman não dispara (a regra é do 5x5), mas conta.
-	PunishMatches = 10
+	PunishMatches = 5
+	// PunishTopN: a punição só vale para quem está até essa posição do ranking da Nota do Grupo,
+	// contada com a nota sem a punição (senão ela se desligaria sozinha ao derrubar o jogador).
+	// Empate divide a posição. A posição é olhada a cada montagem: quem sai do TOP fica sem a
+	// punição, e quem entra enquanto ainda faltam partidas passa a cumprir o que falta. Quem está
+	// fora do ranking não tem posição e não é punido.
+	PunishTopN = 10
 	// PunishHold é quanto uma partida nova espera a detecção de cheater (partida completa e a nota
-	// de Aim de quem é de fora) antes de poder disparar a punição. É o mesmo prazo do aviso da
+	// de Aim dos adversários) antes de poder disparar a punição. É o mesmo prazo do aviso da
 	// partida na bot: sem ele, o −5 aparecia e sumia quando a detecção tirava a partida da conta.
 	// Enquanto espera, a partida conta nas PunishMatches de quem já está punido.
 	PunishHold = 30 * time.Minute
@@ -117,16 +123,21 @@ func PunishOf(ms []store.PlayerMatch, pending func(store.PlayerMatch) bool) *Pun
 }
 
 // DetectionPending diz que a detecção de cheater da partida ainda não tem tudo: falta a partida
-// completa ou a nota de Aim de alguém de fora da lista (convidado incluído). É a mesma conta da bot.
+// completa ou a nota de Aim de algum adversário da matilha (store.CheatPool). É a mesma conta da bot.
 func DetectionPending(v *View, boards map[string]store.MatchBoard, id string) bool {
 	b, ok := boards[id]
 	if !ok || len(b.Players) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(b.Players, func(p store.BoardPlayer) bool {
-		m := v.ByID[p.ID]
-		return (m == nil || m.Guest) && !p.AimRead
-	})
+	pool := store.CheatPool(b, v.Member)
+	return slices.ContainsFunc(b.Players, func(p store.BoardPlayer) bool { return pool(p) && !p.AimRead })
+}
+
+// Member diz se o steam64 é da matilha (está no friends.json, fora do ranking incluído). Convidado
+// não é.
+func (v *View) Member(id string) bool {
+	m := v.ByID[id]
+	return m != nil && !m.Guest
 }
 
 // Rating4Of é o primeiro ponto do Partida a Partida com Leetify Rating ≥ Rating4Min, ou nil.
@@ -212,6 +223,13 @@ func applyNota12(v *View, s *store.Snapshot, now time.Time) {
 			sc.TopBonus = RankTopBonus * float64(len(sc.Tops))
 		}
 		sc.Punish = PunishOf(p.Matches, pending)
+	}
+	punishTop(v, PunishTopN)
+	for _, p := range v.Players {
+		sc := p.Score
+		if sc == nil || !sc.Adjusted {
+			continue
+		}
 		val := sc.Pre + sc.Rating4Bonus + sc.TopBonus - sc.PunishPts()
 		val = math.Round(math.Max(MinScore, math.Min(MaxScore, val))*10) / 10
 		sc.Value = &val
@@ -219,6 +237,41 @@ func applyNota12(v *View, s *store.Snapshot, now time.Time) {
 	for i := range v.Rankings {
 		if v.Rankings[i].Def.ID == "nota" {
 			v.Rankings[i] = build([]RankingDef{v.Rankings[i].Def}, v.Ranked())[0]
+		}
+	}
+}
+
+// punishTop tira a punição de quem não está no TOP topN (PunishTopN) da Nota do Grupo, com a
+// posição contada pela nota sem a punição (1 + quantos do ranking têm nota maior) e quem está fora
+// do ranking sem posição.
+func punishTop(v *View, topN int) {
+	unpunished := func(sc *Score) float64 {
+		return math.Round(math.Max(MinScore, math.Min(MaxScore, sc.Pre+sc.Rating4Bonus+sc.TopBonus))*10) / 10
+	}
+	var vals []float64
+	inRank := map[*Player]bool{}
+	for _, p := range v.Ranked() {
+		if p.Score != nil && p.Score.Adjusted && !p.Unranked {
+			inRank[p] = true
+			vals = append(vals, unpunished(p.Score))
+		}
+	}
+	for _, p := range v.Players {
+		sc := p.Score
+		if sc == nil || sc.Punish == nil {
+			continue
+		}
+		pos := 0
+		if inRank[p] {
+			pos = 1
+			for _, x := range vals {
+				if x > unpunished(sc) {
+					pos++
+				}
+			}
+		}
+		if pos == 0 || pos > topN {
+			sc.Punish = nil
 		}
 	}
 }

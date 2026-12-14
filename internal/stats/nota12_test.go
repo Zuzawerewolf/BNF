@@ -30,9 +30,9 @@ func TestPunishTrigger(t *testing.T) {
 	if p == nil || p.MatchID != "m00" || p.Kills != 3 || p.Left != stats.PunishMatches {
 		t.Fatalf("3 kills na última partida: queria punição com %d partidas pela frente; veio %+v", stats.PunishMatches, p)
 	}
-	// Três partidas depois da partida ruim: faltam 7.
-	if p := stats.PunishOf(killsSeq(now, 15, 12, 9, 0, 20), nil); p == nil || p.MatchID != "m03" || p.Left != 7 {
-		t.Errorf("três partidas depois: queria faltam 7; veio %+v", p)
+	// Três partidas depois da partida ruim: faltam PunishMatches − 3.
+	if p := stats.PunishOf(killsSeq(now, 15, 12, 9, 0, 20), nil); p == nil || p.MatchID != "m03" || p.Left != stats.PunishMatches-3 {
+		t.Errorf("três partidas depois: queria faltam %d; veio %+v", stats.PunishMatches-3, p)
 	}
 	// Partida curta (menos de PunishMinRounds rounds) não dispara, mas conta na punição de antes.
 	short := killsSeq(now, 2, 20, 3)
@@ -57,7 +57,7 @@ func TestPunishTrigger(t *testing.T) {
 }
 
 // Regra: a punição dura PunishMatches partidas e acaba na partida seguinte.
-func TestPunishLastsTenMatches(t *testing.T) {
+func TestPunishLastsPunishMatches(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	ks := make([]int, stats.PunishMatches)
 	for i := range ks {
