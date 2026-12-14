@@ -13,17 +13,51 @@ import (
 
 func cheatPtr(v float64) *float64 { return &v }
 
-// cheatBoard põe a partida completa de duo-0 (Alfa e Bravo contra Delta) com os de fora dados.
+// cheatBoard põe a partida completa de duo-0 com Alfa e Bravo no time 2 e os de fora dados. O
+// Delta, que no mundo de teste jogou contra, fica fora do board: com ele a partida seria mix.
 func cheatBoard(outsiders ...store.BoardPlayer) store.MatchBoard {
 	b := store.MatchBoard{ID: "duo-0", Map: "de_mirage", Scores: []store.BoardScore{{Team: 2, Score: 13}, {Team: 3, Score: 7}},
 		Players: []store.BoardPlayer{
 			// Quem é da matilha nunca é suspeito, nem com números de cheater.
 			{ID: fake.ID(1), Name: "steam_alfa", Team: 2, Rounds: 20, Preaim: cheatPtr(1.5), Reaction: cheatPtr(0.2), AimFlag: true},
 			{ID: fake.ID(2), Name: "steam_bravo", Team: 2, Rounds: 20, Preaim: cheatPtr(9), Reaction: cheatPtr(0.5)},
-			{ID: fake.ID(4), Name: "steam_delta", Team: 3, Rounds: 20, Preaim: cheatPtr(3), Reaction: cheatPtr(0.25)},
 		}}
 	b.Players = append(b.Players, outsiders...)
 	return b
+}
+
+// Regra: quem joga do lado da matilha nunca é suspeito, convidado incluído, e mix (matilha nos dois
+// times) não tem detecção. Os números são de cheater nos dois casos.
+func TestAutoCheaterOnlyAgainstThePack(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cheat := func(team int) store.BoardPlayer {
+		return store.BoardPlayer{ID: "76561198000000999", Name: "Fulano", Team: team, Rounds: 20,
+			Preaim: cheatPtr(1), Reaction: cheatPtr(0.1), AimFlag: true, AimRead: true}
+	}
+	delta := store.BoardPlayer{ID: fake.ID(4), Name: "steam_delta", Team: 3, Rounds: 20}
+	cases := []struct {
+		name  string
+		board store.MatchBoard
+		out   bool
+	}{
+		{"adversário", cheatBoard(cheat(3)), true},
+		{"do lado da matilha", cheatBoard(cheat(2)), false},
+		{"mix, do outro lado", cheatBoard(delta, cheat(3)), false},
+		{"mix, do lado do Alfa", cheatBoard(delta, cheat(2)), false},
+	}
+	for _, c := range cases {
+		snap := fake.New(now).Snapshot(now)
+		snap.Boards = map[string]store.MatchBoard{"duo-0": c.board}
+		v := stats.Build(snap, now)
+		if got := v.Matches["duo-0"].Out(); got != c.out {
+			t.Errorf("%s: fora da conta = %v, queria %v", c.name, got, c.out)
+		}
+		// Sem detecção possível, a partida não espera a nota de Aim de ninguém.
+		c.board.Players[len(c.board.Players)-1].AimRead = false
+		if got := stats.DetectionPending(v, map[string]store.MatchBoard{"duo-0": c.board}, "duo-0"); got != c.out {
+			t.Errorf("%s: detecção pendente = %v, queria %v", c.name, got, c.out)
+		}
+	}
 }
 
 func hasMatch(ms []store.PlayerMatch, id string) bool {

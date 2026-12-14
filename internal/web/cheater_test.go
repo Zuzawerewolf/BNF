@@ -88,12 +88,20 @@ func TestCheaterButtonOnlyWithBot(t *testing.T) {
 func TestHomeTitlesAndStreakEffects(t *testing.T) {
 	s, _ := siteWith(t, false, nil)
 	home := get(s, "GET", "/").Body.String()
-	for _, want := range []string{"Alfa Supremo", "Bottom Favorito", "É Molodoy ou não é?"} {
+	// Com o evento do FalleN (fallenPod), o 1º do pódio é ele e o Alfa Supremo some.
+	first, gone := "Alfa Supremo", "3x Campeão do Major"
+	if fallenPod {
+		first, gone = gone, first
+	}
+	for _, want := range []string{first, "Bottom Favorito", "É Molodoy ou não é?"} {
 		if strings.Count(home, want) != 1 {
 			t.Errorf("home deveria ter %q uma vez", want)
 		}
 	}
-	if strings.Index(home, "Alfa Supremo") > strings.Index(home, "Bottom Favorito") || strings.Index(home, "Bottom Favorito") > strings.Index(home, "É Molodoy") {
+	if strings.Contains(home, gone) {
+		t.Errorf("home não deveria ter %q", gone)
+	}
+	if strings.Index(home, first) > strings.Index(home, "Bottom Favorito") || strings.Index(home, "Bottom Favorito") > strings.Index(home, "É Molodoy") {
 		t.Error("ordem: 1º, 3º e o texto no fim")
 	}
 	if !strings.Contains(home, "fx-fire") || !strings.Contains(home, "fx-ice") {

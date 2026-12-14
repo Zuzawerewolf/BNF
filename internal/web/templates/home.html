@@ -38,7 +38,18 @@
   {{if $hasNota}}
   <div class="podsw-panel podsw-nota">
   <div class="podium">
-    {{range $i, $e := first 3 $nota.Entries}}{{$p := $d.Player $e.ID}}
+    {{/* Evento temporário (FallenPod em podium.go): o FalleN fica em 1º e a matilha desce uma posição. */}}
+    {{$n := 3}}{{if $d.FallenPod}}{{$n = 2}}
+    <div class="card pod first pod-guest"><span class="pod-glint" aria-hidden="true"></span>
+      <svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>
+      <span class="place pl-1"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">1</text></svg></span>
+      <img class="pod-cutout" src="{{meme "fallen-major"}}" width="400" height="272" alt="FalleN com a camisa da FURIA" decoding="async">
+      <span class="name">FalleN</span>
+      <span class="title-tag alfa">3x Campeão do Major</span>
+      <span class="score">100<small>Nota do Grupo</small></span>
+    </div>
+    {{end}}
+    {{range $j, $e := first $n $nota.Entries}}{{$p := $d.Player $e.ID}}{{$i := $j}}{{if $d.FallenPod}}{{$i = add $j 1}}{{end}}
     <a class="card pod{{if eq $i 0}} first{{end}}{{fx $p}}" href="/player/{{$p.ID}}">{{template "fxl" $p}}{{if eq $i 0}}<span class="pod-glint" aria-hidden="true"></span>{{end}}
       {{if eq $i 0}}<svg class="stamp" aria-hidden="true"><use href="#paw"/></svg>{{end}}
       <span class="place pl-{{pos $i}}"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paw" fill="currentColor"/><text x="32" y="52" text-anchor="middle" class="medal-n">{{pos $i}}</text></svg></span>
@@ -242,7 +253,7 @@
     <button type="button" class="act" popovertarget="molodoy-nao">Não é Molodoy</button>
   </div>
   <div class="meme" id="molodoy-sim" popover role="dialog" aria-label="Lógico que é Molodoy porra">
-    <img src="{{meme "molodoy-cabelo"}}" width="387" height="516" loading="lazy" alt="Molodoy, da FURIA, de braços cruzados com o cabelo enorme, bem alto, em cima da cabeça" decoding="async">
+    <img src="{{meme "molodoy-major"}}" width="679" height="452" loading="lazy" alt="Molodoy, da FURIA, de óculos, sorrindo com as medalhas de campeão do PGL Major Singapore na frente de um painel vermelho" decoding="async">
     <button type="button" class="act" popovertarget="molodoy-sim" popovertargetaction="hide">Fechar</button>
   </div>
   <div class="meme" id="molodoy-nao" popover role="dialog" aria-label="Não é Molodoy">

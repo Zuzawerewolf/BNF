@@ -505,6 +505,16 @@ section + section,
 .pod:hover {
   transform: translateY(-2px);
 }
+/* Evento do FalleN: a foto recortada no lugar da foto redonda, sem link. */
+.pod-guest:hover {
+  transform: none;
+}
+.pod-cutout {
+  display: block;
+  width: auto;
+  height: 150px;
+  max-width: 100%;
+}
 .pod.first {
   grid-column: 1 / -1;
   padding-top: var(--s6);
@@ -4365,6 +4375,27 @@ td .mapcell img {
   max-height: calc(92vh - 90px);
   object-fit: contain;
   border-radius: var(--r-sm);
+}
+/* Abertura do site: a foto maior, com título e subtítulo embaixo. */
+.meme.abertura {
+  max-width: min(92vw, 640px);
+  text-align: center;
+}
+.meme.abertura:popover-open {
+  gap: var(--s2);
+}
+.meme.abertura img {
+  max-height: calc(92vh - 190px);
+}
+.abertura h2 {
+  margin: var(--s2) 0 0;
+  font: 700 clamp(1.6rem, 5vw, 2.2rem)/1.1 var(--display);
+  color: var(--ink);
+}
+.abertura p {
+  margin: 0 0 var(--s2);
+  font: 600 1.1rem/1.3 var(--display);
+  color: var(--ink-2);
 }
 /* Sem popover no navegador: não mostra as imagens soltas na página. */
 @supports not selector(:popover-open) {
