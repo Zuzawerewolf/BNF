@@ -79,3 +79,19 @@ func (f *fakeTelegram) count() int {
 	defer f.mu.Unlock()
 	return len(f.sent)
 }
+
+func TestPartyRule(t *testing.T) {
+	for _, c := range []struct {
+		out      string
+		me, them int
+		want     string
+	}{
+		{"win", 13, 4, "win_big"}, {"win", 13, 11, "win_close"}, {"win", 13, 8, "win"}, {"win", 16, 13, "win_ot"},
+		{"loss", 3, 13, "loss_big"}, {"loss", 11, 13, "loss_close"}, {"loss", 8, 13, "loss"}, {"loss", 14, 16, "loss_ot"},
+		{"tie", 12, 12, "tie"},
+	} {
+		if got := partyRule(c.out, c.me, c.them); got != c.want {
+			t.Errorf("%s %d–%d: %s, queria %s", c.out, c.me, c.them, got, c.want)
+		}
+	}
+}

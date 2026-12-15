@@ -3,66 +3,15 @@ package bot
 import (
 	"hash/fnv"
 	"strings"
+
+	"github.com/Zuzawerewolf/BNF/internal/frases"
 )
 
-// Frases dos avisos. {n} é o nome do jogador, {m} o mapa, {x} um número.
-// Métrica do Leetify aparece sempre com o nome original.
+// As frases dos avisos saem de internal/frases (frases.json). {n} é o nome do
+// jogador, {m} o mapa, {x} um número. Métrica do Leetify aparece com o nome original.
 
-var (
-	memeLossStreak = []string{
-		"{n} vem de {x} derrotas seguidas.",
-		"{n} emendou {x} derrotas seguidas.",
-	}
-	memeWinStreak = []string{
-		"{n} está com {x} vitórias seguidas.",
-		"{x} vitórias seguidas de {n}",
-	}
-	memeAce = []string{
-		"ACE do {n} na {m}",
-		"{n} fez ACE na {m}.",
-	}
-	memeBomb = []string{
-		"{n} fez {x} kills na {m}.",
-		"{x} kills do {n} na {m}.",
-	}
-	memePremierUp = []string{
-		"{n} passou de {x} no Premier.",
-		"{n} chegou aos {x} no Premier",
-	}
-	// Avisos de party. {who} são os nomes, {map} o mapa, {score} o placar e {top} quem carregou.
-	partyWin = []string{
-		"{who} jogaram juntos na {map} e ganharam {score}. GG! Quem carregou: {top}.",
-		"Vitória da matilha na {map}: {who}, {score}. {top} carregou o time.",
-		"{who} amassaram na {map}, {score}. Rapaz… que isso! MVP: {top}.",
-		"GG WP! {who} venceram na {map} por {score}. Destaque: {top}.",
-		"É ISSO, TRIBO! {who} ganharam na {map}, {score}. {top} no comando.",
-		"Bom demais! {who} fecharam a {map} em {score}. {top} jogou muito.",
-	}
-	partyWinOT = []string{
-		"Vitória sofrida no OT: {who} ganharam na {map}, {score}. Coração na mão. {top} segurou.",
-		"Foi pro overtime e deu bom! {who} fecharam a {map} em {score}. GG, {top}!",
-		"Que isso! {who} venceram no OT da {map}, {score}. {top} decidiu.",
-	}
-	partyLoss = []string{
-		"{who} jogaram juntos e perderam na {map}, {score}. Faz parte, bora pra próxima",
-		"Não deu na {map}: {who} perderam {score}. GG, a próxima é nossa.",
-		"Derrota na {map}, {score}. {who}, respira e volta pra fila.",
-		"{who} caíram na {map}, {score}. Rapaz… acontece. GG.",
-		"GG na {map}, {score} pra eles. {who}, bora de novo que essa não conta.",
-	}
-	partyLossOT = []string{
-		"Perderam no OT na {map}, {score}. Doeu. {who}, a próxima vem.",
-		"Morreu na praia: {who} perderam no overtime da {map}, {score}.",
-		"Foi pro OT e não deu: {who} perderam a {map}, {score}. GG mesmo assim.",
-	}
-	partyTie = []string{
-		"{who} empataram na {map}, {score}. Ninguém sai feliz.",
-		"Empate na {map}, {score}. {who} vão tirar a dúvida na próxima.",
-	}
-	memePodium = []string{
-		"{n} entrou no pódio da Nota do Grupo.",
-	}
-)
+// phrase sorteia uma frase da regra, estável para a mesma chave, já escapada para HTML.
+func phrase(rule, key string) string { return esc(frases.Gen(rule, key)) }
 
 // pick escolhe uma frase de forma estável para a mesma chave, para os testes e para não repetir em sequência.
 func pick(list []string, key string) string {

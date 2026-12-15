@@ -1,0 +1,129 @@
+{
+  "matilha": [
+    "a matilha",
+    "os lobos",
+    "a alcateia",
+    "o bando"
+  ],
+  "uivo": [
+    "AWOOO",
+    "Auuuu",
+    "AUUUUUU"
+  ],
+  "hype": [
+    "É ISSO, TRIBO!",
+    "Rapaz… que isso!",
+    "GG WP!",
+    "Sem conversa.",
+    "Bom demais."
+  ],
+  "furry_loss": [
+    "o rabo entre as pernas",
+    "a orelhinha baixa",
+    "o focinho no chão",
+    "o pelo todo arrepiado",
+    "a coleira apertada"
+  ],
+  "cs_loss": [
+    "faltou 1 bala de deagle em cada",
+    "compraram MP9 achando que era AWP",
+    "a smoke abriu pro lado errado",
+    "foi eco atrás de eco",
+    "o kit de defuse ficou na loja",
+    "rodaram pro B e esqueceram do A",
+    "a flash cegou mais a gente que eles"
+  ],
+  "cs_win": [
+    "na base de 1 bala só de deagle em cada",
+    "no rush B sem freio",
+    "com smoke, flash e entrada limpa",
+    "no eco que virou force e no force que virou vitória",
+    "segurando o meio como se fosse osso"
+  ],
+  "consolo": [
+    "Manda uma que tá do lucas1 e bora de novo.",
+    "Água, ração e próxima fila.",
+    "Respira, lambe a pata e volta.",
+    "Amanhã a matilha caça de novo.",
+    "Desliga o PC e vai dar uma volta no quarteirão."
+  ],
+  "win": [
+    "#uivo#! {who} amassaram na {map}, {score}. {top} carregou #matilha# nas costas.",
+    "#hype# {who} ganharam na {map} por {score}. Quem puxou o bando: {top}.",
+    "Vitória da matilha na {map}, {score}. {who} jogaram #cs_win#. Destaque: {top}.",
+    "{who} fecharam a {map} em {score}. {top} farejou cada canto do mapa.",
+    "{who} ganharam na {map}, {score}, #cs_win#. {top} uivou mais alto.",
+    "A tribo pode comemorar: {who} levaram a {map}, {score}. {top} jogou de lobo alfa."
+  ],
+  "win_big": [
+    "Atropelo na {map}: {score}. {who} nem deixaram o adversário sentar na cadeira. {top} caçou todo mundo.",
+    "{score} na {map}. Foi caçada, não partida. #uivo#! {top} comandou.",
+    "O time do outro lado vai dormir de luz acesa: {who} fizeram {score} na {map}. {top} não perdoou ninguém.",
+    "{who} passaram o rodo na {map}: {score}. #hype# {top} saiu com o focinho sujo."
+  ],
+  "win_ot": [
+    "Coração na boca e vitória no OT: {who}, {score} na {map}. {top} segurou a coleira.",
+    "Foi pro overtime e #matilha# não soltou o osso. {who} ganharam a {map}, {score}. {top} decidiu.",
+    "Precisou de overtime, mas veio: {who} ganharam a {map}, {score}. #uivo#! {top} não tremeu."
+  ],
+  "win_close": [
+    "Ganharam no detalhe: {who}, {score} na {map}. Unha roída, rabo abanando. {top} fez a diferença.",
+    "{score} na {map}, apertado do começo ao fim, e {who} levaram. {top} no comando.",
+    "Suado: {who} ganharam a {map} por {score}. {top} segurou quando apertou."
+  ],
+  "loss": [
+    "{who} perderam na {map}, {score}. #cs_loss.cap#. {top} ainda tentou.",
+    "Derrota na {map}, {score}. {who} voltam com #furry_loss#. #consolo#",
+    "Não deu: {score} na {map}. {who}, #cs_loss#. #consolo#",
+    "{score} na {map} e {who} voltam pra casinha. #consolo#"
+  ],
+  "loss_big": [
+    "Atropelados na {map}: {score}. {who} saem com #furry_loss#. {bottom} ainda tá procurando o mouse.",
+    "{score} na {map}. Isso não foi partida, foi banho no pet shop. #consolo#",
+    "Tomaram {score} na {map}. {who}, hoje a ração é só água. {top} foi o único que mordeu.",
+    "{score} na {map}. {who} viraram brinquedo de morder. {bottom}, a gente conversa depois."
+  ],
+  "loss_ot": [
+    "Morreu na praia no OT: {who} perderam a {map}, {score}, e voltam com #furry_loss#.",
+    "Overtime e nada: {score} na {map}. {who}, #cs_loss#. {top} lutou até o fim.",
+    "Perderam no OT da {map}, {score}. {who}, faltou 1 bala de deagle em cada. #consolo#"
+  ],
+  "loss_close": [
+    "Perderam no detalhe: {score} na {map}. {who}, #cs_loss#. Dói mais assim.",
+    "{score} na {map}. Faltou um round, faltou uma bala. {who} saem com #furry_loss#."
+  ],
+  "tie": [
+    "{who} empataram na {map}, {score}. Ninguém abana o rabo hoje.",
+    "Empate na {map}, {score}. {who} vão farejar o desempate na próxima.",
+    "{score} na {map}. {who} empataram, e empate não enche a tigela."
+  ],
+  "loss_streak": [
+    "{n} vem de {x} derrotas seguidas e anda com #furry_loss#.",
+    "{x} derrotas seguidas de {n}. Alguém joga um osso pra esse lobo.",
+    "{n} emendou {x} derrotas. Tá precisando de um banho de sal grosso."
+  ],
+  "win_streak": [
+    "{n} está com {x} vitórias seguidas. #uivo#!",
+    "{x} vitórias seguidas de {n}. Lobo solto na fila.",
+    "{n} emendou {x} vitórias. #hype#"
+  ],
+  "ace": [
+    "ACE do {n} na {m}. 1 bala só em cada?",
+    "{n} fez ACE na {m}. #uivo#!",
+    "{n} limpou a {m} sozinho: ACE.",
+    "{n} passou o rodo na {m}: ACE. 1 bala só de deagle em cada?",
+    "ACE do {n} na {m}. #hype#"
+  ],
+  "bomb": [
+    "{n} fez {x} kills na {m}.",
+    "{x} kills do {n} na {m}. Caçada completa."
+  ],
+  "premier_up": [
+    "{n} passou de {x} no Premier.",
+    "{n} chegou aos {x} no Premier. #uivo#!"
+  ],
+  "podium": [
+    "{n} entrou no pódio da Nota do Grupo.",
+    "{n} subiu no pódio da Nota do Grupo. Abana esse rabo."
+  ]
+}

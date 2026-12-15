@@ -179,7 +179,7 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 			if old, ok := s.Premier[p.ID]; ok && cur/1000 > old/1000 && cur >= 5000 {
 				mark := (cur / 1000) * 1000
 				key := fmt.Sprintf("prem:%s:%d", p.ID, mark)
-				emit(key, 3, fill(pick(memePremierUp, key), p.Name, "", web.FormatValue(float64(mark), stats.UnitPremier, 0))+link(p), 3*24*time.Hour)
+				emit(key, 3, fill(phrase("premier_up", key), p.Name, "", web.FormatValue(float64(mark), stats.UnitPremier, 0))+link(p), 3*24*time.Hour)
 			}
 			s.Premier[p.ID] = cur
 		}
@@ -189,10 +189,10 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 			switch n := p.Streak; {
 			case n >= 5 && (n == 5 || n == 7 || n%5 == 0):
 				key := fmt.Sprintf("ws:%s:%d:%s", p.ID, n, last)
-				emit(key, 3, fill(pick(memeWinStreak, key), p.Name, "", fmt.Sprint(n))+link(p), 0)
+				emit(key, 3, fill(phrase("win_streak", key), p.Name, "", fmt.Sprint(n))+link(p), 0)
 			case n <= -5 && (n == -5 || n == -7 || n%5 == 0):
 				key := fmt.Sprintf("ls:%s:%d:%s", p.ID, -n, last)
-				emit(key, 4, fill(pick(memeLossStreak, key), p.Name, "", fmt.Sprint(-n))+link(p), 0)
+				emit(key, 4, fill(phrase("loss_streak", key), p.Name, "", fmt.Sprint(-n))+link(p), 0)
 			}
 		}
 	}
@@ -204,7 +204,7 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 				if !contains(s.Podium, id) && id != r.Entries[0].ID {
 					who = v.ByID[id]
 					key := "podium:" + id
-					emit(key, 3, fill(pick(memePodium, key), v.ByID[id].Name, "", "")+link(v.ByID[id]), 24*time.Hour)
+					emit(key, 3, fill(phrase("podium", key), v.ByID[id].Name, "", "")+link(v.ByID[id]), 24*time.Hour)
 				}
 			}
 		}
@@ -255,10 +255,10 @@ func DiffCom(v *stats.View, s *State, now time.Time, site string, cfg party.Conf
 			who = p
 			if fp.Multi5k > 0 {
 				key := "ace:" + it.MatchID + ":" + fp.ID
-				emit(key, 1, fill(pick(memeAce, key), p.Name, web.MapName(it.Map), "")+link(p), 0)
+				emit(key, 1, fill(phrase("ace", key), p.Name, web.MapName(it.Map), "")+link(p), 0)
 			} else if fp.Kills >= 30 {
 				key := "bomb:" + it.MatchID + ":" + fp.ID
-				emit(key, 2, fill(pick(memeBomb, key), p.Name, web.MapName(it.Map), fmt.Sprint(fp.Kills))+link(p), 0)
+				emit(key, 2, fill(phrase("bomb", key), p.Name, web.MapName(it.Map), fmt.Sprint(fp.Kills))+link(p), 0)
 			}
 		}
 		party(it)
@@ -294,24 +294,17 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		p := v.ByID[it.Players[0].ID]
 		top = linha{nome: p.Name, kills: it.Players[0].Kills, deaths: it.Players[0].Deaths}
 	}
-	ot := it.MyScore+it.TheirScore > 24
-	list := partyTie
-	switch {
-	case it.Outcome == "win" && ot:
-		list = partyWinOT
-	case it.Outcome == "win":
-		list = partyWin
-	case it.Outcome == "loss" && ot:
-		list = partyLossOT
-	case it.Outcome == "loss":
-		list = partyLoss
+	bottom, ok := piorLinha(linhasDaMatilha(v, it))
+	if !ok {
+		bottom = top
 	}
 	line := strings.NewReplacer(
 		"{who}", who,
 		"{map}", esc(web.MapName(it.Map)),
 		"{score}", fmt.Sprintf("%d a %d", it.MyScore, it.TheirScore),
 		"{top}", fmt.Sprintf("<b>%s</b> (%d/%d)", esc(top.nome), top.kills, top.deaths),
-	).Replace(pick(list, it.MatchID))
+		"{bottom}", "<b>"+esc(bottom.nome)+"</b>",
+	).Replace(phrase(partyRule(it.Outcome, it.MyScore, it.TheirScore), it.MatchID))
 	if destaques {
 		if extra := textoDestaque(v, it); extra != "" {
 			line += "\n" + extra
@@ -326,6 +319,47 @@ func partyText(v *stats.View, it stats.FeedItem, site string, destaques bool) st
 		line += fmt.Sprintf("\n<a href=\"%s/partida/%s\">Ver a partida</a> · <a href=\"https://leetify.com/app/match-details/%s\">Leetify</a>", site, url.PathEscape(it.MatchID), url.PathEscape(it.MatchID))
 	}
 	return line
+}
+
+// partyRule escolhe o tom da frase pelo placar: atropelo (7+ rounds), no detalhe
+// (até 2), overtime ou normal. Derrota não sai feliz.
+func partyRule(outcome string, mine, theirs int) string {
+	base := "tie"
+	switch outcome {
+	case "win":
+		base = "win"
+	case "loss":
+		base = "loss"
+	default:
+		return base
+	}
+	diff := mine - theirs
+	if diff < 0 {
+		diff = -diff
+	}
+	switch {
+	case mine+theirs > 24:
+		return base + "_ot"
+	case diff >= 7:
+		return base + "_big"
+	case diff <= 2:
+		return base + "_close"
+	}
+	return base
+}
+
+// piorLinha é quem fez menos na partida (menos kills, mais mortes), para a zoeira do atropelo.
+func piorLinha(xs []linha) (linha, bool) {
+	if len(xs) < 2 {
+		return linha{}, false
+	}
+	w := xs[0]
+	for _, x := range xs[1:] {
+		if x.kills-x.deaths < w.kills-w.deaths || (x.kills-x.deaths == w.kills-w.deaths && x.nome < w.nome) {
+			w = x
+		}
+	}
+	return w, true
 }
 
 // partyHold é o máximo que o aviso da partida espera a partida completa e a nota de Aim dos
