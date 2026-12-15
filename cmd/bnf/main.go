@@ -205,7 +205,8 @@ func run(log *slog.Logger, listen string) error {
 		}
 		b = &bot.Bot{TG: tg, StatePath: filepath.Join(dataDir, "bot.json"), Site: baseURL, Log: log.With("parte", "bot"),
 			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS")),
-			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav"), Cases: site.Cases, OnCases: site.Refresh}
+			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav"), Cases: site.Cases, OnCases: site.Refresh,
+			QuietFrom: 0, QuietTo: 8}
 		b.Init()
 		site.OnCase = b.NudgeCases
 	}

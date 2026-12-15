@@ -100,6 +100,9 @@ type Message struct {
 	Animation *File    `json:"animation"`
 	Document  *File    `json:"document"`
 	ReplyTo   *Message `json:"reply_to_message"`
+	// ThreadID é o tópico do fórum; IsTopic diz que a mensagem é de um tópico que não é o geral.
+	ThreadID int64 `json:"message_thread_id"`
+	IsTopic  bool  `json:"is_topic_message"`
 }
 
 // File é o pedaço comum de vídeo, documento e foto que a bot usa.
@@ -147,6 +150,14 @@ type User struct {
 }
 
 func (t *Telegram) call(ctx context.Context, method string, payload any, out any) error {
+	if th := threadOf(ctx); th != 0 && strings.HasPrefix(method, "send") {
+		// Tópico só existe em grupo; chat privado recusaria o campo.
+		if p, ok := payload.(map[string]any); ok {
+			if id, ok := p["chat_id"].(int64); ok && id < 0 {
+				p["message_thread_id"] = th
+			}
+		}
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -442,6 +453,9 @@ func (t *Telegram) SendPhotoFile(ctx context.Context, chatID int64, png []byte, 
 	w.WriteField("chat_id", strconv.FormatInt(chatID, 10))
 	w.WriteField("caption", caption)
 	w.WriteField("parse_mode", "HTML")
+	if th := threadOf(ctx); th != 0 && chatID < 0 {
+		w.WriteField("message_thread_id", strconv.FormatInt(th, 10))
+	}
 	if len(kb) > 0 && len(kb[0]) > 0 {
 		if js, err := json.Marshal(map[string]any{"inline_keyboard": kb[0]}); err == nil {
 			w.WriteField("reply_markup", string(js))

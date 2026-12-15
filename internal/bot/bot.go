@@ -41,6 +41,9 @@ type Bot struct {
 	Admins map[int64]bool
 	// Mixes guarda os mixes marcados no grupo. Sem ele o /mix fica desligado.
 	Mixes *mix.Store
+	// QuietFrom e QuietTo são as horas (Brasília) em que o tópico geral não recebe
+	// aviso automático. Iguais, não há silêncio.
+	QuietFrom, QuietTo int
 	// OnMix é chamado quando um mix muda, para o site se refazer.
 	OnMix func()
 	// TGPhotoDir guarda a foto do Telegram de quem entra no mix sem Steam ligada.
@@ -270,7 +273,12 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	cfg := party.Load(b.avisoPath())
 	events := DiffCom(v, b.state, now, b.Site, cfg)
 	weeks := b.claimWeek(v, now)
-	callChats, playing := b.claimMixCall(v, now)
+	var callChats []int64
+	var playing []*stats.Player
+	if !b.quiet(now) {
+		// Chamado de mix de madrugada não espera a manhã: ninguém vai jogar às 9h por causa dele.
+		callChats, playing = b.claimMixCall(v, now)
+	}
 	online := b.state.claimPlaying(v, now, cfg.AutoMin())
 	mStart, mEnd, monthly := b.claimMonthly(now)
 	bans := b.claimBans(v, now)
@@ -281,6 +289,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	b.saveState()
 	b.mu.Unlock()
 
+	b.flushHeld(ctx, now)
 	b.refreshAtos(ctx, v)
 	b.checkMixes(ctx, v, now)
 	b.remindMixes(ctx, now)
@@ -291,35 +300,36 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	if len(chats) == 0 {
 		return
 	}
+	fctx, feed := b.feed(ctx, chats)
 	if len(online) > 0 {
 		o := b.playingCall(online)
-		for _, id := range chats {
-			if slices.Contains(callChats, id) {
+		for _, id := range feed {
+			if slices.Contains(callChats, id) && threadOf(fctx) == 0 {
 				// O chamado do mix já disse quem está no jogo.
 				continue
 			}
-			b.sendOut(ctx, id, o, 0)
+			b.sendOut(fctx, id, o, 0)
 		}
 	}
 	for _, text := range bans {
-		for _, id := range chats {
-			b.send(ctx, id, text, 0)
+		for _, id := range feed {
+			b.send(fctx, id, text, 0)
 		}
 	}
 	if monthly {
 		for _, id := range chats {
 			if id < 0 {
-				b.sendMonthly(ctx, id, v, mStart, mEnd, "")
+				b.sendMonthly(WithThread(ctx, 0), id, v, mStart, mEnd, "")
 			}
 		}
 	}
 	if len(events) > 0 {
-		b.sendEvents(ctx, chats, events)
+		b.sendEvents(fctx, feed, events)
 	}
-	b.jogadasAtrasadas(ctx, v, now, chats)
+	b.jogadasAtrasadas(fctx, v, now, feed)
 	for _, week := range weeks {
 		for _, id := range chats {
-			b.sendOut(ctx, id, week, 0)
+			b.postMain(ctx, id, week, now)
 		}
 	}
 }
@@ -559,10 +569,31 @@ func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float
 	for _, id := range chats {
 		b.sendOut(ctx, id, Out{Text: legenda, Video: raw}, msgs[fmt.Sprint(id)])
 	}
+	// Jogada insana também sai no tópico geral, uma por partida, quando os avisos têm tópico próprio.
+	main := ""
+	b.mu.Lock()
+	abalo := b.state.Abalo
+	already := b.state.Jogadas[match].Main != ""
+	chatsAll := make([]int64, 0, len(b.state.Chats))
+	for id := range b.state.Chats {
+		chatsAll = append(chatsAll, id)
+	}
+	b.mu.Unlock()
+	if abalo != nil && !already && insana(title, play) {
+		for _, id := range chatsAll {
+			if id < 0 {
+				b.postMain(ctx, id, Out{Text: legenda, Video: raw}, time.Now())
+			}
+		}
+		main = clipID
+	}
 	b.mu.Lock()
 	j = b.state.Jogadas[match]
 	j.Clip = clipID
 	j.Play = play
+	if main != "" {
+		j.Main = main
+	}
 	if j.At == 0 {
 		j.At = time.Now().Unix()
 	}
@@ -671,6 +702,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	case "mensal":
 		b.cmdMensal(ctx, m, arg, v)
+		return
+	case "abalo":
+		b.cmdAbalo(ctx, m, arg)
 		return
 	case "novidades":
 		b.cmdNovidades(ctx, m)

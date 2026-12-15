@@ -40,6 +40,10 @@ type State struct {
 	// Fica preenchido enquanto a sessão dura, para o aviso sair uma vez só.
 	Online   []string `json:"online,omitempty"`
 	OnlineAt int64    `json:"online_at,omitempty"`
+	// Abalo é o tópico que recebe os avisos comuns. Vazio, tudo sai no geral.
+	Abalo *Dest `json:"abalo,omitempty"`
+	// Held são os avisos do geral guardados durante a madrugada.
+	Held []heldOut `json:"held,omitempty"`
 }
 
 // jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.
@@ -48,6 +52,8 @@ type jogadaPost struct {
 	Msgs map[string]int64 `json:"msgs,omitempty"`
 	Clip string           `json:"clip,omitempty"`
 	Play float64          `json:"play,omitempty"`
+	// Main é o clipe que já foi para o tópico geral por ser jogada insana.
+	Main string `json:"main,omitempty"`
 }
 
 func NewState() *State {
