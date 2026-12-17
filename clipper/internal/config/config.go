@@ -41,6 +41,11 @@ type Config struct {
 	// 1 quando está livre. Em uso, nada é gravado. Vazio: sempre livre.
 	Busy []string `json:"busy"`
 
+	// Download é como a demo chega: "gc" (padrão; conta própria no Game Coordinator e download
+	// do replay da Valve) ou "cs2" (o próprio CS2 baixa com csgo_download_match, na conta da
+	// Steam logada na máquina, sem precisar do login do gc).
+	Download string `json:"download"`
+
 	GC struct {
 		Cmd       []string `json:"cmd"`        // ["node", "/opt/bnf-clipper/gc/resolve.js"]
 		TokenFile string   `json:"token_file"` // refresh token da conta do gravador
@@ -165,6 +170,9 @@ func (c Config) Check() error {
 	}
 	if c.Director.Style != "" && c.Director.Style != "pov" && c.Director.Style != "cine" {
 		errs = append(errs, `director.style precisa ser "pov" ou "cine"`)
+	}
+	if c.Download != "" && c.Download != "gc" && c.Download != "cs2" {
+		errs = append(errs, `download precisa ser "gc" ou "cs2"`)
 	}
 	switch c.Record.Mode {
 	case "", "screen":

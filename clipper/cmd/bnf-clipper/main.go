@@ -30,6 +30,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/clipper/internal/bnfapi"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/config"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/console"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/cs2dl"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/demo"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
@@ -42,7 +43,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "uso: bnf-clipper run|check|demo|record|example [-config arquivo] [demo.dem]")
+	fmt.Fprintln(os.Stderr, "uso: bnf-clipper run|check|demo|record|baixar|example [-config arquivo] [demo.dem | CSGO-código]")
 	os.Exit(2)
 }
 
@@ -89,6 +90,16 @@ func main() {
 			usage()
 		}
 		err = showDemo(cfg, fs.Arg(0), *script)
+	case "baixar":
+		if fs.NArg() != 1 {
+			usage()
+		}
+		code := fs.Arg(0)
+		dst := filepath.Join(cfg.Work, "demos", code+".dem")
+		dl := &cs2dl.Downloader{CSGODir: cfg.CS2.CSGODir, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display, Netcon: cfg.CS2.Netcon, Log: log.Printf}
+		if err = dl.Get(ctx, code, dst); err == nil {
+			fmt.Println(dst)
+		}
 	case "record":
 		if fs.NArg() != 1 {
 			usage()
@@ -252,6 +263,11 @@ func run(ctx context.Context, cfg config.Config) error {
 		Poll:    cfg.Poll.Duration,
 		Log:     log.Printf,
 	}
+	if cfg.Download == "cs2" {
+		dl := &cs2dl.Downloader{CSGODir: cfg.CS2.CSGODir, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
+			Netcon: cfg.CS2.Netcon, Log: log.Printf, Closed: func() { cs2Closed.Store(time.Now().Unix()) }}
+		r.Get = dl.Get
+	}
 	if len(cfg.Busy) > 0 {
 		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy) }
 	}
@@ -269,6 +285,20 @@ func run(ctx context.Context, cfg config.Config) error {
 // SDL, zera o tempo parado do X enquanto está aberto; sem isso o portão acharia que tem gente no
 // PC logo depois de cada gravação. Vai para o comando de busy em BNF_CS2_FECHADO.
 var cs2Closed atomic.Int64
+
+// checkGC confere o token e o login da conta do gravador no Game Coordinator.
+func checkGC(ctx context.Context, cfg config.Config, say func(bool, string, ...any)) {
+	st, err := os.Stat(cfg.GC.TokenFile)
+	say(err == nil && st.Mode().Perm()&0o077 == 0, "token do GC em %s (precisa existir com permissão 600) %v", cfg.GC.TokenFile, errOr(err))
+	if err != nil {
+		return
+	}
+	res := newResolver(cfg)
+	_, err = res.Resolve(ctx, "CSGO-ab3Uz-Z2V5B-K3Y5M-vOhUu-5j5BP") // código qualquer: só testa o login no GC
+	res.Close()
+	good := err == nil || errors.Is(err, gc.ErrNoDemo) || (err != nil && !isLoginErr(err))
+	say(good, "game coordinator %v", errOr(err))
+}
 
 // busy roda o comando de cfg.busy: sai 0 com o motivo na saída quando a máquina está em uso, 1
 // quando está livre. Qualquer outra coisa (não achou, travou) conta como em uso, por segurança.
@@ -333,14 +363,10 @@ func check(ctx context.Context, cfg config.Config) error {
 	}
 	_, err = os.Stat(filepath.Join(cfg.CS2.CSGODir, "cfg", "bnf_clipper.cfg"))
 	say(err == nil, "cfg do gravador em %s/cfg %v", cfg.CS2.CSGODir, errOr(err))
-	st, err := os.Stat(cfg.GC.TokenFile)
-	say(err == nil && st.Mode().Perm()&0o077 == 0, "token do GC em %s (precisa existir com permissão 600) %v", cfg.GC.TokenFile, errOr(err))
-	if err == nil {
-		res := newResolver(cfg)
-		_, err := res.Resolve(ctx, "CSGO-ab3Uz-Z2V5B-K3Y5M-vOhUu-5j5BP") // código qualquer: só testa o login no GC
-		res.Close()
-		good := err == nil || errors.Is(err, gc.ErrNoDemo) || (err != nil && !isLoginErr(err))
-		say(good, "game coordinator %v", errOr(err))
+	if cfg.Download == "cs2" {
+		say(true, "demos baixadas pelo próprio CS2 (csgo_download_match), sem o login do GC")
+	} else {
+		checkGC(ctx, cfg, say)
 	}
 	if !ok {
 		return errors.New("alguma coisa falhou")
