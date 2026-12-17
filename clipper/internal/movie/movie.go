@@ -366,7 +366,7 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
 		vf = "colorchannelmixer=rr=0:rb=1:br=1:bb=0," + vf
 	}
 	args = append(args, "-vf", vf, "-r", strconv.Itoa(mv.fps()),
-		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0")
+		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M")
 	if wav != "" {
 		args = append(args, "-c:a", "aac", "-b:a", "192k", "-shortest")
 	}

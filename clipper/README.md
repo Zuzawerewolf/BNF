@@ -52,6 +52,30 @@ Para abrir o CS2 sem passar pela janela "Processando sombreadores da Vulkan" da 
 
 Cada lance gravado passa por uma conferência. Se o vídeo ficar 60% ou mais parado (aviso de erro, tela preta ou loading), ele não vai para o site, e o gravador salva um print da tela em `work/debug`. Também fica salvo um print de como a tela estava logo depois de carregar a demo (`debug/demo-carregada.jpg`).
 
+## Quadro a quadro (`record.mode: "movie"`)
+
+Em vez de capturar a tela em tempo real, o CS2 renderiza e salva cada quadro, e o vídeo sai liso, com o som certo e sem nada do que estiver por cima da janela. O caminho é o plugin do [CS Demo Manager](https://github.com/akiver/cs-demo-manager) (licença MIT), que o [cs2-highlight-maker](https://github.com/Ary-x86/cs2-highlight-maker) já usa no Linux:
+
+1. O gravador copia o `libserver.so` do plugin para `game/csgo/csdm/bin/linuxsteamrt64/` e põe `Game csgo/csdm` antes de `Game csgo` no `gameinfo.gi`. O jogo carrega o plugin no lugar do próprio `libserver.so`, e o plugin repassa tudo para o original. O plugin volta o `gameinfo.gi` do backup assim que carrega, e o gravador apaga a pasta `csdm` no fim.
+2. Ao lado da demo vai um `<demo>.json` com ações por tick. Para cada lance:
+   - pula para 1 s antes do lance e trava o `host_framerate`;
+   - pausa uns ticks antes do começo;
+   - `spec_mode 1` e `spec_player <EntityID da pessoa>`;
+   - `startmovie <nome> jpg wav` no começo e `endmovie` no fim.
+
+   O último lance termina com `quit`.
+3. O CS2 abre com `-insecure` e `+playdemo`. Todos os lances da demo saem numa sessão só. Os quadros caem em `work/movie/frames`, e o ffmpeg junta cada lance num mp4 com NVENC.
+
+Para instalar o plugin, baixe o `static/cs2/libserver.so` de uma versão do CS Demo Manager para `work/csdm/libserver.so` (ou aponte `record.movie.plugin`):
+
+```bash
+gh api -H "Accept: application/vnd.github.raw" "repos/akiver/cs-demo-manager/contents/static/cs2/libserver.so?ref=v3.21.1" > ~/.local/share/bnf-clipper/csdm/libserver.so
+```
+
+Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` não mostra "Hooked FrameStageNotify" em 4 min. Aí é só baixar o `libserver.so` de uma versão mais nova do CS Demo Manager.
+
+Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.swap_rb: true` destroca no ffmpeg; o outro jeito é usar CMAA2 no lugar do MSAA nas configurações de vídeo do CS2.
+
 ## Máquina
 
 - **Usuário e tela.** Linux com X11 (Xorg) e o driver da NVIDIA. Crie um usuário `gravador` com login automático numa sessão gráfica leve, como Openbox ou XFCE. A Steam e o CS2 rodam nessa sessão.
