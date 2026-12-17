@@ -64,7 +64,18 @@ type Runner struct {
 	Parse func(path string, pack map[string]bool) (highlight.Match, error)
 	Log   func(format string, args ...any)
 	Now   func() time.Time
+	// Busy diz se a tela está em uso por outra coisa (Sunshine, jogo, alguém no PC) e o motivo.
+	// Enquanto estiver, nada é gravado e as partidas esperam na fila. Nil: sempre livre.
+	Busy func(ctx context.Context) (bool, string)
+	// Release é chamado quando o gravador larga a tela (fila vazia ou máquina em uso) depois de
+	// ter gravado, para fechar o jogo. Nil: o jogo fica aberto.
+	Release func()
+
+	wasBusy bool
 }
+
+// ErrBusy: a máquina ficou em uso no meio da partida. Ela volta para a fila sem contar tentativa.
+var ErrBusy = errors.New("máquina em uso")
 
 func (r *Runner) logf(format string, args ...any) {
 	if r.Log != nil {
@@ -90,22 +101,49 @@ func (r *Runner) Run(ctx context.Context) error {
 		if err != nil {
 			r.logf("buscando partidas: %v", err)
 		}
-		for ctx.Err() == nil {
-			job, ok := r.State.Ready(r.now())
-			if !ok {
-				break
-			}
-			if pack == nil {
-				break // sem a matilha não dá para saber de quem gravar
-			}
-			r.Process(ctx, job, pack)
-		}
+		r.Drain(ctx, pack)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(poll):
 		}
 	}
+}
+
+// Drain grava a fila enquanto a máquina estiver livre e, se gravou algo, larga a tela no fim.
+func (r *Runner) Drain(ctx context.Context, pack map[string]string) {
+	used := false
+	for ctx.Err() == nil {
+		if _, ok := r.State.Ready(r.now()); !ok || pack == nil {
+			break // fila vazia, ou sem a matilha não dá para saber de quem gravar
+		}
+		if r.busy(ctx) {
+			break
+		}
+		job, _ := r.State.Ready(r.now())
+		used = true
+		if errors.Is(r.Process(ctx, job, pack), ErrBusy) {
+			break
+		}
+	}
+	if used && r.Release != nil {
+		r.Release()
+	}
+}
+
+// busy pergunta se a máquina está em uso e avisa no log só quando isso muda.
+func (r *Runner) busy(ctx context.Context) bool {
+	if r.Busy == nil {
+		return false
+	}
+	b, why := r.Busy(ctx)
+	if b && !r.wasBusy {
+		r.logf("máquina em uso (%s): gravação em espera, %d na fila", why, r.State.Len())
+	} else if !b && r.wasBusy {
+		r.logf("máquina livre, voltando a gravar")
+	}
+	r.wasBusy = b
+	return b
 }
 
 // Discover pergunta à Steam se cada pessoa com código cadastrado jogou partida nova, põe na fila
@@ -157,13 +195,15 @@ func (r *Runner) Discover(ctx context.Context) (map[string]string, error) {
 	return pack, nil
 }
 
-// Process grava uma partida da fila.
-func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) {
+// Process grava uma partida da fila e devolve o erro (já tratado na fila).
+func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) error {
 	err := r.process(ctx, job, pack)
 	switch {
 	case err == nil:
 		r.State.Finish(job.Code, r.now())
 	case ctx.Err() != nil:
+	case errors.Is(err, ErrBusy):
+		// Os lances já mandados ficam marcados; os outros saem quando a máquina ficar livre.
 	case errors.Is(err, gc.ErrNoDemo), errors.Is(err, demo.ErrGone) && job.Tries >= 2:
 		r.logf("%s: sem demo, pulando: %v", job.Code, err)
 		r.State.Finish(job.Code, r.now())
@@ -179,6 +219,7 @@ func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) {
 			r.logf("%s: %v (tento de novo mais tarde)", job.Code, err)
 		}
 	}
+	return err
 }
 
 func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) error {
@@ -229,6 +270,10 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 	if len(todo) == 0 {
 		return nil
 	}
+	// O download e a leitura podem ter levado minutos: confere de novo antes de tomar a tela.
+	if r.busy(ctx) {
+		return ErrBusy
+	}
 	if err := r.Studio.Load(ctx, path, matchID); err != nil {
 		return fmt.Errorf("abrindo a demo no jogo: %w", err)
 	}
@@ -237,7 +282,10 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 		return err
 	}
 	var failed error
-	for _, mo := range todo {
+	for i, mo := range todo {
+		if i > 0 && r.busy(ctx) {
+			return ErrBusy
+		}
 		key := mo.Key(matchID)
 		out := filepath.Join(clips, safeName.ReplaceAllString(key, "_")+".mp4")
 		if err := r.Studio.Record(ctx, m, mo, clips, out); err != nil {

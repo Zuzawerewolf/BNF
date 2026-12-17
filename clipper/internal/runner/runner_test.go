@@ -204,3 +204,51 @@ func TestStateUnreadable(t *testing.T) {
 		t.Fatal("não guardou o estado ilegível")
 	}
 }
+
+func TestRunnerWaitsWhileBusy(t *testing.T) {
+	dir := t.TempDir()
+	st, err := OpenState(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, stu := &site{}, &studio{}
+	inUse, released := true, 0
+	r := &Runner{Site: s, Steam: steam{}, GC: resolver{}, Fetch: &fetcher{}, Studio: stu, State: st, Work: dir, Parse: parse,
+		Busy:    func(context.Context) (bool, string) { return inUse, "Sunshine" },
+		Release: func() { released++ }}
+	ctx := context.Background()
+	pack, err := r.Discover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r.Drain(ctx, pack)
+	if stu.loaded != 0 || st.Len() != 2 || released != 0 {
+		t.Fatalf("em uso: abriu %d, fila %d, largou %d", stu.loaded, st.Len(), released)
+	}
+	for _, j := range st.Queue {
+		if j.Tries != 0 {
+			t.Fatalf("em uso não devia contar tentativa: %+v", j)
+		}
+	}
+
+	// Fica em uso entre o começo da partida e o jogo abrir: volta para a fila sem tentativa.
+	calls := 0
+	r.Busy = func(context.Context) (bool, string) { calls++; return calls > 1, "Sunshine" }
+	r.Drain(ctx, pack)
+	if stu.loaded != 0 || released != 1 {
+		t.Fatalf("no meio: abriu %d, largou %d", stu.loaded, released)
+	}
+	for _, j := range st.Queue {
+		if j.Tries != 0 {
+			t.Fatalf("em uso no meio não devia contar tentativa: %+v", j)
+		}
+	}
+
+	inUse = false
+	r.Busy = func(context.Context) (bool, string) { return inUse, "" }
+	r.Drain(ctx, pack)
+	if st.Len() != 0 || len(s.uploads) != 1 || released != 2 {
+		t.Fatalf("livre: fila %d, uploads %d, largou %d", st.Len(), len(s.uploads), released)
+	}
+}

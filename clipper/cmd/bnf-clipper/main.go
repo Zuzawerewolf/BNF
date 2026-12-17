@@ -147,20 +147,48 @@ func run(ctx context.Context, cfg config.Config) error {
 	}
 	res := newResolver(cfg)
 	defer res.Close()
+	stu := newStudio(cfg)
 	r := &runner.Runner{
 		Site:    bnfapi.New(cfg.Site, token),
 		Steam:   steamapi.New(key),
 		GC:      res,
 		Fetch:   &demo.Downloader{Log: log.Printf},
-		Studio:  newStudio(cfg),
+		Studio:  stu,
 		State:   st,
 		Work:    cfg.Work,
 		Options: cfg.Moments,
 		Poll:    cfg.Poll.Duration,
 		Log:     log.Printf,
 	}
+	if len(cfg.Busy) > 0 {
+		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy) }
+	}
+	if cfg.CS2.Close {
+		r.Release = stu.Game.Close
+	}
 	log.Printf("rodando: %s, %d partidas na fila", cfg.Site, st.Len())
 	return r.Run(ctx)
+}
+
+// busy roda o comando de cfg.busy: sai 0 com o motivo na saída quando a máquina está em uso, 1
+// quando está livre. Qualquer outra coisa (não achou, travou) conta como em uso, por segurança.
+func busy(ctx context.Context, cmd []string) (bool, string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, cmd[0], cmd[1:]...).Output()
+	why := strings.TrimSpace(string(out))
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		if why == "" {
+			why = "sem motivo"
+		}
+		return true, why
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		return false, ""
+	default:
+		return true, fmt.Sprintf("%s falhou: %v", cmd[0], err)
+	}
 }
 
 func check(ctx context.Context, cfg config.Config) error {
@@ -190,6 +218,14 @@ func check(ctx context.Context, cfg config.Config) error {
 	if cfg.CS2.Console == "keybind" {
 		_, err := exec.LookPath("xdotool")
 		say(err == nil, "programa xdotool %v", errOr(err))
+	}
+	if len(cfg.Busy) > 0 {
+		b, why := busy(ctx, cfg.Busy)
+		state := "livre"
+		if b {
+			state = "em uso (" + why + "), grava quando liberar"
+		}
+		say(!strings.Contains(why, "falhou"), "máquina %s", state)
 	}
 	_, err = os.Stat(filepath.Join(cfg.CS2.CSGODir, "cfg", "bnf_clipper.cfg"))
 	say(err == nil, "cfg do gravador em %s/cfg %v", cfg.CS2.CSGODir, errOr(err))

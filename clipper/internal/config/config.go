@@ -37,6 +37,9 @@ type Config struct {
 	Site string   `json:"site"` // https://badnewsfurs.com.br
 	Work string   `json:"work"` // pasta de trabalho
 	Poll Duration `json:"poll"`
+	// Busy é um comando que sai 0 quando a máquina está em uso (Sunshine, jogo, alguém no PC) e
+	// 1 quando está livre. Em uso, nada é gravado. Vazio: sempre livre.
+	Busy []string `json:"busy"`
 
 	GC struct {
 		Cmd       []string `json:"cmd"`        // ["node", "/opt/bnf-clipper/gc/resolve.js"]
@@ -52,6 +55,8 @@ type Config struct {
 		Key      string   `json:"key"`
 		Boot     Duration `json:"boot"`
 		LoadWait Duration `json:"load_wait"`
+		// Close fecha o jogo quando o gravador larga a tela (fila vazia ou máquina em uso).
+		Close bool `json:"close"`
 	} `json:"cs2"`
 
 	Record struct {

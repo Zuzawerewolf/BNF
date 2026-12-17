@@ -37,7 +37,8 @@ type Game struct {
 	Display  string
 	Log      func(format string, args ...any)
 
-	con console.Console
+	con    console.Console
+	opened bool // fomos nós que abrimos o jogo (só então o Close fecha)
 }
 
 func (g *Game) logf(format string, args ...any) {
@@ -47,11 +48,7 @@ func (g *Game) logf(format string, args ...any) {
 }
 
 func (g *Game) running() bool {
-	name := g.Process
-	if name == "" {
-		name = "cs2"
-	}
-	return exec.Command("pgrep", "-x", name).Run() == nil
+	return exec.Command("pgrep", "-x", g.process()).Run() == nil
 }
 
 // Console abre o jogo se preciso e devolve o console.
@@ -69,6 +66,7 @@ func (g *Game) Console(ctx context.Context) (console.Console, error) {
 			return nil, fmt.Errorf("abrindo o CS2: %w", err)
 		}
 		go cmd.Wait() // o steam -applaunch volta logo; o jogo segue sozinho
+		g.opened = true
 		boot := g.Boot
 		if boot <= 0 {
 			boot = 60 * time.Second
@@ -91,6 +89,39 @@ func (g *Game) Drop() {
 		g.con.Close()
 		g.con = nil
 	}
+}
+
+// Close fecha o jogo, se foi o gravador que abriu, para devolver a tela: manda quit no console
+// e, se em 20 s ele não sair, termina o processo. Um CS2 aberto por outra pessoa fica.
+func (g *Game) Close() {
+	if !g.opened {
+		g.Drop()
+		return
+	}
+	g.opened = false
+	if !g.running() {
+		g.Drop()
+		return
+	}
+	g.logf("fechando o CS2")
+	if g.con != nil {
+		g.con.Send("quit")
+	}
+	g.Drop()
+	for range 20 {
+		if !g.running() {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	exec.Command("pkill", "-x", g.process()).Run()
+}
+
+func (g *Game) process() string {
+	if g.Process == "" {
+		return "cs2"
+	}
+	return g.Process
 }
 
 var safeName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
