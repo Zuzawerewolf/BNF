@@ -225,7 +225,16 @@ func TestParallelUploadsReserveBeforeWriting(t *testing.T) {
 			t.Fatal("o envio além do limite tinha que voltar antes de gravar")
 		}
 	}
-	if files, _ := os.ReadDir(filepath.Join(dir, "overwatch")); len(files) != PerUser {
+	// A vaga é reservada antes de o arquivo ser criado: as recusadas podem voltar antes de as
+	// reservadas abrirem o arquivo. Espera as reservadas chegarem lá; nunca podem passar disso.
+	var files []os.DirEntry
+	for wait := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		files, _ = os.ReadDir(filepath.Join(dir, "overwatch"))
+		if len(files) >= PerUser || time.Now().After(wait) {
+			break
+		}
+	}
+	if len(files) != PerUser {
 		t.Fatalf("só as vagas reservadas gravam: %d arquivos", len(files))
 	}
 	close(done)

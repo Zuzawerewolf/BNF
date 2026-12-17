@@ -23,6 +23,7 @@ import (
 	bnf "github.com/Zuzawerewolf/BNF"
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
 	"github.com/Zuzawerewolf/BNF/internal/bot"
+	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/faceit"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
@@ -196,6 +197,17 @@ func run(log *slog.Logger, listen string) error {
 		return err
 	}
 	site.Mixes = mixes
+	// Gravador de clipes: os códigos de partida ficam em DATA_DIR/demos.json, e a API dele só
+	// existe com CLIPPER_TOKEN (32 caracteres ou mais).
+	codes, err := clipper.Open(filepath.Join(dataDir, "demos.json"))
+	if err != nil {
+		log.Warn("demos.json ilegível, gravador sem códigos novos", "err", err)
+	}
+	site.Codes = codes
+	site.ClipperToken = os.Getenv("CLIPPER_TOKEN")
+	if site.ClipperToken != "" && len(site.ClipperToken) < web.ClipperTokenMin {
+		log.Warn("CLIPPER_TOKEN curto demais, API do gravador desligada", "minimo", web.ClipperTokenMin)
+	}
 	site.TGPhotoDir = filepath.Join(dataDir, "tgav")
 	// Overwatch: a demo sobe pelo formulário com o link da bot, então também só existe com ela.
 	if sub != nil {
@@ -220,6 +232,9 @@ func run(log *slog.Logger, listen string) error {
 			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav"), Cases: site.Cases, OnCases: site.Refresh,
 			QuietFrom: 0, QuietTo: 8}
 		b.Joined, b.Base, b.Steam = joined, list, sc
+		if len(site.ClipperToken) >= web.ClipperTokenMin {
+			b.Codes = codes
+		}
 		b.Init()
 		site.OnCase = b.NudgeCases
 	}

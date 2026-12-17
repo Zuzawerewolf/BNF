@@ -1,0 +1,11 @@
+{
+  "name": "bnf-clipper-gc",
+  "private": true,
+  "description": "Troca o código de partida do CS2 pelo link da demo, pelo Game Coordinator. Usado pelo bnf-clipper.",
+  "license": "AGPL-3.0",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "globaloffensive": "^3.3.0",
+    "steam-user": "^5.3.0"
+  }
+}

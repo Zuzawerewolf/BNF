@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/overwatch"
@@ -74,6 +75,10 @@ type Bot struct {
 	// Joined guarda quem entrou pelo /matilha; sem ele o comando fica desligado. Base é a lista
 	// do friends.json, para não repetir ninguém. Steam resolve o link de apelido e lê o nick.
 	// OnJoin é chamado quando alguém entra ou sai, para o site buscar a lista nova.
+	// Codes são os códigos de partida do gravador de clipes (/demos); sem ele o comando avisa
+	// que o gravador não está ligado.
+	Codes *clipper.Codes
+
 	Joined   *friends.Joined
 	Base     []friends.Friend
 	Steam    *steam.Client
@@ -162,6 +167,7 @@ var commands = []Command{
 	{"placar", "Placar do jogo do mix: /placar 13 9"},
 	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
 	{"matilha", "Entrar na matilha: /matilha link-da-steam"},
+	{"demos", "Clipes automáticos das suas partidas (no privado)"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -212,7 +218,7 @@ func (b *Bot) Run(ctx context.Context) {
 	}{
 		{"", commands},
 		{"all_private_chats", scopedCommands("assinar", "parar")},
-		{"all_group_chats", scopedCommands("eusou", "cheater")},
+		{"all_group_chats", scopedCommands("eusou", "cheater", "demos")},
 	} {
 		if err := b.TG.SetCommands(ctx, sc.cmds, sc.scope); err != nil {
 			b.Log.Warn("setMyCommands falhou", "scope", sc.scope, "err", err)
@@ -724,6 +730,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	case "placar":
 		b.cmdPlacar(ctx, m, arg)
 		return
+	case "demos":
+		b.cmdDemos(ctx, m, arg, v)
+		return
 	case "matilha", "entrar":
 		b.cmdMatilha(ctx, m, arg, v)
 		return
@@ -1059,7 +1068,8 @@ func helpText(site, username string) string {
 		sb.WriteString("• Em qualquer chat, escreve @" + username + " e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
 	}
 	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n")
-	sb.WriteString("• Não tá na matilha ainda? /matilha com o link do seu perfil da Steam te coloca, se você estiver no grupo.\n\n")
+	sb.WriteString("• Não tá na matilha ainda? /matilha com o link do seu perfil da Steam te coloca, se você estiver no grupo.\n")
+	sb.WriteString("• /demos no privado liga os clipes automáticos: o gravador da BNF pega a demo das suas partidas e grava os lances.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
 	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n")

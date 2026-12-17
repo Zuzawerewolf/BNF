@@ -819,8 +819,19 @@ func (d pageData) ClipKinds() []clipKind {
 		}
 	}
 	var out []clipKind
-	if len(d.Subs) > 0 && len(d.V.Clips) > 0 {
-		out = append(out, clipKind{ID: "enviado", Label: "Da galera", N: len(d.Subs)})
+	manual, auto := 0, 0
+	for _, c := range d.Subs {
+		if c.Auto() {
+			auto++
+		} else {
+			manual++
+		}
+	}
+	if manual > 0 && (len(d.V.Clips) > 0 || auto > 0) {
+		out = append(out, clipKind{ID: "enviado", Label: "Da galera", N: manual})
+	}
+	if auto > 0 && (len(d.V.Clips) > 0 || manual > 0) {
+		out = append(out, clipKind{ID: "bnf", Label: "Gravados pela BNF", N: auto})
 	}
 	for _, spec := range allstar.TagOrder {
 		if have[spec.ID] > 0 {

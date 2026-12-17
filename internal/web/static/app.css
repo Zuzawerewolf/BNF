@@ -4363,7 +4363,13 @@ td .mapcell img {
 .meme:popover-open {
   display: grid;
   justify-items: center;
+  /* Sobra de altura (o Safari mede a foto no tamanho original antes de encolher) não vai
+     para as linhas: sem isso o botão Fechar esticava até virar uma pílula alta. */
+  align-content: start;
   gap: var(--s3);
+}
+.meme .act {
+  align-self: start;
 }
 .meme::backdrop {
   background: rgb(10 14 22 / 0.72);
@@ -4378,7 +4384,10 @@ td .mapcell img {
 }
 /* Abertura do site: a foto maior, com título e subtítulo embaixo. */
 .meme.abertura {
-  max-width: min(92vw, 640px);
+  /* Largura definida, não só máxima: a foto (max-width: 100%) passa a ter onde se medir
+     antes da altura da caixa ser calculada. */
+  width: min(92vw, 640px);
+  max-width: none;
   text-align: center;
 }
 .meme.abertura:popover-open {

@@ -1,0 +1,188 @@
+package highlight
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+
+	dem "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/msg"
+)
+
+// TrackEvery é de quantos em quantos ticks a posição de quem é da matilha é guardada (8 ticks
+// a 64 por segundo são 8 amostras por segundo, o bastante para a câmera seguir).
+const TrackEvery = 8
+
+// Parse lê a demo inteira e devolve a partida. pack são os steam64 da matilha: só eles ganham
+// trilha de posição para a câmera. Demo cortada no fim (comum em demo baixada da Valve) vale
+// com o que foi lido.
+func Parse(r io.Reader, pack map[string]bool) (Match, error) {
+	p := dem.NewParser(r)
+	defer p.Close()
+	m := Match{Names: map[string]string{}, Side: map[int]map[string]string{}, Tracks: map[string][]Sample{}}
+	gs := p.GameState()
+
+	var cur *Round
+	live := func() bool { return gs.IsMatchStarted() && !gs.IsWarmupPeriod() }
+	type cand struct {
+		player string
+		vs     int
+		side   string
+	}
+	var clutch *cand
+	lastTrack := -TrackEvery
+
+	p.RegisterNetMessageHandler(func(info *msg.CSVCMsg_ServerInfo) {
+		if name := info.GetMapName(); name != "" {
+			m.Map = name
+		}
+	})
+	p.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
+		if !live() {
+			return
+		}
+		n := gs.TotalRoundsPlayed() + 1
+		m.Rounds = append(m.Rounds, Round{Num: n, StartTick: gs.IngameTick()})
+		cur = &m.Rounds[len(m.Rounds)-1]
+		clutch = nil
+		sides := map[string]string{}
+		for _, pl := range gs.Participants().Playing() {
+			if id := steamOf(pl); id != "" {
+				sides[id] = sideOf(pl.Team)
+				m.Names[id] = pl.Name
+			}
+		}
+		m.Side[n] = sides
+	})
+	p.RegisterEventHandler(func(e events.Kill) {
+		if !live() || cur == nil || e.Victim == nil {
+			return
+		}
+		k := Kill{Tick: gs.IngameTick(), Round: cur.Num, Victim: steamOf(e.Victim), Headshot: e.IsHeadshot,
+			Wallbang: e.IsWallBang(), NoScope: e.NoScope, Smoke: e.ThroughSmoke, Blind: e.AttackerBlind,
+			VictimPos: vec(e.Victim)}
+		if e.Weapon != nil {
+			k.Weapon = e.Weapon.String()
+		}
+		if e.Killer != nil {
+			k.Killer = steamOf(e.Killer)
+			k.Teamkill = e.Killer.Team == e.Victim.Team
+			k.InAir = e.Killer.IsAirborne()
+			k.KillerPos = vec(e.Killer)
+			k.KillerYaw = float64(e.Killer.ViewDirectionX())
+		}
+		m.Kills = append(m.Kills, k)
+
+		// Clutch: a primeira vez no round em que alguém fica sozinho contra dois ou mais.
+		if clutch == nil {
+			for _, team := range []common.Team{common.TeamTerrorists, common.TeamCounterTerrorists} {
+				mine := alive(gs, team, e.Victim)
+				theirs := alive(gs, other(team), e.Victim)
+				if len(mine) == 1 && len(theirs) >= 2 {
+					clutch = &cand{player: steamOf(mine[0]), vs: len(theirs), side: sideOf(team)}
+					break
+				}
+			}
+		}
+	})
+	p.RegisterEventHandler(func(e events.RoundEnd) {
+		if cur == nil || !live() {
+			return
+		}
+		cur.Winner = sideOf(e.Winner)
+		cur.EndTick = gs.IngameTick() + int(5*rate(p))
+		if clutch != nil && clutch.side == cur.Winner {
+			cur.ClutchBy, cur.ClutchVs, cur.ClutchSide = clutch.player, clutch.vs, clutch.side
+		}
+	})
+	p.RegisterEventHandler(func(events.RoundEndOfficial) {
+		if cur != nil {
+			cur.EndTick = gs.IngameTick()
+		}
+	})
+	p.RegisterEventHandler(func(events.FrameDone) {
+		t := gs.IngameTick()
+		if t-lastTrack < TrackEvery || !live() {
+			return
+		}
+		lastTrack = t
+		for _, pl := range gs.Participants().Playing() {
+			id := steamOf(pl)
+			if !pack[id] {
+				continue
+			}
+			m.Tracks[id] = append(m.Tracks[id], Sample{Tick: t, Pos: vec(pl), Yaw: float64(pl.ViewDirectionX()),
+				Pitch: pitch(pl.ViewDirectionY()), Alive: pl.IsAlive(), Airborne: pl.IsAirborne()})
+		}
+	})
+
+	err := p.ParseToEnd()
+	m.TickRate = rate(p)
+	if err != nil && !errors.Is(err, dem.ErrUnexpectedEndOfDemo) {
+		return m, fmt.Errorf("lendo a demo: %w", err)
+	}
+	if len(m.Rounds) == 0 {
+		return m, errors.New("a demo não tem nenhum round de partida")
+	}
+	return m, nil
+}
+
+func rate(p dem.Parser) float64 {
+	if r := p.TickRate(); r > 0 {
+		return r
+	}
+	return 64
+}
+
+func steamOf(pl *common.Player) string {
+	if pl == nil || pl.SteamID64 == 0 || pl.IsBot {
+		return ""
+	}
+	return strconv.FormatUint(pl.SteamID64, 10)
+}
+
+func sideOf(t common.Team) string {
+	switch t {
+	case common.TeamTerrorists:
+		return "T"
+	case common.TeamCounterTerrorists:
+		return "CT"
+	}
+	return ""
+}
+
+func other(t common.Team) common.Team {
+	if t == common.TeamTerrorists {
+		return common.TeamCounterTerrorists
+	}
+	return common.TeamTerrorists
+}
+
+// alive são os vivos do time, sem contar quem acabou de morrer (o estado pode não ter
+// atualizado ainda no evento da kill).
+func alive(gs dem.GameState, team common.Team, dead *common.Player) []*common.Player {
+	var out []*common.Player
+	for _, pl := range gs.Participants().TeamMembers(team) {
+		if pl.IsAlive() && pl != dead {
+			out = append(out, pl)
+		}
+	}
+	return out
+}
+
+func vec(pl *common.Player) Vec {
+	p := pl.Position()
+	return Vec{p.X, p.Y, p.Z}
+}
+
+// pitch converte o 270..90 do jogo para -90..90.
+func pitch(p float32) float64 {
+	v := float64(p)
+	if v > 180 {
+		v -= 360
+	}
+	return v
+}

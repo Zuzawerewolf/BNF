@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/facts"
 	"github.com/Zuzawerewolf/BNF/internal/leetify"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
@@ -137,6 +138,10 @@ type Site struct {
 	ReadOnly bool
 	// Cases são os casos do Overwatch; sem ele as páginas e o formulário somem.
 	Cases *overwatch.Store
+	// Codes são os códigos de partida que o gravador de clipes usa, e ClipperToken é o token
+	// da API dele (CLIPPER_TOKEN). Sem token, a API /api/clipper some.
+	Codes        *clipper.Codes
+	ClipperToken string
 	// OnCase avisa a bot que um caso abriu, para o cartão sair no grupo na hora. Pode ser nil.
 	OnCase func()
 
@@ -567,6 +572,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(p, "/overwatch/") && s.serveOverwatch(w, r) {
+		return
+	}
+	if strings.HasPrefix(p, "/api/clipper/") {
+		s.serveClipper(w, r)
 		return
 	}
 	if strings.HasPrefix(p, "/m/") {

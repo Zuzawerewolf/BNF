@@ -39,6 +39,11 @@ const (
 	PerDay = 15
 	// MaxTitle é o tamanho máximo do título, em caracteres.
 	MaxTitle = 120
+	// MaxAuto é quantos clipes gravados pelo gravador da BNF ficam guardados, à parte dos
+	// manuais: um não empurra o outro para fora. 240 clipes de uns 6 MB dão perto de 1,5 GB.
+	MaxAuto = 240
+	// SourceBNF marca o clipe que o gravador da BNF fez a partir da demo.
+	SourceBNF = "bnf"
 )
 
 var (
@@ -48,6 +53,8 @@ var (
 	ErrBadLink   = errors.New("link não aceito")
 	ErrTooMany   = errors.New("muitos clipes em pouco tempo")
 	ErrNoContent = errors.New("falta o vídeo ou o link")
+	// ErrDuplicate é o clipe do gravador que já está guardado (mesma Key).
+	ErrDuplicate = errors.New("esse lance já foi gravado")
 )
 
 // Clip é um clipe mandado à mão. Tem vídeo guardado aqui (File) ou um link para fora (Link).
@@ -65,7 +72,18 @@ type Clip struct {
 	By        int64     `json:"by,omitempty"`
 	ByName    string    `json:"by_name,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// Source vazio é clipe mandado à mão; SourceBNF é do gravador da BNF.
+	Source string `json:"source,omitempty"`
+	// Key é a identidade do lance no gravador (partida, jogador e rounds), para o mesmo
+	// lance não entrar duas vezes quando o gravador repete um envio.
+	Key string `json:"key,omitempty"`
+	// Map e PlayedAt vêm da demo, no clipe do gravador.
+	Map      string    `json:"map,omitempty"`
+	PlayedAt time.Time `json:"played_at,omitzero"`
 }
+
+// Auto diz se o clipe foi gravado pelo gravador da BNF.
+func (c Clip) Auto() bool { return c.Source == SourceBNF }
 
 // Video diz se o clipe tem o vídeo guardado no site.
 func (c Clip) Video() bool { return c.File != "" }
@@ -401,6 +419,17 @@ func (s *Store) Add(c Clip, video io.Reader, limit int64, now time.Time) (Clip, 
 	if video == nil && c.Link == "" {
 		return Clip{}, ErrNoContent
 	}
+	if c.Source != "" && c.Source != SourceBNF {
+		c.Source = ""
+	}
+	if len(c.Key) > 200 {
+		c.Key = c.Key[:200]
+	}
+	if c.Key != "" {
+		if old, ok := s.ByKey(c.Key); ok {
+			return old, ErrDuplicate
+		}
+	}
 	if c.By != 0 && s.recentBy(c.By, now) >= PerDay {
 		return Clip{}, ErrTooMany
 	}
@@ -416,13 +445,36 @@ func (s *Store) Add(c Clip, video io.Reader, limit int64, now time.Time) (Clip, 
 	}
 	var dropped []Clip
 	err := s.modify(func(list []Clip) ([]Clip, error) {
+		if c.Key != "" {
+			for _, x := range list {
+				if x.Key == c.Key {
+					return nil, ErrDuplicate
+				}
+			}
+		}
 		list = append(list, c)
 		slices.SortStableFunc(list, func(a, b Clip) int { return a.CreatedAt.Compare(b.CreatedAt) })
-		if extra := len(list) - MaxClips; extra > 0 {
-			dropped = slices.Clone(list[:extra])
-			list = list[extra:]
+		// Manuais e gravados têm limites separados; os mais velhos de cada grupo saem primeiro.
+		capOf := func(x Clip) int {
+			if x.Auto() {
+				return MaxAuto
+			}
+			return MaxClips
 		}
-		return list, nil
+		count := map[bool]int{}
+		for _, x := range list {
+			count[x.Auto()]++
+		}
+		kept := list[:0:0]
+		for _, x := range list {
+			if count[x.Auto()] > capOf(x) {
+				count[x.Auto()]--
+				dropped = append(dropped, x)
+				continue
+			}
+			kept = append(kept, x)
+		}
+		return kept, nil
 	})
 	if err != nil {
 		if written != "" {
@@ -436,6 +488,19 @@ func (s *Store) Add(c Clip, video io.Reader, limit int64, now time.Time) (Clip, 
 		}
 	}
 	return c, nil
+}
+
+// ByKey acha o clipe do gravador pela Key do lance.
+func (s *Store) ByKey(key string) (Clip, bool) {
+	if key == "" {
+		return Clip{}, false
+	}
+	for _, c := range s.List() {
+		if c.Key == key {
+			return c, true
+		}
+	}
+	return Clip{}, false
 }
 
 func (s *Store) recentBy(user int64, now time.Time) int {
