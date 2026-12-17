@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,8 +28,9 @@ type clipCtx struct {
 }
 
 type subCtx struct {
-	C subs.Clip
-	D pageData
+	C    subs.Clip
+	D    pageData
+	Home bool // na faixa dos gravados em casa: sem id, que fica com o cartão da lista
 }
 
 type highlight struct {
@@ -384,6 +386,7 @@ var funcs = template.FuncMap{
 	"share":     telegramShare,
 	"forward":   clipForward,
 	"dictsub":   func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d} },
+	"dicthome":  func(c subs.Clip, d pageData) subCtx { return subCtx{C: c, D: d, Home: true} },
 	"subtags":   func(c subs.Clip) string { return allstar.JoinTags(c.Title, nil) },
 	"subkind":   func(c subs.Clip) []string { return clipBadges(allstar.Clip{Title: c.Title}) },
 	"unix":      func(t time.Time) int64 { return t.Unix() },
@@ -801,6 +804,22 @@ func (d pageData) ClipPeople() []clipPerson {
 		out = append(out, clipPerson{Player: p, N: 1})
 	}
 	return out
+}
+
+// HomeMax é quantos clipes do gravador da BNF a faixa dos gravados em casa mostra.
+const HomeMax = 6
+
+// HomeClips são os clipes mais novos do gravador da BNF (feitos aqui a partir da demo), para a
+// faixa beta no topo da página de clipes.
+func (d pageData) HomeClips() []subs.Clip {
+	var out []subs.Clip
+	for _, c := range d.Subs {
+		if c.Auto() && c.Video() {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out[:min(len(out), HomeMax)]
 }
 
 func (d pageData) ClipKinds() []clipKind {
