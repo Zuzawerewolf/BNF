@@ -1,0 +1,477 @@
+// Package movie grava os lances quadro a quadro com o plugin do CS Demo Manager.
+//
+// O CS2 não tem sistema de plugin. O plugin do CS Demo Manager (github.com/akiver/cs-demo-manager,
+// licença MIT) é um libserver.so que o jogo carrega no lugar do próprio, por uma pasta extra no
+// gameinfo.gi, e repassa tudo para o libserver.so de verdade. No caminho, ele:
+//   - libera o startmovie, escondido no jogo normal;
+//   - lê <demo>.json, uma lista de sequências de ações {tick, cmd}, e roda cada comando no tick
+//     exato da demo.
+//
+// Com host_framerate travado, o startmovie salva cada quadro renderizado e o som do jogo num wav.
+// O vídeo sai liso e com o som certo, sem captura de tela: não importa o que estiver por cima da
+// janela. A receita das ações é a do CS Demo Manager e do cs2-highlight-maker
+// (github.com/Ary-x86/cs2-highlight-maker), que já gravam assim no Linux.
+package movie
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+)
+
+// setupTick é o primeiro tick em que o plugin roda ações depois de um pulo para o tick 0.
+const setupTick = 96
+
+// Session são os comandos de toda gravação: tela limpa, sem voz, sem telemetria.
+var Session = []string{
+	"sv_cheats 1",
+	"volume 1",
+	"cl_hud_telemetry_frametime_show 0",
+	"cl_hud_telemetry_net_misdelivery_show 0",
+	"cl_hud_telemetry_ping_show 0",
+	"cl_hud_telemetry_serverrecvmargin_graph_show 0",
+	"cl_trueview_show_status 0",
+	"r_show_build_info 0",
+	"cl_demo_predict 0",
+	"cl_draw_only_deathnotices 1",
+	"tv_listen_voice_indices 0",
+	"tv_listen_voice_indices_h 0",
+	"jpeg_quality 100",
+}
+
+// ErrRunning é o CS2 já aberto: ele precisa abrir de novo, com o plugin e o -insecure.
+var ErrRunning = errors.New("o CS2 já está aberto; ele precisa abrir de novo com o plugin")
+
+// Take é um lance a gravar.
+type Take struct {
+	Name      string // prefixo do startmovie e dos arquivos (só [a-z0-9_])
+	Slot      int    // spec_player <Slot>: o EntityID do controller da pessoa na demo
+	StartTick int
+	EndTick   int
+	Out       string // mp4 final
+}
+
+type Action struct {
+	Tick int    `json:"tick"`
+	Cmd  string `json:"cmd"`
+}
+
+type Sequence struct {
+	Actions []Action `json:"actions"`
+}
+
+// Actions monta o roteiro: para cada lance, pula para 1 s antes, trava o host_framerate, pausa uns
+// ticks antes do começo (para sumir o escurecido do pulo), segue a pessoa e grava até o fim.
+// Pular e dar spec_player no mesmo tick faz o jogo ignorar o spec_player: o pulo vai para um tick
+// antes da preparação.
+func Actions(takes []Take, fps, tickRate int, extra []string) []Sequence {
+	if tickRate <= 0 {
+		tickRate = 64
+	}
+	var seqs []Sequence
+	for i, t := range takes {
+		var a []Action
+		add := func(tick int, cmds ...string) {
+			for _, c := range cmds {
+				a = append(a, Action{tick, c})
+			}
+		}
+		setup := max(setupTick+1, t.StartTick-tickRate)
+		add(setupTick, Session...)
+		add(setupTick, extra...)
+		add(setupTick, fmt.Sprintf("demo_gototick %d", setup-1))
+		add(setup, "spec_show_xray 0", "mp_display_kill_assists 1", fmt.Sprintf("host_framerate %d", fps))
+		add(max(setup+1, t.StartTick-4), "pause_playback")
+		add(t.StartTick, "spec_mode 1", fmt.Sprintf("spec_player %d", t.Slot), fmt.Sprintf("startmovie %s jpg wav", t.Name))
+		add(t.EndTick, "endmovie")
+		if i == len(takes)-1 {
+			add(t.EndTick+1, "host_framerate 0")
+			add(t.EndTick+2, "quit")
+		} else {
+			add(t.EndTick+tickRate, "go_to_next_sequence")
+		}
+		seqs = append(seqs, Sequence{a})
+	}
+	return seqs
+}
+
+// Movie grava os lances de uma demo numa sessão só do jogo.
+type Movie struct {
+	CSGODir string   // …/game/csgo
+	Plugin  string   // libserver.so do CS Demo Manager
+	Launch  []string // comando do CS2 (com -insecure); o +playdemo vai no fim
+	Display string
+	FFmpeg  string
+	FPS     int  // padrão 60
+	SwapRB  bool // com MSAA ligado o startmovie troca vermelho e azul no Linux: destroca no ffmpeg
+	Extra   []string
+	// Timeout é o máximo de uma sessão (padrão 10 min mais 1 min por lance).
+	Timeout time.Duration
+	Log     func(format string, args ...any)
+}
+
+func (mv *Movie) logf(format string, args ...any) {
+	if mv.Log != nil {
+		mv.Log(format, args...)
+	}
+}
+
+func (mv *Movie) fps() int {
+	if mv.FPS <= 0 {
+		return 60
+	}
+	return mv.FPS
+}
+
+func (mv *Movie) gameDir() string   { return filepath.Dir(mv.CSGODir) }
+func (mv *Movie) pluginDir() string { return filepath.Join(mv.CSGODir, "csdm") }
+func (mv *Movie) gameinfo() string  { return filepath.Join(mv.CSGODir, "gameinfo.gi") }
+func (mv *Movie) pluginLog() string {
+	return filepath.Join(mv.gameDir(), "bin", "linuxsteamrt64", "csdm.log")
+}
+
+var safe = regexp.MustCompile(`[^a-z0-9_]+`)
+
+// Name deixa um nome bom para prefixo do startmovie.
+func Name(s string) string {
+	return strings.Trim(safe.ReplaceAllString(strings.ToLower(s), "_"), "_")
+}
+
+// Record toca a demo e grava os lances. work é uma pasta sem espaços (o +playdemo quebra neles)
+// onde ficam a cópia da demo e os quadros. Volta quando o jogo fecha e os mp4 estão prontos.
+func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate int, work string) error {
+	if len(takes) == 0 {
+		return nil
+	}
+	if strings.ContainsAny(work, " \t") {
+		return fmt.Errorf("a pasta de trabalho %q tem espaço; o +playdemo do CS2 quebra nele", work)
+	}
+	if running() {
+		return ErrRunning
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return err
+	}
+	frames := filepath.Join(work, "frames")
+	os.RemoveAll(frames)
+	if err := os.MkdirAll(frames, 0o755); err != nil {
+		return err
+	}
+	defer os.RemoveAll(frames)
+	local := filepath.Join(work, "bnf.dem")
+	if err := link(demo, local); err != nil {
+		return err
+	}
+	defer os.Remove(local)
+	seqs := Actions(takes, mv.fps(), tickRate, mv.Extra)
+	js, _ := json.MarshalIndent(seqs, "", " ")
+	if err := os.WriteFile(local+".json", js, 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(local + ".json")
+
+	undo, err := mv.install(frames)
+	if err != nil {
+		undo()
+		return err
+	}
+	defer undo()
+
+	timeout := mv.Timeout
+	if timeout <= 0 {
+		timeout = 10*time.Minute + time.Duration(len(takes))*time.Minute
+	}
+	if err := mv.play(ctx, local, timeout); err != nil {
+		return err
+	}
+	var failed error
+	for _, t := range takes {
+		if err := mv.encode(ctx, frames, t); err != nil {
+			failed = fmt.Errorf("%s: %w", t.Name, err)
+			mv.logf("%v", failed)
+		}
+	}
+	return failed
+}
+
+// install põe o plugin na pasta csdm, a pasta no gameinfo.gi antes da do jogo e as pastas de
+// saída do startmovie (csgo/csdm/movie para os quadros, csgo/movie para o wav) apontando para
+// frames. undo desfaz tudo, mesmo depois de erro no meio.
+func (mv *Movie) install(frames string) (undo func(), err error) {
+	var steps []func()
+	undo = func() {
+		for i := len(steps) - 1; i >= 0; i-- {
+			steps[i]()
+		}
+	}
+	bin := filepath.Join(mv.pluginDir(), "bin", "linuxsteamrt64")
+	os.RemoveAll(mv.pluginDir())
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		return undo, err
+	}
+	steps = append(steps, func() { os.RemoveAll(mv.pluginDir()) })
+	if err := copyFile(mv.Plugin, filepath.Join(bin, "libserver.so")); err != nil {
+		return undo, fmt.Errorf("copiando o plugin: %w", err)
+	}
+	if err := os.Symlink(frames, filepath.Join(mv.pluginDir(), "movie")); err != nil {
+		return undo, err
+	}
+	audio := filepath.Join(mv.CSGODir, "movie")
+	if _, err := os.Lstat(audio); errors.Is(err, os.ErrNotExist) {
+		if err := os.Symlink(frames, audio); err != nil {
+			return undo, err
+		}
+		steps = append(steps, func() { os.Remove(audio) })
+	}
+
+	gi, err := os.ReadFile(mv.gameinfo())
+	if err != nil {
+		return undo, err
+	}
+	patched, err := AddSearchPath(gi)
+	if err != nil {
+		return undo, err
+	}
+	backup := mv.gameinfo() + ".backup"
+	if err := os.WriteFile(backup, gi, 0o644); err != nil {
+		return undo, err
+	}
+	// O plugin volta o gameinfo.gi do backup assim que carrega; isto cobre o jogo não abrir.
+	steps = append(steps, func() {
+		if b, err := os.ReadFile(backup); err == nil {
+			os.WriteFile(mv.gameinfo(), b, 0o644)
+			os.Remove(backup)
+		}
+	})
+	if err := os.WriteFile(mv.gameinfo(), patched, 0o644); err != nil {
+		return undo, err
+	}
+	os.Remove(mv.pluginLog())
+	return undo, nil
+}
+
+var gameLine = regexp.MustCompile(`(?m)^([ \t]*)Game[ \t]+csgo[ \t]*(\r?)$`)
+
+// AddSearchPath põe "Game csgo/csdm" antes do "Game csgo" do gameinfo.gi.
+func AddSearchPath(gi []byte) ([]byte, error) {
+	if bytes.Contains(gi, []byte("csgo/csdm")) {
+		return gi, nil
+	}
+	loc := gameLine.FindSubmatchIndex(gi)
+	if loc == nil {
+		return nil, errors.New("gameinfo.gi sem a linha \"Game csgo\"")
+	}
+	indent, cr := gi[loc[2]:loc[3]], gi[loc[4]:loc[5]] // o gameinfo.gi do CS2 vem com CRLF
+	var out []byte
+	out = append(out, gi[:loc[0]]...)
+	out = append(out, indent...)
+	out = append(out, "Game\tcsgo/csdm"...)
+	out = append(out, cr...)
+	out = append(out, '\n')
+	out = append(out, gi[loc[0]:]...)
+	return out, nil
+}
+
+// play abre o CS2 com a demo e espera ele fechar (o roteiro termina com quit).
+func (mv *Movie) play(ctx context.Context, demo string, timeout time.Duration) error {
+	if len(mv.Launch) == 0 {
+		return errors.New("cs2.launch vazio")
+	}
+	args := append(append([]string{}, mv.Launch[1:]...), "+playdemo", demo)
+	cmd := exec.Command(mv.Launch[0], args...)
+	cmd.Env = append(os.Environ(), "SteamAppId=730", "SteamGameId=730")
+	if mv.Display != "" {
+		cmd.Env = append(cmd.Env, "DISPLAY="+mv.Display)
+	}
+	mv.logf("abrindo o CS2 com o plugin para gravar quadro a quadro")
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("abrindo o CS2: %w", err)
+	}
+	go cmd.Wait()
+	start := time.Now()
+	hooked := false
+	seen := false
+	for {
+		if err := sleep(ctx, 2*time.Second); err != nil {
+			kill()
+			return err
+		}
+		up := running()
+		seen = seen || up
+		if !hooked {
+			b, _ := os.ReadFile(mv.pluginLog())
+			hooked = bytes.Contains(b, []byte("Hooked FrameStageNotify"))
+			if hooked {
+				mv.logf("plugin carregado no CS2")
+			} else if time.Since(start) > 4*time.Minute {
+				kill()
+				return errors.New("o plugin não carregou no CS2 em 4 min; um update do CS2 pode ter quebrado o plugin (veja csdm.log)")
+			}
+		}
+		if seen && !up {
+			if !hooked {
+				return errors.New("o CS2 fechou sem carregar o plugin (veja csdm.log)")
+			}
+			return nil
+		}
+		if !seen && time.Since(start) > 3*time.Minute {
+			return errors.New("o CS2 não abriu em 3 min")
+		}
+		if time.Since(start) > timeout {
+			kill()
+			return fmt.Errorf("a gravação passou de %v", timeout)
+		}
+	}
+}
+
+// encode junta os quadros e o wav do lance num mp4.
+func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
+	jpgs, wav, err := rawFiles(frames, t.Name)
+	if err != nil {
+		return err
+	}
+	list := filepath.Join(frames, t.Name+".txt")
+	var b strings.Builder
+	dur := 1 / float64(mv.fps())
+	for _, f := range jpgs {
+		fmt.Fprintf(&b, "file '%s'\nduration %s\n", strings.ReplaceAll(f, "'", `'\''`), strconv.FormatFloat(dur, 'f', 6, 64))
+	}
+	if err := os.WriteFile(list, []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	ff := mv.FFmpeg
+	if ff == "" {
+		ff = "ffmpeg"
+	}
+	args := []string{"-hide_banner", "-loglevel", "error", "-y",
+		"-f", "concat", "-safe", "0", "-i", list}
+	if wav != "" {
+		args = append(args, "-i", wav)
+	}
+	vf := "format=yuv420p"
+	if mv.SwapRB {
+		vf = "colorchannelmixer=rr=0:rb=1:br=1:bb=0," + vf
+	}
+	args = append(args, "-vf", vf, "-r", strconv.Itoa(mv.fps()),
+		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M")
+	if wav != "" {
+		args = append(args, "-c:a", "aac", "-b:a", "192k", "-shortest")
+	}
+	args = append(args, "-movflags", "+faststart", t.Out)
+	if err := os.MkdirAll(filepath.Dir(t.Out), 0o755); err != nil {
+		return err
+	}
+	out, err := exec.CommandContext(ctx, ff, args...).CombinedOutput()
+	if err != nil {
+		os.Remove(t.Out)
+		return fmt.Errorf("ffmpeg: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	mv.logf("%s: %d quadros, som %v", filepath.Base(t.Out), len(jpgs), wav != "")
+	return nil
+}
+
+// rawFiles acha os quadros (<nome>*.jpg, em qualquer subpasta) e o wav do lance.
+func rawFiles(dir, name string) (jpgs []string, wav string, err error) {
+	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		base := filepath.Base(p)
+		if !strings.HasPrefix(base, name) {
+			return nil
+		}
+		switch strings.ToLower(filepath.Ext(base)) {
+		case ".jpg":
+			jpgs = append(jpgs, p)
+		case ".wav":
+			wav = p
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	if len(jpgs) == 0 {
+		return nil, "", errors.New("o startmovie não deixou nenhum quadro")
+	}
+	sort.Strings(jpgs)
+	return jpgs, wav, nil
+}
+
+func running() bool { return exec.Command("pgrep", "-x", "cs2").Run() == nil }
+
+func kill() {
+	exec.Command("pkill", "-x", "cs2").Run()
+	time.Sleep(3 * time.Second)
+	exec.Command("pkill", "-9", "-x", "cs2").Run()
+}
+
+func link(src, dst string) error {
+	os.Remove(dst)
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	return copyFile(src, dst)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// Takes converte os lances em tomadas. Lance sem slot conhecido fica de fora.
+func Takes(m highlight.Match, moments []highlight.Moment, outs []string) ([]Take, []int) {
+	var takes []Take
+	var idx []int
+	for i, mo := range moments {
+		slot := m.Slots[mo.Steam64]
+		if slot <= 0 {
+			continue
+		}
+		takes = append(takes, Take{
+			Name:      fmt.Sprintf("bnf%02d_%s", i, Name(mo.Steam64)),
+			Slot:      slot,
+			StartTick: mo.StartTick,
+			EndTick:   mo.EndTick,
+			Out:       outs[i],
+		})
+		idx = append(idx, i)
+	}
+	return takes, idx
+}

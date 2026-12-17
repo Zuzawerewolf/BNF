@@ -1,0 +1,94 @@
+package movie
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestActions(t *testing.T) {
+	takes := []Take{
+		{Name: "a", Slot: 3, StartTick: 6400, EndTick: 7000},
+		{Name: "b", Slot: 13, StartTick: 9000, EndTick: 9500},
+	}
+	seqs := Actions(takes, 60, 64, []string{"cl_crosshairsize 2"})
+	if len(seqs) != 2 {
+		t.Fatalf("%d sequências", len(seqs))
+	}
+	at := func(s Sequence, tick int) []string {
+		var c []string
+		for _, a := range s.Actions {
+			if a.Tick == tick {
+				c = append(c, a.Cmd)
+			}
+		}
+		return c
+	}
+	first := strings.Join(at(seqs[0], setupTick), "\n")
+	// O pulo vai para um tick antes da preparação: pular e dar spec_player juntos faz o jogo
+	// ignorar o spec_player.
+	for _, want := range []string{"sv_cheats 1", "cl_crosshairsize 2", "demo_gototick 6335"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("faltou %q no tick %d:\n%s", want, setupTick, first)
+		}
+	}
+	if got := strings.Join(at(seqs[0], 6336), " | "); !strings.Contains(got, "host_framerate 60") {
+		t.Errorf("preparação: %q", got)
+	}
+	if got := at(seqs[0], 6396); len(got) != 1 || got[0] != "pause_playback" {
+		t.Errorf("pausa: %q", got)
+	}
+	if got := strings.Join(at(seqs[0], 6400), " | "); got != "spec_mode 1 | spec_player 3 | startmovie a jpg wav" {
+		t.Errorf("começo: %q", got)
+	}
+	if got := at(seqs[0], 7064); len(got) != 1 || got[0] != "go_to_next_sequence" {
+		t.Errorf("fim da primeira: %q", got)
+	}
+	if got := at(seqs[1], 9502); len(got) != 1 || got[0] != "quit" {
+		t.Errorf("a última precisa fechar o jogo: %q", got)
+	}
+}
+
+func TestActionsEarlyMoment(t *testing.T) {
+	seqs := Actions([]Take{{Name: "a", Slot: 1, StartTick: 100, EndTick: 400}}, 60, 64, nil)
+	for _, a := range seqs[0].Actions {
+		if a.Tick < setupTick {
+			t.Fatalf("ação antes do tick %d: %+v", setupTick, a)
+		}
+	}
+}
+
+func TestAddSearchPath(t *testing.T) {
+	gi := "\tSearchPaths\n\t{\n\t\tGame_LowViolence\tcsgo_lv\n\n\t\tGame\tcsgo\n\t\tGame\tcsgo_imported\n\t}\n"
+	out, err := AddSearchPath([]byte(gi))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\t\tGame\tcsgo/csdm\n\t\tGame\tcsgo\n\t\tGame\tcsgo_imported"
+	if !strings.Contains(string(out), want) {
+		t.Fatalf("%s", out)
+	}
+	again, _ := AddSearchPath(out)
+	if strings.Count(string(again), "csgo/csdm") != 1 {
+		t.Fatal("pôs a pasta duas vezes")
+	}
+	if _, err := AddSearchPath([]byte("nada")); err == nil {
+		t.Fatal("aceitou gameinfo sem Game csgo")
+	}
+}
+
+func TestAddSearchPathCRLF(t *testing.T) {
+	gi := "\t\t\tGame_LowViolence\tcsgo_lv\r\n\t\t\tGame\tcsgo\r\n\t\t\tGame\tcsgo_imported\r\n"
+	out, err := AddSearchPath([]byte(gi))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "\t\t\tGame\tcsgo/csdm\r\n\t\t\tGame\tcsgo\r\n"; !strings.Contains(string(out), want) {
+		t.Fatalf("%q", out)
+	}
+}
+
+func TestName(t *testing.T) {
+	if got := Name("R04 Lobo-Mau!"); got != "r04_lobo_mau" {
+		t.Fatal(got)
+	}
+}

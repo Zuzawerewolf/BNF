@@ -38,7 +38,7 @@ func TestRecord(t *testing.T) {
 	dir := t.TempDir()
 	g := &Game{CSGODir: dir, LoadWait: time.Millisecond, Connect: func() (console.Console, error) { return &console.Log{W: &log}, nil }}
 	rec, enc := &fakeRec{}, &fakeEnc{}
-	s := &Studio{Game: g, Rec: rec, Enc: enc, Settle: time.Millisecond, Lead: 100 * time.Millisecond, Hide: DefaultHide}
+	s := &Studio{Game: g, Rec: rec, Enc: enc, Settle: time.Millisecond, SeekWait: time.Millisecond, Lead: 100 * time.Millisecond, Hide: DefaultHide}
 
 	demo := filepath.Join(dir, "in.dem")
 	os.WriteFile(demo, []byte("demo"), 0o644)
@@ -50,7 +50,7 @@ func TestRecord(t *testing.T) {
 	}
 
 	m := highlight.Match{TickRate: 64}
-	mo := highlight.Moment{Steam64: "76561198000000001", Title: "Mirage AK-47 3K", StartTick: 6400, EndTick: 6400 + 32,
+	mo := highlight.Moment{Steam64: "76561198000000001", Name: "Lobo", Title: "Mirage AK-47 3K", StartTick: 6400, EndTick: 6400 + 32,
 		Kills: []highlight.Kill{{Tick: 6410}}}
 	out := filepath.Join(dir, "clip.mp4")
 	if err := s.Record(context.Background(), m, mo, dir, out); err != nil {
@@ -63,7 +63,7 @@ func TestRecord(t *testing.T) {
 		t.Fatalf("skip %v", enc.skip)
 	}
 	got := log.String()
-	for _, want := range []string{"playdemo replays/bnf/CSGO-abc_x", "demo_gototick 6368", "demo_gototick 6400", "cl_draw_only_deathnotices 1", "spec_player_by_accountid 39734273", "demo_resume"} {
+	for _, want := range []string{"playdemo replays/bnf/CSGO-abc_x", "demo_gototick 6368", "demo_gototick 6400", "cl_draw_only_deathnotices 1", `spec_player "Lobo"`, "demo_resume"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("faltou %q:\n%s", want, got)
 		}

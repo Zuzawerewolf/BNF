@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -73,5 +74,47 @@ func TestKeybind(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, "bnf_cmd.cfg"))
 	if string(b) != "demo_gototick 100\nspec_mode 4\n" || len(pressed) != 1 || pressed[0] != "F13" {
 		t.Fatalf("%q %v", b, pressed)
+	}
+}
+
+func TestNetconSendsLines(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.Write([]byte("oi do jogo\r\n"))
+		b := make([]byte, 256)
+		var all string
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for !strings.Contains(all, "demo_pause\n") {
+			n, err := c.Read(b)
+			all += string(b[:n])
+			if err != nil {
+				break
+			}
+		}
+		got <- all
+	}()
+	n, err := DialNetcon(ln.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	if err := n.Send("playdemo replays/bnf/x", "demo_pause"); err != nil {
+		t.Fatal(err)
+	}
+	if s := <-got; s != "playdemo replays/bnf/x\ndemo_pause\n" {
+		t.Fatalf("o jogo recebeu %q", s)
+	}
+	if err := n.Send("echo a\nquit"); !errors.Is(err, ErrBadCommand) {
+		t.Fatalf("comando com quebra de linha passou: %v", err)
 	}
 }

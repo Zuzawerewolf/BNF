@@ -22,7 +22,7 @@ const TrackEvery = 8
 func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 	p := dem.NewParser(r)
 	defer p.Close()
-	m := Match{Names: map[string]string{}, Side: map[int]map[string]string{}, Tracks: map[string][]Sample{}}
+	m := Match{Names: map[string]string{}, Slots: map[string]int{}, Side: map[int]map[string]string{}, Tracks: map[string][]Sample{}}
 	gs := p.GameState()
 
 	var cur *Round
@@ -54,6 +54,9 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 			if id := steamOf(pl); id != "" {
 				sides[id] = sideOf(pl.Team)
 				m.Names[id] = pl.Name
+				if pl.EntityID > 0 {
+					m.Slots[id] = pl.EntityID
+				}
 			}
 		}
 		m.Side[n] = sides
