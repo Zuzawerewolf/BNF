@@ -17,7 +17,9 @@ done
 (cd "$here/gc" && npm ci --omit=dev)
 
 if [ ! -f "$conf/config.json" ]; then
-  "$HOME/bin/bnf-clipper" example \
+  recorder=gsr
+  command -v gpu-screen-recorder >/dev/null || recorder=ffmpeg  # o Debian não empacota o gsr
+  "$HOME/bin/bnf-clipper" example -recorder "$recorder" \
     | sed -e "s#/opt/bnf-clipper/gc#$here/gc#" \
           -e "s#/var/lib/bnf-clipper/gc-token#$conf/gc-token#" \
           -e "s#/var/lib/bnf-clipper#$HOME/.local/share/bnf-clipper#" \

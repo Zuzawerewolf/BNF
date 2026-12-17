@@ -5,7 +5,7 @@
 //	bnf-clipper check    -config ...                           confere site, Steam, GC e ferramentas
 //	bnf-clipper demo     -config ... arquivo.dem [--script]    mostra os lances (e o roteiro) de uma demo
 //	bnf-clipper record   -config ... arquivo.dem [-n 1]        grava os lances de uma demo local em work/clips
-//	bnf-clipper example                                        imprime uma configuração de partida
+//	bnf-clipper example [-recorder ffmpeg]                     imprime uma configuração de partida
 //
 // Ambiente: CLIPPER_TOKEN (o mesmo do site) e STEAM_API_KEY.
 package main
@@ -54,10 +54,15 @@ func main() {
 	script := fs.Bool("script", false, "demo: mostra o roteiro de câmera de cada lance")
 	limit := fs.Int("n", 0, "record: grava só os N primeiros lances")
 	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
+	recorder := fs.String("recorder", "gsr", "example: gravador de tela, gsr (gpu-screen-recorder) ou ffmpeg (x11grab + NVENC)")
 	fs.Parse(os.Args[2:])
 
 	if sub == "example" {
-		b, _ := json.MarshalIndent(config.Example(), "", "  ")
+		c := config.Example()
+		if *recorder == "ffmpeg" {
+			c.Record.Cmd = video.FFmpegNVENC
+		}
+		b, _ := json.MarshalIndent(c, "", "  ")
 		fmt.Println(string(b))
 		return
 	}
