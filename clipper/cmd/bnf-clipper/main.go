@@ -61,6 +61,7 @@ func main() {
 	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
 	pack := fs.Bool("matilha", false, "record: só lances de quem é da matilha (pergunta ao site)")
 	perMatch := fs.Int("por-partida", 0, "record: máximo de lances da partida (0 usa o da config)")
+	send := fs.Bool("enviar", false, "record: manda os clipes para o site; o nome da demo (sem .dem) é o id da partida")
 	recorder := fs.String("recorder", "gsr", "example: gravador de tela, gsr (gpu-screen-recorder) ou ffmpeg (x11grab + NVENC)")
 	fs.Parse(os.Args[2:])
 
@@ -107,7 +108,7 @@ func main() {
 		if *perMatch > 0 {
 			cfg.Moments.PerMatch = *perMatch
 		}
-		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack)
+		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack, *send)
 	default:
 		usage()
 	}
@@ -435,7 +436,7 @@ func showDemo(cfg config.Config, path string, script bool) error {
 	return nil
 }
 
-func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack bool) error {
+func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack, send bool) error {
 	_, all, err := parseLocal(path)
 	if err != nil {
 		return err
@@ -499,9 +500,31 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		ms := newMovieStudio(cfg)
 		ms.demo = path
 		err := ms.RecordAll(ctx, m, moments, outs)
+		var site *bnfapi.Client
+		if send && !errors.Is(err, context.Canceled) {
+			token, _, e := secrets()
+			if e != nil {
+				return errors.Join(err, e)
+			}
+			site = bnfapi.New(cfg.Site, token)
+		}
+		matchID := strings.TrimSuffix(filepath.Base(path), ".dem")
 		for i, mo := range moments {
-			if _, e := os.Stat(outs[i]); e == nil {
-				fmt.Println(outs[i], "—", mo.Title, "—", m.Names[mo.Steam64])
+			if _, e := os.Stat(outs[i]); e != nil {
+				continue
+			}
+			fmt.Println(outs[i], "—", mo.Title, "—", m.Names[mo.Steam64])
+			if site == nil {
+				continue
+			}
+			_, url, dup, e := site.Upload(ctx, bnfapi.Meta{Key: mo.Key(matchID), Steam64: mo.Steam64, Title: mo.Title, Map: m.Map}, outs[i])
+			switch {
+			case e != nil:
+				err = errors.Join(err, fmt.Errorf("mandando %s: %w", mo.Title, e))
+			case dup:
+				fmt.Println("  já estava no site")
+			default:
+				fmt.Println("  no site:", url)
 			}
 		}
 		return err

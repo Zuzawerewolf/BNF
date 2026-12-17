@@ -76,7 +76,7 @@ type Config struct {
 		Hide   []string `json:"hide"`
 		Movie  struct {
 			Plugin string `json:"plugin"` // libserver.so do CS Demo Manager (static/cs2/ do repositório)
-			FPS    int    `json:"fps"`    // padrão 60
+			FPS    int    `json:"fps"`    // padrão 120
 			// SwapRB destroca vermelho e azul: com MSAA ligado o startmovie troca as cores no Linux.
 			SwapRB bool `json:"swap_rb"`
 			// Style "cine" (padrão): volta em torno da pessoa na abertura, câmera lenta na última

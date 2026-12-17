@@ -27,8 +27,10 @@ Kill em quem estava de eco (menos de 1000 de equipamento, fora dos pistol rounds
 
 Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque por pessoa e não publica a conta. Os guias de fragmovie concordam em três coisas, que é o que o gravador faz:
 
-1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, de 3 s antes a 2 s depois, emendados no vídeo. O lance tem no máximo 30 s.
-2. **Câmera lenta** no lance que fecha.
+1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, emendados no vídeo, que terminam 2 s depois da kill. O lance tem no máximo 30 s.
+   - Cada trecho começa na troca de tiro: 1 s antes do primeiro tiro dado nos 3 s antes da kill (`moments.lead`), e nunca menos que 1,5 s antes da kill (`moments.min_pre`). Sem tiro (faca), começa 3 s antes. Assim o one tap não arrasta 3 s de corrida, e o spray aparece inteiro.
+   - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para a abertura em terceira pessoa.
+2. **Câmera lenta** na kill que fecha e nas especiais do meio (noscope, parede, smoke, no pulo, flick de 60° ou mais, tiro de longe), até 3 por lance.
 3. **Variar a câmera** entre primeira e terceira pessoa.
 
 ## Câmera (sem HLAE)
@@ -95,10 +97,10 @@ Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` nã
 Cada trecho vira uma ou mais tomadas, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
 
 - **Abertura:** até 2 s em terceira pessoa (`spec_mode 3`), se der pelo menos 1 s antes da primeira kill, e depois primeira pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
-- **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
+- **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill e das kills especiais, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
 - **Fim:** em terceira pessoa (`spec_mode 3`).
 
-Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 60 fps.
+Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 120 fps: a câmera lenta renderiza 240 quadros por segundo de jogo e fica lisa.
 
 Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.swap_rb: true` destroca no ffmpeg; o outro jeito é usar CMAA2 no lugar do MSAA nas configurações de vídeo do CS2.
 
@@ -107,7 +109,7 @@ Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.sw
 Com `record.movie.hud.dir`, os clipes do quadro a quadro saem com a HUD do [cs-hud](https://github.com/drweissbrot/cs-hud) (licença ISC) por cima: placar, relógio, radar, as duas listas de jogadores e quem está sendo seguido. O killfeed é o do próprio CS2.
 
 1. Enquanto o CS2 grava, ele manda o estado do jogo (GSI) para o gravador, em `127.0.0.1:31982` (`record.movie.hud.listen`). Cada post é marcado com o último quadro que o jogo salvou.
-2. Depois, cada quadro fica com o estado dele. O estado troca no máximo a cada 6 quadros (`every`, 10 por segundo a 60 fps).
+2. Depois, cada quadro fica com o estado dele. O estado troca no máximo 10 vezes por segundo (`every`: padrão 12 quadros a 120 fps).
 3. O gravador sobe o cs-hud em `127.0.0.1:31983`. O `hud/render.mjs` (Puppeteer) posta cada estado e tira um print transparente em 1920x1080.
 4. O ffmpeg sobrepõe os prints em cada tomada.
 

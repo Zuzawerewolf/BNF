@@ -24,7 +24,14 @@ const (
 	slowPost  = 0.5  // e depois
 	minShot   = 0.25 // pedaço menor que isso é engolido pela tomada vizinha
 	slowBy    = 2    // metade da velocidade
+	maxSlows  = 3    // no máximo isso de câmeras lentas por lance, contando a última kill
 )
+
+// special diz se a kill merece câmera lenta mesmo no meio do lance: as que fazem a gente
+// voltar o vídeo (noscope, pela parede, pela smoke, no pulo, flick grande, tiro de longe).
+func special(k highlight.Kill) bool {
+	return k.NoScope || k.Wallbang || k.Smoke || k.InAir || k.Flick >= 60 || k.Distance() >= 2500
+}
 
 // povCmds põem a câmera na primeira pessoa de quem fez o lance. O modo vem antes do alvo.
 var povCmds = []string{"spec_mode 1", "spec_player {slot}"}
@@ -54,28 +61,26 @@ func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 	}
 	ticks := func(s float64) int { return int(s * rate) }
 
-	// Câmera lenta na última kill, e terceira pessoa depois dela.
+	// Câmera lenta na última kill (com terceira pessoa depois dela) e nas especiais do meio.
 	last := mo.Kills[len(mo.Kills)-1].Tick
-	for i, sh := range shots {
-		if last < sh.Start || last >= sh.End {
-			continue
+	slows := []int{last}
+	for i := len(mo.Kills) - 2; i >= 0 && len(slows) < maxSlows; i-- {
+		if special(mo.Kills[i]) {
+			slows = append(slows, mo.Kills[i].Tick)
 		}
-		from, to := max(sh.Start, last-ticks(slowPre)), min(sh.End, last+ticks(slowPost))
-		var split []Shot
-		if from-sh.Start >= ticks(minShot) {
-			split = append(split, Shot{Start: sh.Start, End: from})
-		} else {
-			from = sh.Start
+	}
+	for _, at := range slows { // da última para a primeira: cada corte não mexe nos de antes
+		for i, sh := range shots {
+			if at < sh.Start || at >= sh.End || sh.Slow > 1 {
+				continue
+			}
+			var after []Action
+			if at == last {
+				after = chase(0)
+			}
+			shots = append(shots[:i], append(slowDown(sh, at, ticks, after), shots[i+1:]...)...)
+			break
 		}
-		if sh.End-to < ticks(minShot) {
-			to = sh.End
-		}
-		split = append(split, Shot{Start: from, End: to, Slow: slowBy})
-		if to < sh.End {
-			split = append(split, Shot{Start: to, End: sh.End, Cams: chase(to)})
-		}
-		shots = append(shots[:i], append(split, shots[i+1:]...)...)
-		break
 	}
 
 	// Abertura em terceira pessoa.
@@ -89,6 +94,35 @@ func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 		first.Cams = append(cams, first.Cams...)
 	}
 	return shots
+}
+
+// slowDown parte a tomada em volta do tick at: o que vem antes, a lenta (slowPre antes e
+// slowPost depois) e o resto, que ganha as câmeras after (com o tick trocado pelo começo dele).
+// Pedaço menor que minShot vai junto com a lenta.
+func slowDown(sh Shot, at int, ticks func(float64) int, after []Action) []Shot {
+	from, to := max(sh.Start, at-ticks(slowPre)), min(sh.End, at+ticks(slowPost))
+	var out []Shot
+	if from-sh.Start >= ticks(minShot) {
+		out = append(out, Shot{Start: sh.Start, End: from, Cams: sh.Cams})
+	} else {
+		from = sh.Start
+	}
+	if sh.End-to < ticks(minShot) {
+		to = sh.End
+	}
+	slow := Shot{Start: from, End: to, Slow: slowBy}
+	if from == sh.Start {
+		slow.Cams = sh.Cams
+	}
+	out = append(out, slow)
+	if to < sh.End {
+		rest := Shot{Start: to, End: sh.End}
+		for _, a := range after {
+			rest.Cams = append(rest.Cams, Action{to, a.Cmd})
+		}
+		out = append(out, rest)
+	}
+	return out
 }
 
 // chase põe a câmera em terceira pessoa atrás de quem fez o lance, a partir do tick t.

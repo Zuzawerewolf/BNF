@@ -98,6 +98,9 @@ type Match struct {
 	Rounds []Round
 	// Tracks guarda as posições de cada jogador da matilha a cada poucos ticks.
 	Tracks map[string][]Sample
+	// Shots são os ticks em que cada jogador da matilha atirou (sem granada, faca e zeus), em
+	// ordem. O corte começa um pouco antes do primeiro tiro da troca.
+	Shots map[string][]int
 }
 
 // Moment é um lance escolhido para virar clipe.
@@ -153,11 +156,18 @@ type Options struct {
 	// Gap separa o lance em trechos: kills com mais que isso de intervalo ficam em trechos
 	// diferentes, e o tempo morto entre eles sai do vídeo. 0 desliga.
 	Gap float64 `json:"gap"`
+	// Com os tiros da pessoa, cada trecho começa Lead segundos antes do primeiro tiro da troca
+	// (os tiros a até PreRoll antes da kill), mas nunca menos que MinPre antes da kill. Sem
+	// tiros, começa PreRoll antes.
+	Lead   float64 `json:"lead"`
+	MinPre float64 `json:"min_pre"`
+	// Intro é o tempo a mais no começo do lance, para a abertura em terceira pessoa.
+	Intro float64 `json:"intro"`
 }
 
 // Defaults são os ajustes de produção.
 func Defaults() Options {
-	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5}
+	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5, Lead: 1, MinPre: 1.5, Intro: 1.5}
 }
 
 // Pontos de cada detalhe. Um 3k simples dá 3 + 2 = 5, o mínimo para virar clipe.
@@ -314,7 +324,7 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 		// StartTick/EndTick é a janela corrida (a captura de tela grava ela inteira); Parts são
 		// os trechos sem o tempo morto (o quadro a quadro grava só eles).
 		mo.StartTick, mo.EndTick = window(kills, r, rate, o)
-		mo.Parts = parts(kills, r, rate, o)
+		mo.Parts = parts(kills, m.Shots[g.player], r, rate, o)
 		if mo.EndTick <= mo.StartTick || len(mo.Parts) == 0 {
 			continue // kill fora do round que ela diz ser (demo com restart estranho)
 		}
@@ -347,7 +357,7 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 // parts corta o lance em trechos: cada rajada de kills (kills a até Gap segundos uma da outra)
 // vira um trecho de PreRoll antes a PostRoll depois. Trechos quase encostados se juntam. Se a
 // soma passar de MaxSeconds, os primeiros trechos saem: o fim é onde o lance fecha.
-func parts(kills []Kill, r Round, rate float64, o Options) []Part {
+func parts(kills []Kill, shots []int, r Round, rate float64, o Options) []Part {
 	if o.Gap <= 0 {
 		s, e := window(kills, r, rate, o)
 		if e <= s {
@@ -365,10 +375,17 @@ func parts(kills []Kill, r Round, rate float64, o Options) []Part {
 	single := o
 	single.MaxSeconds = 0
 	var ps []Part
-	for _, b := range bursts {
+	for i, b := range bursts {
 		s, e := window(b, r, rate, single)
 		if e <= s {
 			continue
+		}
+		s = engage(s, b[0].Tick, shots, rate, o)
+		if i == 0 && o.Intro > 0 {
+			s = max(s-int(o.Intro*rate), 0)
+			if r.StartTick > 0 {
+				s = max(s, r.StartTick-int(rate))
+			}
 		}
 		if n := len(ps); n > 0 && s-ps[n-1].EndTick < int(1.5*rate) {
 			ps[n-1].EndTick = max(ps[n-1].EndTick, e)
@@ -393,6 +410,23 @@ func parts(kills []Kill, r Round, rate float64, o Options) []Part {
 		}
 	}
 	return ps
+}
+
+// engage acha o começo do trecho pela troca de tiro: Lead antes do primeiro tiro dado nos
+// PreRoll segundos antes da kill, sem passar de MinPre antes dela. Sem tiro (faca, ou demo sem
+// os tiros), fica o começo que já tinha.
+func engage(start, kill int, shots []int, rate float64, o Options) int {
+	if o.Lead <= 0 || len(shots) == 0 {
+		return start
+	}
+	from := kill - int(o.PreRoll*rate)
+	i := sort.SearchInts(shots, from)
+	if i >= len(shots) || shots[i] > kill {
+		return start
+	}
+	s := shots[i] - int(o.Lead*rate)
+	s = max(s, from)
+	return min(s, kill-int(o.MinPre*rate))
 }
 
 // window corta o clipe: um pouco antes da primeira kill até um pouco depois da última, sem

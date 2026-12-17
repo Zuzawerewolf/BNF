@@ -58,7 +58,8 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	if four.Title != "Mirage AK-47 4K" {
 		t.Fatalf("título do 4K: %q", four.Title)
 	}
-	if four.StartTick != 2000-3*64 || four.EndTick != 2600+2*64 || len(four.Parts) != 1 {
+	// A janela corrida fica igual; o trecho ganha 1,5 s de abertura (sem tiros no teste).
+	if four.StartTick != 2000-3*64 || four.EndTick != 2600+2*64 || len(four.Parts) != 1 || four.Parts[0].StartTick != 2000-3*64-96 {
 		t.Fatalf("janela do 4K: %d..%d %+v", four.StartTick, four.EndTick, four.Parts)
 	}
 	if clutch.Clutch != 3 || !strings.Contains(clutch.Title, "1V3 Clutch") || !strings.Contains(clutch.Title, "Wallbang") {
@@ -66,7 +67,7 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	}
 	// As kills do clutch estão a 15 s ou mais umas das outras: viram 3 trechos, sem o tempo
 	// morto entre elas.
-	want := []Part{{14000 - 3*64, 14000 + 2*64}, {15000 - 3*64, 15000 + 2*64}, {16500 - 3*64, 16500 + 2*64}}
+	want := []Part{{14000 - 3*64 - 96, 14000 + 2*64}, {15000 - 3*64, 15000 + 2*64}, {16500 - 3*64, 16500 + 2*64}}
 	if fmt.Sprint(clutch.Parts) != fmt.Sprint(want) {
 		t.Fatalf("trechos do clutch: %+v", clutch.Parts)
 	}
@@ -74,7 +75,7 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	if clutch.EndTick-clutch.StartTick != 30*64 || clutch.EndTick != 16500+2*64 {
 		t.Fatalf("janela do clutch: %d..%d", clutch.StartTick, clutch.EndTick)
 	}
-	if got := clutch.CutSeconds(64); got != 15 {
+	if got := clutch.CutSeconds(64); got != 16.5 {
 		t.Fatalf("trechos somam %v s", got)
 	}
 	if four.Key("m1") != "m1:"+zuza+":r1:2000" {
@@ -165,9 +166,10 @@ func TestFindSkipsKillsOutsideRound(t *testing.T) {
 func TestPartsMergeAndTrim(t *testing.T) {
 	r := Round{Num: 1, StartTick: 0, EndTick: 100000}
 	o := Defaults()
+	o.Intro = 0
 	// Duas kills a 5,5 s: rajadas separadas, mas os trechos quase encostam e se juntam.
 	ks := []Kill{{Tick: 10000}, {Tick: 10000 + 352}}
-	if ps := parts(ks, r, 64, o); len(ps) != 1 || ps[0] != (Part{10000 - 192, 10352 + 128}) {
+	if ps := parts(ks, nil, r, 64, o); len(ps) != 1 || ps[0] != (Part{10000 - 192, 10352 + 128}) {
 		t.Fatalf("juntar: %+v", ps)
 	}
 	// Muitas rajadas longe: passa de 30 s e os primeiros trechos saem.
@@ -175,7 +177,7 @@ func TestPartsMergeAndTrim(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		ks = append(ks, Kill{Tick: 10000 + i*2000})
 	}
-	ps := parts(ks, r, 64, o)
+	ps := parts(ks, nil, r, 64, o)
 	total := 0
 	for _, p := range ps {
 		total += p.EndTick - p.StartTick
@@ -184,7 +186,7 @@ func TestPartsMergeAndTrim(t *testing.T) {
 		t.Fatalf("cortar: %d ticks %+v", total, ps)
 	}
 	o.Gap = 0
-	if ps := parts(ks[:2], r, 64, o); len(ps) != 1 {
+	if ps := parts(ks[:2], nil, r, 64, o); len(ps) != 1 {
 		t.Fatalf("sem Gap é um trecho só: %+v", ps)
 	}
 }
@@ -216,5 +218,33 @@ func TestScoreDetails(t *testing.T) {
 	slow := []Kill{{Tick: 1000}, {Tick: 1100}, {Tick: 1300 + 4*64}}
 	if d := Score(burst, 0, 64) - Score(slow, 0, 64); d != ptBurst {
 		t.Errorf("rajada: %v", d)
+	}
+}
+
+func TestPartsStartAtTheFight(t *testing.T) {
+	r := Round{Num: 1, StartTick: 0, EndTick: 100000}
+	o := Defaults()
+	o.Intro = 0
+	kill := []Kill{{Tick: 10000}}
+	cases := []struct {
+		name  string
+		shots []int
+		start int
+	}{
+		{"sem tiro", nil, 10000 - 192},
+		{"tiro 2 s antes", []int{5000, 10000 - 128, 10000 - 64}, 10000 - 128 - 64},
+		{"one tap", []int{10000 - 6}, 10000 - 96},                     // nunca menos que 1,5 s antes
+		{"spray longo", []int{10000 - 400, 10000 - 180}, 10000 - 192}, // nunca mais que 3 s antes
+		{"tiro depois da kill", []int{10050}, 10000 - 192},
+	}
+	for _, c := range cases {
+		ps := parts(kill, c.shots, r, 64, o)
+		if len(ps) != 1 || ps[0].StartTick != c.start {
+			t.Errorf("%s: %+v, queria começo em %d", c.name, ps, c.start)
+		}
+	}
+	o.Intro = 1.5
+	if ps := parts(kill, []int{10000 - 64}, r, 64, o); ps[0].StartTick != 10000-64-64-96 {
+		t.Errorf("abertura: %+v", ps)
 	}
 }
