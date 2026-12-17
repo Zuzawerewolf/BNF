@@ -8,7 +8,7 @@ Roda num PC Linux com GPU NVIDIA e CS2 instalado. Faz sozinho o que o Allstar fa
 4. **Lances.** Lê a demo com o [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) e escolhe os lances da matilha pela mesma conta fixa e explicável da Nota do Grupo (`internal/highlight`): multikill, clutch, wallbang, noscope, pela smoke, cego, no ar, faca. São no máximo 4 por partida e 2 por pessoa.
 5. **Gravação.** Abre a demo no CS2 de verdade e, para cada lance:
    - pula para o começo (`demo_gototick`);
-   - segue a pessoa (`spec_player_by_accountid`);
+   - segue a pessoa (`spec_player "nome na demo"`);
    - liga o gravador de tela (gpu-screen-recorder, com NVENC);
    - solta a demo seguindo o roteiro de câmera (`internal/director`).
 6. **Envio.** Corta e comprime com o ffmpeg (H.264, faststart, fade de 0,25 s) e manda para `/api/clipper/clips`. No site o clipe aparece com a marca "gravado pela BNF".
@@ -29,14 +29,28 @@ Veja o roteiro sem abrir o jogo:
 bnf-clipper demo -config ~/.config/bnf-clipper/config.json --script partida.dem
 ```
 
-Os comandos de câmera ficam em `commands` na configuração, porque mudam entre versões do CS2. Na primeira semana confira no jogo se `spec_player_by_accountid`, `spec_mode 4/6` e `spec_goto` fazem o esperado; se não fizerem, troque o modelo (por exemplo `"spectate": "spec_player \"{name}\""`).
+Os comandos de câmera ficam em `commands` na configuração, porque mudam entre versões do CS2. O CS2 de dezembro de 2026 não tem mais `spec_player_by_accountid`: o padrão é `spec_player "{name}"`, com o nome da pessoa dentro da demo. Um nome com aspas, `;` ou caractere de controle não vai para o console, porque emendaria outro comando. Nesse caso a câmera não troca de alvo. No CS2, `spec_mode 2` é primeira pessoa e `spec_mode 4` é a câmera livre, diferente do CS:GO. Depois de um `demo_gototick`, o jogo esquece o `spec_player`, então o gravador espera o pulo terminar (`SeekWait`, 2,5 s) e só então aponta a câmera. Quem já resolveu isso antes: [grvig/auto-highlights](https://github.com/grvig/auto-highlights) (`highlights/recorder/cs2_commands.py`).
 
 ## Console do jogo
 
-Há dois jeitos, escolhidos em `cs2.console`:
+Há três jeitos, escolhidos em `cs2.console`:
 
-- `vconsole` (padrão): o CS2 aberto com `-tools` escuta na porta TCP 29000, o canal do VConsole2. O gravador manda pacotes `CMND` e copia a versão do protocolo do primeiro pacote que o jogo envia.
-- `keybind`: o gravador escreve os comandos em `cfg/bnf_cmd.cfg` e aperta F13 com o `xdotool`. O `bnf_clipper.cfg` liga F13 a `exec bnf_cmd`. Funciona sem `-tools`, mas cada envio leva uns 120 ms; serve bem para o estilo `pov`. No `cine` a câmera livre fica travada.
+- `netcon` (padrão, o que funciona no Linux): o CS2 aberto com `-netconport 29001` aceita comandos em texto, um por linha, na porta TCP 29001 (`cs2.netcon`).
+- `vconsole`: o canal do VConsole2, na porta 29000. Só executa comandos com o CS2 aberto com `-tools`, e o `-tools` **não abre no Linux**, porque falta a `libmodtools.so`. O jogo mostra "arquivo ausente ou corrompido" e para no logo da Valve. Sem `-tools`, a porta abre, mas recusa os comandos ("No Message Handler Claimed Ownership").
+- `keybind`: o gravador escreve os comandos em `cfg/bnf_cmd.cfg` e aperta F13 com o `xdotool`. O `bnf_clipper.cfg` liga F13 a `exec bnf_cmd`. Cada envio leva uns 120 ms, então serve bem para o estilo `pov`. No `cine` a câmera livre fica travada.
+
+A porta do netcon não tem senha. Ela só fica aberta enquanto o CS2 do gravador está aberto, mas é bom bloquear a 29001 no firewall para quem vem de fora da máquina.
+
+Para abrir o CS2 sem passar pela janela "Processando sombreadores da Vulkan" da Steam, use em `cs2.launch` o runtime da Steam direto. A Steam continua aberta e logada:
+
+```json
+"launch": ["env", "SteamAppId=730", "SteamGameId=730",
+  "/home/gravador/.steam/steam/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point", "--verb=waitforexitandrun", "--",
+  "/home/gravador/.steam/steam/steamapps/common/Counter-Strike Global Offensive/game/cs2.sh",
+  "-steam", "-insecure", "-novid", "-fullscreen", "-width", "1920", "-height", "1080", "-netconport", "29001", "+exec", "bnf_clipper"]
+```
+
+Cada lance gravado passa por uma conferência. Se o vídeo ficar 60% ou mais parado (aviso de erro, tela preta ou loading), ele não vai para o site, e o gravador salva um print da tela em `work/debug`. Também fica salvo um print de como a tela estava logo depois de carregar a demo (`debug/demo-carregada.jpg`).
 
 ## Máquina
 
@@ -48,6 +62,7 @@ Há dois jeitos, escolhidos em `cs2.console`:
   - `nodejs` 18 ou mais novo, com `npm`
   - `golang` 1.26
   - [`gpu-screen-recorder`](https://git.dec05eba.com/gpu-screen-recorder/about/)
+  - `wmctrl`, que põe o CS2 em tela cheia por cima do painel da área de trabalho
   - `xdotool`, só para o modo `keybind`
   - `procps`, que traz o `pgrep`
 - **Duas contas Steam, nenhuma delas a sua.** As contas novas são grátis, e o CS2 também.

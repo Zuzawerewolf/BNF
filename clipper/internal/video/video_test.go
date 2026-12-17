@@ -49,3 +49,23 @@ func TestRecordAndEncode(t *testing.T) {
 		t.Fatalf("%v %v", st, err)
 	}
 }
+
+func TestFrozenSeesStillAndMovingVideo(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("sem ffmpeg")
+	}
+	dir := t.TempDir()
+	still, moving := filepath.Join(dir, "parado.mp4"), filepath.Join(dir, "andando.mp4")
+	for path, src := range map[string]string{still: "color=c=gray:s=320x180:d=6:r=30", moving: "testsrc2=s=320x180:d=6:r=30"} {
+		if out, err := exec.Command("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", src, path).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	ctx := context.Background()
+	if f, err := Frozen(ctx, "", still, 6*time.Second); err != nil || f < 0.9 {
+		t.Fatalf("parado: %.2f %v", f, err)
+	}
+	if f, err := Frozen(ctx, "", moving, 6*time.Second); err != nil || f > 0.1 {
+		t.Fatalf("andando: %.2f %v", f, err)
+	}
+}

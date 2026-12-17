@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,126 @@ func (v *VConsole) Send(cmds ...string) error {
 }
 
 func (v *VConsole) Close() error { return v.conn.Close() }
+
+// --- Netcon ---
+
+// Netcon é o console de texto do CS2 aberto com -netconport <porta>: cada comando é uma linha.
+// No Linux é o caminho que funciona: o VConsole (porta 29000) só aceita comando com -tools, e o
+// -tools não abre no Linux (falta a libmodtools.so).
+type Netcon struct {
+	conn net.Conn
+	mu   sync.Mutex
+	// Output recebe o que o jogo responde, linha a linha, se não for nil.
+	Output func(line string)
+
+	bufMu sync.Mutex
+	buf   []byte // o que o jogo escreveu desde o último Drain, para o WaitFor
+}
+
+// Waiter é um console que lê o que o jogo escreve. Com ele o gravador espera o jogo confirmar
+// ("received full update", "Demo Skipping finished at tick N") em vez de chutar um tempo.
+type Waiter interface {
+	// Drain descarta o que o jogo já escreveu.
+	Drain()
+	// WaitFor espera uma linha que case com re. Devolve false se o tempo acabar.
+	WaitFor(re *regexp.Regexp, timeout time.Duration) bool
+}
+
+const maxBuf = 1 << 20
+
+func (n *Netcon) Drain() {
+	n.bufMu.Lock()
+	n.buf = n.buf[:0]
+	n.bufMu.Unlock()
+}
+
+func (n *Netcon) WaitFor(re *regexp.Regexp, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		n.bufMu.Lock()
+		loc := re.FindIndex(n.buf)
+		if loc != nil {
+			n.buf = append(n.buf[:0], n.buf[loc[1]:]...)
+		}
+		n.bufMu.Unlock()
+		if loc != nil {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// DialNetcon conecta no netcon (em geral 127.0.0.1:29001), tentando até timeout porque o jogo
+// demora a abrir a porta.
+func DialNetcon(addr string, timeout time.Duration) (*Netcon, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+		if err == nil {
+			n := &Netcon{conn: conn}
+			go n.read()
+			return n, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("console: sem netcon em %s: %w", addr, err)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// read esvazia o que o jogo manda de volta, para o buffer do socket não encher.
+func (n *Netcon) read() {
+	buf := make([]byte, 32<<10)
+	var rest string
+	for {
+		k, err := n.conn.Read(buf)
+		if k > 0 {
+			n.bufMu.Lock()
+			n.buf = append(n.buf, buf[:k]...)
+			if len(n.buf) > maxBuf {
+				n.buf = append(n.buf[:0], n.buf[len(n.buf)-maxBuf/2:]...)
+			}
+			n.bufMu.Unlock()
+		}
+		if k > 0 && n.Output != nil {
+			rest += string(buf[:k])
+			for {
+				i := strings.IndexByte(rest, '\n')
+				if i < 0 {
+					break
+				}
+				n.Output(strings.TrimRight(rest[:i], "\r"))
+				rest = rest[i+1:]
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (n *Netcon) Send(cmds ...string) error {
+	var b strings.Builder
+	for _, c := range cmds {
+		if err := check(c); err != nil {
+			return err
+		}
+		b.WriteString(c)
+		b.WriteByte('\n')
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(n.conn, b.String()); err != nil {
+		return fmt.Errorf("console: %w", err)
+	}
+	return nil
+}
+
+func (n *Netcon) Close() error { return n.conn.Close() }
 
 // --- Tecla ---
 

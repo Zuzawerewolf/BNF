@@ -80,7 +80,21 @@ func (g *Game) Console(ctx context.Context) (console.Console, error) {
 		return nil, err
 	}
 	g.con = con
+	g.cover()
 	return con, nil
+}
+
+// cover põe a janela do jogo em tela cheia por cima do painel da área de trabalho. O -fullscreen
+// do CS2 sozinho deixa o painel do XFCE aparecendo na gravação. Sem o wmctrl, só avisa.
+func (g *Game) cover() {
+	p := g.process()
+	cmd := exec.Command("wmctrl", "-x", "-r", p+"."+p, "-b", "add,fullscreen,above")
+	if g.Display != "" {
+		cmd.Env = append(os.Environ(), "DISPLAY="+g.Display)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		g.logf("não consegui pôr o CS2 em tela cheia (wmctrl): %v %s", err, strings.TrimSpace(string(out)))
+	}
 }
 
 // Drop esquece o console (depois de um erro) para reconectar na próxima.
@@ -146,7 +160,19 @@ func (g *Game) Load(ctx context.Context, demoPath, name string) error {
 	if err := copyFile(demoPath, dst); err != nil {
 		return err
 	}
-	if err := con.Send("disconnect", "playdemo replays/bnf/"+name); err != nil {
+	// O disconnect recarrega o menu e descarta um playdemo mandado junto: espera antes.
+	if err := con.Send("disconnect"); err != nil {
+		g.Drop()
+		return err
+	}
+	if err := sleep(ctx, 3*time.Second); err != nil {
+		return err
+	}
+	w, waits := con.(console.Waiter)
+	if waits {
+		w.Drain()
+	}
+	if err := con.Send("playdemo replays/bnf/" + name); err != nil {
 		g.Drop()
 		return err
 	}
@@ -154,10 +180,59 @@ func (g *Game) Load(ctx context.Context, demoPath, name string) error {
 	if wait <= 0 {
 		wait = 25 * time.Second
 	}
-	if err := sleep(ctx, wait); err != nil {
+	if waits {
+		// Espera a demo carregar e o jogo terminar de carregar os recursos do mapa: um pulo
+		// enquanto ele carrega derruba o CS2 ("CopyNewEntity: invalid class index").
+		if !w.WaitFor(demoLoaded, 90*time.Second) {
+			return fmt.Errorf("a demo não carregou em 90 s")
+		}
+		if !w.WaitFor(resourcesLoaded, wait) {
+			g.logf("o jogo não avisou o fim do carregamento; seguindo")
+		}
+		if err := sleep(ctx, 3*time.Second); err != nil {
+			return err
+		}
+	} else if err := sleep(ctx, wait); err != nil {
 		return err
 	}
-	return con.Send("demo_pause")
+	// demoui liga e desliga a barra de controle da demo, que volta a cada demo carregada.
+	return con.Send("demo_pause", "demoui")
+}
+
+var (
+	demoLoaded      = regexp.MustCompile(`received full update`)
+	resourcesLoaded = regexp.MustCompile(`SetIgnorePacketsForResourceLoading\(false\)`)
+)
+
+// seek pula para o tick e para ali. Com um console que lê o jogo, espera a confirmação
+// ("Demo Skipping finished at tick N") e tenta de novo até três vezes, como o auto-highlights;
+// sem ele, espera SeekWait.
+func (s *Studio) seek(ctx context.Context, con console.Console, tick int) error {
+	gotoTick := fmt.Sprintf("demo_gototick %d", tick)
+	w, ok := con.(console.Waiter)
+	if !ok {
+		if err := con.Send(gotoTick, "demo_pause"); err != nil {
+			return err
+		}
+		return sleep(ctx, s.seekWait())
+	}
+	done := regexp.MustCompile(fmt.Sprintf(`Demo Skipping finished at tick %d\b`, tick))
+	for try := 1; try <= 3; try++ {
+		w.Drain()
+		if err := con.Send(gotoTick, "demo_pause"); err != nil {
+			return err
+		}
+		if w.WaitFor(done, 12*time.Second) {
+			return sleep(ctx, 500*time.Millisecond)
+		}
+		s.Game.logf("o jogo não confirmou o pulo para o tick %d (tentativa %d)", tick, try)
+		// Uma pausa travada ignora o próximo pulo: anda e para antes de tentar de novo.
+		con.Send("demo_resume")
+		sleep(ctx, 150*time.Millisecond)
+		con.Send("demo_pause")
+		sleep(ctx, 400*time.Millisecond)
+	}
+	return fmt.Errorf("o jogo não confirmou o pulo para o tick %d", tick)
 }
 
 func copyFile(src, dst string) error {
@@ -236,6 +311,14 @@ type Studio struct {
 	Sync time.Duration
 	// Hide são comandos para limpar a tela antes de gravar.
 	Hide []string
+	// SeekWait é quanto esperar o demo_gototick terminar antes de apontar a câmera (padrão 2,5 s).
+	SeekWait time.Duration
+	// Verify confere o clipe pronto (por exemplo, se o vídeo não ficou parado num aviso de
+	// erro). Erro aqui descarta o clipe. Nil: não confere.
+	Verify func(ctx context.Context, out string, length time.Duration) error
+	// Shot guarda um print da tela com esse nome, para depois ver o que o jogo mostrava.
+	// Nil: sem print.
+	Shot func(ctx context.Context, name string)
 	Log  func(format string, args ...any)
 }
 
@@ -259,20 +342,22 @@ func (s *Studio) Record(ctx context.Context, m highlight.Match, mo highlight.Mom
 	if lead <= 0 {
 		lead = 1500 * time.Millisecond
 	}
-	// Volta um pouco antes do começo: o demo_gototick cai no tick certo mas a câmera precisa
-	// de uns ticks para seguir a pessoa.
+	// Volta um pouco antes do começo e limpa a tela; espera o mundo carregar e só então pula
+	// para o começo do lance. O pulo recria o espectador e esquece o spec_player, então a
+	// câmera é apontada depois dele.
 	pre := sc.StartTick - int(m.TickRate/2)
-	setup := append([]string{fmt.Sprintf("demo_gototick %d", max(pre, 1)), "demo_pause"}, s.Hide...)
-	setup = append(setup, sc.Setup...)
-	if err := con.Send(setup...); err != nil {
+	if err := s.seek(ctx, con, max(pre, 1)); err != nil {
+		s.Game.Drop()
+		return err
+	}
+	if err := con.Send(s.Hide...); err != nil {
 		s.Game.Drop()
 		return err
 	}
 	if err := sleep(ctx, settle); err != nil {
 		return err
 	}
-	// Anda o meio segundo extra para a câmera assentar e para de novo no começo do lance.
-	if err := con.Send(fmt.Sprintf("demo_gototick %d", sc.StartTick), "demo_pause"); err != nil {
+	if err := s.seek(ctx, con, sc.StartTick); err != nil {
 		s.Game.Drop()
 		return err
 	}
@@ -331,11 +416,24 @@ func (s *Studio) Record(ctx context.Context, m highlight.Match, mo highlight.Mom
 	if _, err := os.Stat(out); err != nil {
 		return errors.New("o corte não gerou o vídeo")
 	}
+	if s.Verify != nil {
+		if err := s.Verify(ctx, out, sc.Length); err != nil {
+			os.Remove(out)
+			s.shot(ctx, "falha-"+mo.Key("m"))
+			return err
+		}
+	}
 	return nil
 }
 
+func (s *Studio) shot(ctx context.Context, name string) {
+	if s.Shot != nil {
+		s.Shot(ctx, safeName.ReplaceAllString(name, "_"))
+	}
+}
+
 // DefaultHide limpa a tela: só o killfeed e a mira, sem nomes de quem assiste.
-var DefaultHide = []string{"cl_draw_only_deathnotices 1", "spec_show_xray 0", "voice_enable 0"}
+var DefaultHide = []string{"sv_cheats 1", "cl_draw_only_deathnotices 1", "spec_show_xray 0", "r_show_build_info 0", "cl_spec_show_bindings 0", "cl_trueview_show_status 0"}
 
 // Describe mostra o roteiro de cada lance sem abrir o jogo (bnf-clipper demo --script).
 func Describe(m highlight.Match, moments []highlight.Moment, cmds director.Commands, o director.Options) string {
@@ -347,7 +445,16 @@ func Describe(m highlight.Match, moments []highlight.Moment, cmds director.Comma
 	return b.String()
 }
 
-// Load toca a demo no jogo (atalho para Game.Load).
+// Load toca a demo no jogo (atalho para Game.Load) e guarda um print de como a tela ficou.
 func (s *Studio) Load(ctx context.Context, demoPath, name string) error {
-	return s.Game.Load(ctx, demoPath, name)
+	err := s.Game.Load(ctx, demoPath, name)
+	s.shot(ctx, "demo-carregada")
+	return err
+}
+
+func (s *Studio) seekWait() time.Duration {
+	if s.SeekWait > 0 {
+		return s.SeekWait
+	}
+	return 2500 * time.Millisecond
 }

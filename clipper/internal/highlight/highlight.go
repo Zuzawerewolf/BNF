@@ -70,9 +70,11 @@ type Match struct {
 	Map      string
 	TickRate float64
 	Names    map[string]string // steam64 -> nick na partida
-	Side     map[int]map[string]string
-	Kills    []Kill
-	Rounds   []Round
+	// Slots é o número de cada pessoa para o spec_player do CS2 (o EntityID do controller).
+	Slots  map[string]int
+	Side   map[int]map[string]string
+	Kills  []Kill
+	Rounds []Round
 	// Tracks guarda as posições de cada jogador da matilha a cada poucos ticks.
 	Tracks map[string][]Sample
 }

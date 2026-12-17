@@ -31,6 +31,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/clipper/internal/demo"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/movie"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/runner"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/steamapi"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/studio"
@@ -113,8 +114,11 @@ func newStudio(cfg config.Config) *studio.Studio {
 		Boot: cfg.CS2.Boot.Duration, LoadWait: cfg.CS2.LoadWait.Duration, Log: log.Printf,
 	}
 	g.Connect = func() (console.Console, error) {
-		if cfg.CS2.Console == "keybind" {
+		switch cfg.CS2.Console {
+		case "keybind":
 			return &console.Keybind{CfgDir: filepath.Join(cfg.CS2.CSGODir, "cfg"), Key: cfg.CS2.Key, Display: cfg.CS2.Display}, nil
+		case "netcon":
+			return console.DialNetcon(cfg.CS2.Netcon, cfg.CS2.Boot.Duration)
 		}
 		return console.DialVConsole(cfg.CS2.VConsole, cfg.CS2.Boot.Duration)
 	}
@@ -129,7 +133,67 @@ func newStudio(cfg config.Config) *studio.Studio {
 		Sync:     cfg.Record.Sync.Duration,
 		Hide:     cfg.Record.Hide,
 		Log:      log.Printf,
+		Verify: func(ctx context.Context, out string, length time.Duration) error {
+			f, err := video.Frozen(ctx, cfg.Encode.FFmpeg, out, length)
+			if err != nil {
+				log.Printf("não deu para conferir o vídeo: %v", err)
+				return nil
+			}
+			if f >= 0.6 {
+				return fmt.Errorf("%w (%.0f%% parado)", video.ErrFrozen, f*100)
+			}
+			return nil
+		},
+		Shot: func(ctx context.Context, name string) {
+			dir := filepath.Join(cfg.Work, "debug")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return
+			}
+			out := filepath.Join(dir, name+".jpg")
+			if err := video.Screenshot(ctx, cfg.Encode.FFmpeg, cfg.CS2.Display, out); err != nil {
+				log.Printf("%v", err)
+				return
+			}
+			log.Printf("print da tela em %s", out)
+		},
 	}
+}
+
+// movieStudio liga o gravador quadro a quadro ao runner: grava todos os lances da demo numa
+// sessão só do CS2.
+type movieStudio struct {
+	mv   *movie.Movie
+	work string
+	demo string
+}
+
+func newMovieStudio(cfg config.Config) *movieStudio {
+	plugin := cfg.Record.Movie.Plugin
+	if plugin == "" {
+		plugin = filepath.Join(cfg.Work, "csdm", "libserver.so")
+	}
+	return &movieStudio{work: filepath.Join(cfg.Work, "movie"), mv: &movie.Movie{
+		CSGODir: cfg.CS2.CSGODir, Plugin: plugin, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
+		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB,
+		Extra: cfg.Record.Hide, Log: log.Printf,
+	}}
+}
+
+func (s *movieStudio) Load(_ context.Context, path, _ string) error {
+	s.demo = path
+	return nil
+}
+
+func (s *movieStudio) Record(context.Context, highlight.Match, highlight.Moment, string, string) error {
+	return errors.New("o gravador quadro a quadro grava os lances juntos (RecordAll)")
+}
+
+func (s *movieStudio) RecordAll(ctx context.Context, m highlight.Match, moments []highlight.Moment, outs []string) error {
+	takes, _ := movie.Takes(m, moments, outs)
+	if n := len(moments) - len(takes); n > 0 {
+		log.Printf("%d lance(s) sem o número da pessoa na demo; ficam de fora", n)
+	}
+	return s.mv.Record(ctx, s.demo, takes, int(m.TickRate+0.5), s.work)
 }
 
 func newResolver(cfg config.Config) *gc.Resolver {
@@ -148,12 +212,16 @@ func run(ctx context.Context, cfg config.Config) error {
 	res := newResolver(cfg)
 	defer res.Close()
 	stu := newStudio(cfg)
+	var studioOf runner.Studio = stu
+	if cfg.Record.Mode == "movie" {
+		studioOf = newMovieStudio(cfg)
+	}
 	r := &runner.Runner{
 		Site:    bnfapi.New(cfg.Site, token),
 		Steam:   steamapi.New(key),
 		GC:      res,
 		Fetch:   &demo.Downloader{Log: log.Printf},
-		Studio:  stu,
+		Studio:  studioOf,
 		State:   st,
 		Work:    cfg.Work,
 		Options: cfg.Moments,
@@ -163,7 +231,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	if len(cfg.Busy) > 0 {
 		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy) }
 	}
-	if cfg.CS2.Close {
+	if cfg.CS2.Close && cfg.Record.Mode != "movie" { // no quadro a quadro o jogo fecha sozinho no fim
 		r.Release = stu.Game.Close
 	}
 	log.Printf("rodando: %s, %d partidas na fila", cfg.Site, st.Len())
@@ -323,6 +391,31 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 	if limit > 0 && len(moments) > limit {
 		moments = moments[:limit]
 	}
+	out := filepath.Join(cfg.Work, "clips")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	if cfg.Record.Mode == "movie" {
+		outs := make([]string, len(moments))
+		for i, mo := range moments {
+			outs[i] = filepath.Join(out, fmt.Sprintf("r%02d-%s.mp4", mo.Round, mo.Steam64))
+		}
+		takes, _ := movie.Takes(m, moments, outs)
+		if dry {
+			js, _ := json.MarshalIndent(movie.Actions(takes, cfg.Record.Movie.FPS, int(m.TickRate+0.5), cfg.Record.Hide), "", " ")
+			fmt.Println(string(js))
+			return nil
+		}
+		ms := newMovieStudio(cfg)
+		ms.demo = path
+		err := ms.RecordAll(ctx, m, moments, outs)
+		for i, mo := range moments {
+			if _, e := os.Stat(outs[i]); e == nil {
+				fmt.Println(outs[i], "—", mo.Title, "—", m.Names[mo.Steam64])
+			}
+		}
+		return err
+	}
 	s := newStudio(cfg)
 	if dry {
 		s.Game.Launch = nil
@@ -331,15 +424,12 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		s.Rec = fakeRec{}
 		s.Enc = fakeEnc{}
 		s.Settle, s.Lead = 1, 1
-	}
-	out := filepath.Join(cfg.Work, "clips")
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return err
+		s.Verify, s.Shot = nil, nil
 	}
 	if cfg.CS2.Close && !dry {
 		defer s.Game.Close()
 	}
-	if err := s.Game.Load(ctx, path, "local"); err != nil {
+	if err := s.Load(ctx, path, "local"); err != nil {
 		return err
 	}
 	for _, mo := range moments {

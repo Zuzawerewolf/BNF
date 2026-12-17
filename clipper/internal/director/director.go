@@ -26,11 +26,13 @@ import (
 // Commands são os modelos de comando. {accountid}, {steam64}, {name}, {x} {y} {z} {pitch}
 // {yaw} e {scale} são trocados pelo valor.
 type Commands struct {
-	// Spectate segue a pessoa (padrão: spec_player_by_accountid {accountid}).
+	// Spectate segue a pessoa (padrão: spec_player "{name}", com o nome dela dentro da demo;
+	// o CS2 de 2026 não tem mais spec_player_by_accountid).
 	Spectate string `json:"spectate"`
-	// POV põe a câmera nos olhos de quem está sendo seguido (padrão: spec_mode 4).
+	// POV põe a câmera nos olhos de quem está sendo seguido (padrão: spec_mode 2; no CS2 o 2 é
+	// primeira pessoa, o 3 a câmera atrás e o 4 a câmera livre, diferente do CS:GO).
 	POV string `json:"pov"`
-	// Free solta a câmera (padrão: spec_mode 6).
+	// Free solta a câmera (padrão: spec_mode 4).
 	Free string `json:"free"`
 	// Goto põe a câmera livre num ponto, olhando numa direção.
 	Goto string `json:"goto"`
@@ -40,9 +42,9 @@ type Commands struct {
 
 func DefaultCommands() Commands {
 	return Commands{
-		Spectate:  "spec_player_by_accountid {accountid}",
-		POV:       "spec_mode 4",
-		Free:      "spec_mode 6",
+		Spectate:  `spec_player "{name}"`,
+		POV:       "spec_mode 2",
+		Free:      "spec_mode 4",
 		Goto:      "spec_goto {x} {y} {z} {pitch} {yaw}",
 		Timescale: "demo_timescale {scale}",
 	}
@@ -128,6 +130,21 @@ func accountID(steam64 string) string {
 	return strconv.FormatUint(n-steamBase, 10)
 }
 
+// consoleName devolve o nome se ele for seguro dentro de aspas no console do jogo. O nome vem da
+// demo, e qualquer um da partida escolhe o seu: aspas, ; ou caractere de controle emendariam
+// outro comando. Nesse caso devolve "" e o roteiro não troca de alvo.
+func consoleName(n string) string {
+	if n == "" || len(n) > 64 || strings.ContainsAny(n, "\";") {
+		return ""
+	}
+	for _, r := range n {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	return n
+}
+
 func fill(tmpl string, vars map[string]string) string {
 	for k, v := range vars {
 		tmpl = strings.ReplaceAll(tmpl, "{"+k+"}", v)
@@ -179,9 +196,17 @@ func Plan(m highlight.Match, mo highlight.Moment, cmds Commands, o Options) Scri
 	if rate <= 0 {
 		rate = 64
 	}
-	who := map[string]string{"accountid": accountID(mo.Steam64), "steam64": mo.Steam64, "name": mo.Name}
-	spec := fill(cmds.Spectate, who)
-	pov := []string{spec, cmds.POV}
+	name := consoleName(m.Names[mo.Steam64])
+	if name == "" {
+		name = consoleName(mo.Name)
+	}
+	who := map[string]string{"accountid": accountID(mo.Steam64), "steam64": mo.Steam64, "name": name}
+	// O modo vem antes do alvo: na câmera livre o CS2 ignora o spec_player, e o spec_mode 2
+	// depois dela volta para o alvo anterior.
+	pov := []string{cmds.POV}
+	if spec := fill(cmds.Spectate, who); spec != "" && !(name == "" && strings.Contains(cmds.Spectate, "{name}")) {
+		pov = []string{cmds.POV, spec}
+	}
 	sc := Script{StartTick: mo.StartTick}
 	ck := clock{start: mo.StartTick, rate: rate}
 
@@ -199,8 +224,9 @@ func Plan(m highlight.Match, mo highlight.Moment, cmds Commands, o Options) Scri
 	ck.segs = []segment{slow}
 
 	introEnd := min(mo.StartTick+int(o.Intro*rate), mo.Kills[0].Tick-int(0.6*rate))
-	sc.Setup = []string{fill(cmds.Timescale, map[string]string{"scale": "1"}), spec, cmds.Free}
+	sc.Setup = []string{fill(cmds.Timescale, map[string]string{"scale": "1"})}
 	if introEnd > mo.StartTick {
+		sc.Setup = append(sc.Setup, cmds.Free)
 		step := max(1, int(rate/o.Hz))
 		first := true
 		for t := mo.StartTick; t <= introEnd; t += step {

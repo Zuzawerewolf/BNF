@@ -29,7 +29,7 @@ func TestPOV(t *testing.T) {
 		t.Fatalf("%v %d", s.Length, s.StartTick)
 	}
 	joined := strings.Join(s.Setup, "\n")
-	if !strings.Contains(joined, "spec_player_by_accountid 39734273") || !strings.Contains(joined, "spec_mode 4") {
+	if !strings.Contains(joined, `spec_player "Lobo"`) || !strings.Contains(joined, "spec_mode 2") {
 		t.Fatalf("%q", joined)
 	}
 }
@@ -79,5 +79,19 @@ func TestFollowIsSmooth(t *testing.T) {
 	}
 	if p := follow(tr, 99999); p.X != 2000 {
 		t.Fatalf("%v", p)
+	}
+}
+
+func TestUnsafeNameDoesNotReachConsole(t *testing.T) {
+	m, mo := match()
+	for _, bad := range []string{`x"; quit; "`, "a;b", "tab\there"} {
+		mo.Name = bad
+		m.Names = map[string]string{mo.Steam64: bad}
+		s := Plan(m, mo, Commands{}, Options{Style: "pov"})
+		for _, c := range append(s.Setup, s.Cues[0].Cmds...) {
+			if strings.Contains(c, "spec_player") || strings.Contains(c, "quit") {
+				t.Fatalf("nome %q virou comando %q", bad, c)
+			}
+		}
 	}
 }

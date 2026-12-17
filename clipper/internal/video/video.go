@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -183,6 +184,57 @@ func (e Encode) Run(ctx context.Context, in, out string, skip, length time.Durat
 	msg, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("ffmpeg: %v: %s", err, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
+// ErrFrozen é o vídeo que saiu quase todo parado: aviso de erro, tela preta ou loading no lugar
+// da demo. Clipe assim não vai para o site.
+var ErrFrozen = errors.New("o vídeo saiu parado: o jogo não mostrou a demo")
+
+var freezeRe = regexp.MustCompile(`freeze_(start|duration): ([0-9.]+)`)
+
+// Frozen diz que fração (0 a 1) do vídeo fica parada por 2 s ou mais, pelo freezedetect do
+// ffmpeg. Um trecho parado que vai até o fim conta até o fim.
+func Frozen(ctx context.Context, ffmpeg, path string, length time.Duration) (float64, error) {
+	if ffmpeg == "" {
+		ffmpeg = "ffmpeg"
+	}
+	if length <= 0 {
+		return 0, nil
+	}
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostats", "-i", path, "-an",
+		"-vf", "freezedetect=n=0.003:d=2", "-f", "null", "-")
+	msg, err := cmd.CombinedOutput()
+	if err != nil {
+		return 0, fmt.Errorf("ffmpeg freezedetect: %v", err)
+	}
+	var frozen, open float64
+	inFreeze := false
+	for _, m := range freezeRe.FindAllStringSubmatch(string(msg), -1) {
+		v, _ := strconv.ParseFloat(m[2], 64)
+		if m[1] == "start" {
+			open, inFreeze = v, true
+			continue
+		}
+		frozen += v
+		inFreeze = false
+	}
+	if inFreeze {
+		frozen += max(length.Seconds()-open, 0)
+	}
+	return min(frozen/length.Seconds(), 1), nil
+}
+
+// Screenshot salva um quadro da tela (x11grab) em out, para conferir o que o jogo mostrava.
+func Screenshot(ctx context.Context, ffmpeg, display, out string) error {
+	if ffmpeg == "" {
+		ffmpeg = "ffmpeg"
+	}
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "x11grab",
+		"-draw_mouse", "0", "-i", display, "-frames:v", "1", "-vf", "scale=960:-2", out)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("print da tela: %v: %s", err, strings.TrimSpace(string(msg)))
 	}
 	return nil
 }

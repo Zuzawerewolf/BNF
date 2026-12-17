@@ -50,8 +50,9 @@ type Config struct {
 		CSGODir  string   `json:"csgo_dir"` // …/Counter-Strike Global Offensive/game/csgo
 		Launch   []string `json:"launch"`
 		Display  string   `json:"display"`
-		Console  string   `json:"console"` // "vconsole" ou "keybind"
+		Console  string   `json:"console"` // "netcon" (Linux), "vconsole" (precisa de -tools) ou "keybind"
 		VConsole string   `json:"vconsole"`
+		Netcon   string   `json:"netcon"` // endereço do -netconport (padrão 127.0.0.1:29001)
 		Key      string   `json:"key"`
 		Boot     Duration `json:"boot"`
 		LoadWait Duration `json:"load_wait"`
@@ -60,11 +61,20 @@ type Config struct {
 	} `json:"cs2"`
 
 	Record struct {
+		// Mode é "screen" (captura a tela em tempo real, padrão) ou "movie" (quadro a quadro com o
+		// plugin do CS Demo Manager; o vídeo sai liso e com o som certo).
+		Mode   string   `json:"mode"`
 		Cmd    []string `json:"cmd"`
 		Settle Duration `json:"settle"`
 		Lead   Duration `json:"lead"`
 		Sync   Duration `json:"sync"`
 		Hide   []string `json:"hide"`
+		Movie  struct {
+			Plugin string `json:"plugin"` // libserver.so do CS Demo Manager (static/cs2/ do repositório)
+			FPS    int    `json:"fps"`    // padrão 60
+			// SwapRB destroca vermelho e azul: com MSAA ligado o startmovie troca as cores no Linux.
+			SwapRB bool `json:"swap_rb"`
+		} `json:"movie"`
 	} `json:"record"`
 
 	Encode   video.Encode      `json:"encode"`
@@ -82,17 +92,18 @@ func Example() Config {
 	c.GC.Cmd = []string{"node", "/opt/bnf-clipper/gc/resolve.js"}
 	c.GC.TokenFile = "/var/lib/bnf-clipper/gc-token"
 	c.CS2.CSGODir = "/home/gravador/.steam/steam/steamapps/common/Counter-Strike Global Offensive/game/csgo" // ~/.steam/steam aponta para a Steam em qualquer instalação (Debian, Flatpak à parte)
-	c.CS2.Launch = []string{"steam", "-applaunch", "730", "-insecure", "-novid", "-fullscreen", "-width", "1920", "-height", "1080", "-tools", "+exec", "bnf_clipper"}
+	c.CS2.Launch = []string{"steam", "-applaunch", "730", "-insecure", "-novid", "-fullscreen", "-width", "1920", "-height", "1080", "-netconport", "29001", "+exec", "bnf_clipper"}
 	c.CS2.Display = ":0"
-	c.CS2.Console = "vconsole"
+	c.CS2.Console = "netcon"
 	c.CS2.VConsole = "127.0.0.1:29000"
+	c.CS2.Netcon = "127.0.0.1:29001"
 	c.CS2.Key = "F13"
 	c.CS2.Boot = Duration{70 * time.Second}
 	c.CS2.LoadWait = Duration{25 * time.Second}
 	c.Record.Cmd = video.GSR
 	c.Record.Settle = Duration{2500 * time.Millisecond}
 	c.Record.Lead = Duration{1500 * time.Millisecond}
-	c.Record.Hide = []string{"cl_draw_only_deathnotices 1", "spec_show_xray 0", "voice_enable 0"}
+	c.Record.Hide = []string{"sv_cheats 1", "cl_draw_only_deathnotices 1", "spec_show_xray 0", "r_show_build_info 0", "cl_spec_show_bindings 0", "cl_trueview_show_status 0"}
 	c.Encode = video.Encode{CRF: 20, Preset: "medium", Height: 1080, Fade: 0.25}
 	c.Director = director.Options{Style: "cine", Hz: 32, Intro: 2.5, Slow: 0.4, SlowSpan: 0.8, Radius: 170, Height: 90}
 	c.Commands = director.DefaultCommands()
@@ -137,14 +148,20 @@ func (c Config) Check() error {
 	if c.Work == "" {
 		errs = append(errs, "work vazio")
 	}
-	if c.CS2.Console != "vconsole" && c.CS2.Console != "keybind" {
-		errs = append(errs, `cs2.console precisa ser "vconsole" ou "keybind"`)
+	if c.CS2.Console != "netcon" && c.CS2.Console != "vconsole" && c.CS2.Console != "keybind" {
+		errs = append(errs, `cs2.console precisa ser "netcon", "vconsole" ou "keybind"`)
 	}
 	if c.Director.Style != "" && c.Director.Style != "pov" && c.Director.Style != "cine" {
 		errs = append(errs, `director.style precisa ser "pov" ou "cine"`)
 	}
-	if !hasOut(c.Record.Cmd) {
-		errs = append(errs, "record.cmd precisa ter {out}")
+	switch c.Record.Mode {
+	case "", "screen":
+		if !hasOut(c.Record.Cmd) {
+			errs = append(errs, "record.cmd precisa ter {out}")
+		}
+	case "movie":
+	default:
+		errs = append(errs, `record.mode precisa ser "screen" ou "movie"`)
 	}
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))

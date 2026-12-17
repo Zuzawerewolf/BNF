@@ -45,6 +45,13 @@ type Studio interface {
 	Record(ctx context.Context, m highlight.Match, mo highlight.Moment, work, out string) error
 }
 
+// Batch é um estúdio que grava todos os lances de uma demo numa sessão só do jogo, como o
+// gravador quadro a quadro. RecordAll deixa cada mp4 em outs[i]; lance que não saiu fica sem
+// arquivo.
+type Batch interface {
+	RecordAll(ctx context.Context, m highlight.Match, moments []highlight.Moment, outs []string) error
+}
+
 type Runner struct {
 	Site    Site
 	Steam   Steam
@@ -282,13 +289,39 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 		return err
 	}
 	var failed error
+	outs := make([]string, len(todo))
 	for i, mo := range todo {
-		if i > 0 && r.busy(ctx) {
+		outs[i] = filepath.Join(clips, safeName.ReplaceAllString(mo.Key(matchID), "_")+".mp4")
+	}
+	batch, isBatch := r.Studio.(Batch)
+	if isBatch {
+		for _, out := range outs {
+			os.Remove(out)
+		}
+		if err := batch.RecordAll(ctx, m, todo, outs); err != nil {
+			failed = fmt.Errorf("gravando: %w", err)
+			r.logf("%v", failed)
+			if ctx.Err() != nil {
+				return failed
+			}
+		}
+	}
+	for i, mo := range todo {
+		if !isBatch && i > 0 && r.busy(ctx) {
 			return ErrBusy
 		}
 		key := mo.Key(matchID)
-		out := filepath.Join(clips, safeName.ReplaceAllString(key, "_")+".mp4")
-		if err := r.Studio.Record(ctx, m, mo, clips, out); err != nil {
+		out := outs[i]
+		record := func() error { return r.Studio.Record(ctx, m, mo, clips, out) }
+		if isBatch {
+			record = func() error {
+				if _, err := os.Stat(out); err != nil {
+					return errors.New("o lance não saiu da gravação")
+				}
+				return nil
+			}
+		}
+		if err := record(); err != nil {
 			failed = fmt.Errorf("gravando %s: %w", mo.Title, err)
 			r.logf("%v", failed)
 			if ctx.Err() != nil {
