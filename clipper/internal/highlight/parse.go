@@ -23,7 +23,7 @@ const TrackEvery = 8
 func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 	p := dem.NewParser(r)
 	defer p.Close()
-	m := Match{Names: map[string]string{}, Slots: map[string]int{}, Side: map[int]map[string]string{}, Tracks: map[string][]Sample{}}
+	m := Match{Names: map[string]string{}, Slots: map[string]int{}, Side: map[int]map[string]string{}, Tracks: map[string][]Sample{}, Shots: map[string][]int{}}
 	gs := p.GameState()
 
 	var cur *Round
@@ -107,6 +107,20 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 				}
 			}
 		}
+	})
+	p.RegisterEventHandler(func(e events.WeaponFire) {
+		if !live() || e.Shooter == nil || e.Weapon == nil {
+			return
+		}
+		id := steamOf(e.Shooter)
+		if !pack[id] {
+			return
+		}
+		switch e.Weapon.Class() {
+		case common.EqClassGrenade, common.EqClassEquipment:
+			return // granada, faca, zeus, bomba
+		}
+		m.Shots[id] = append(m.Shots[id], gs.IngameTick())
 	})
 	p.RegisterEventHandler(func(e events.RoundEnd) {
 		if cur == nil || !live() {

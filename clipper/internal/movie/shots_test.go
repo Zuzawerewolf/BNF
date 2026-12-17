@@ -61,3 +61,29 @@ func TestDirectCineIntro(t *testing.T) {
 		t.Fatal("slot não trocado")
 	}
 }
+
+func TestDirectSlowsSpecialKills(t *testing.T) {
+	m, mo := cineMatch()
+	mo.Kills = []highlight.Kill{{Tick: 9900}, {Tick: 10050, NoScope: true}, {Tick: 10300}}
+	mo.Parts = []highlight.Part{{StartTick: 9700, EndTick: 10428}}
+	shots := Direct(m, mo, true)
+	var slow []int
+	for _, sh := range shots {
+		if sh.Slow > 1 {
+			slow = append(slow, sh.Start)
+		}
+	}
+	// Lenta no noscope do meio e na última kill; a primeira, comum, passa normal.
+	if len(slow) != 2 || slow[0] != 10050-32 || slow[1] != 10300-32 {
+		t.Fatalf("lentas em %v: %+v", slow, shots)
+	}
+	// Tomadas emendadas, sem buraco nem sobra.
+	for i := 1; i < len(shots); i++ {
+		if shots[i].Start != shots[i-1].End {
+			t.Fatalf("buraco entre %+v e %+v", shots[i-1], shots[i])
+		}
+	}
+	if shots[0].Start != 9700 || shots[len(shots)-1].End != 10428 || !has(shots[len(shots)-1].Cams, "spec_mode 3") {
+		t.Fatalf("pontas: %+v", shots)
+	}
+}

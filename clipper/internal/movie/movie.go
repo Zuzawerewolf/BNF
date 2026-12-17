@@ -147,14 +147,14 @@ type Movie struct {
 	Launch  []string // comando do CS2 (com -insecure); o +playdemo vai no fim
 	Display string
 	FFmpeg  string
-	FPS     int  // padrão 60
+	FPS     int  // padrão 120
 	SwapRB  bool // com MSAA ligado o startmovie troca vermelho e azul no Linux: destroca no ffmpeg
 	Extra   []string
 	// Timeout é o máximo de uma sessão (padrão 10 min mais 1 min por lance).
 	Timeout time.Duration
 	// HUD põe a HUD de campeonato por cima (nil desliga). O jogo manda o GSI para HUDListen
 	// (o uri do gamestate_integration_bnf.cfg, padrão 127.0.0.1:31982) enquanto grava, e o
-	// estado da HUD troca no máximo a cada HUDEvery quadros (padrão 6, 10 por segundo a 60 fps).
+	// estado da HUD troca no máximo a cada HUDEvery quadros (padrão: 10 por segundo, 12 quadros a 120 fps).
 	HUD       *hud.Renderer
 	HUDListen string
 	HUDEvery  int
@@ -169,7 +169,7 @@ func (mv *Movie) logf(format string, args ...any) {
 
 func (mv *Movie) fps() int {
 	if mv.FPS <= 0 {
-		return 60
+		return 120
 	}
 	return mv.FPS
 }
@@ -406,7 +406,7 @@ func (mv *Movie) renderHUD(ctx context.Context, posts []hud.Post, frames string,
 	}
 	every := mv.HUDEvery
 	if every <= 0 {
-		every = 6
+		every = max(mv.fps()/10, 1)
 	}
 	var states []json.RawMessage
 	out := map[string][]int{}
