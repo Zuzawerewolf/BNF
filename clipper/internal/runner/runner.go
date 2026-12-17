@@ -53,10 +53,13 @@ type Batch interface {
 }
 
 type Runner struct {
-	Site    Site
-	Steam   Steam
-	GC      Resolver
-	Fetch   Fetcher
+	Site  Site
+	Steam Steam
+	GC    Resolver
+	Fetch Fetcher
+	// Get baixa a demo direto pelo código (pelo próprio CS2) e deixa em dst. Com ele o GC e o
+	// Fetch não são usados.
+	Get     func(ctx context.Context, code, dst string) error
 	Studio  Studio
 	State   *State
 	Work    string // pasta de trabalho (demos e vídeos)
@@ -230,22 +233,38 @@ func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) e
 }
 
 func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) error {
-	res, err := r.GC.Resolve(ctx, job.Code)
-	if err != nil {
-		return err
-	}
-	matchID := res.MatchID
-	if matchID == "" || matchID == "0" {
-		matchID = job.Code
-	}
+	var res gc.Result
 	demos := filepath.Join(r.Work, "demos")
-	path := filepath.Join(demos, matchID+".dem")
-	if _, err := os.Stat(path); err != nil {
-		r.logf("%s: baixando %s", job.Code, res.URL)
-		if err := r.Fetch.Fetch(ctx, res.URL, path); err != nil {
+	var path string
+	matchID := job.Code
+	if r.Get != nil {
+		path = filepath.Join(demos, job.Code+".dem")
+		if _, err := os.Stat(path); err != nil {
+			if err := os.MkdirAll(demos, 0o755); err != nil {
+				return err
+			}
+			if err := r.Get(ctx, job.Code, path); err != nil {
+				return err
+			}
+			r.prune(demos)
+		}
+	} else {
+		var err error
+		res, err = r.GC.Resolve(ctx, job.Code)
+		if err != nil {
 			return err
 		}
-		r.prune(demos)
+		if res.MatchID != "" && res.MatchID != "0" {
+			matchID = res.MatchID
+		}
+		path = filepath.Join(demos, matchID+".dem")
+		if _, err := os.Stat(path); err != nil {
+			r.logf("%s: baixando %s", job.Code, res.URL)
+			if err := r.Fetch.Fetch(ctx, res.URL, path); err != nil {
+				return err
+			}
+			r.prune(demos)
+		}
 	}
 	in := map[string]bool{}
 	for id := range pack {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,5 +251,43 @@ func TestRunnerWaitsWhileBusy(t *testing.T) {
 	r.Drain(ctx, pack)
 	if st.Len() != 0 || len(s.uploads) != 1 || released != 2 {
 		t.Fatalf("livre: fila %d, uploads %d, largou %d", st.Len(), len(s.uploads), released)
+	}
+}
+
+func TestRunnerGetsDemoDirectly(t *testing.T) {
+	dir := t.TempDir()
+	st, err := OpenState(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, stu := &site{}, &studio{}
+	var got []string
+	get := func(_ context.Context, code, dst string) error {
+		got = append(got, code)
+		return os.WriteFile(dst, []byte("demo"), 0o644)
+	}
+	// Sem GC nem Fetch: se o runner usar um deles, o teste quebra com nil.
+	r := &Runner{Site: s, Steam: steam{}, Get: get, Studio: stu, State: st, Work: dir, Parse: parse}
+	ctx := context.Background()
+	pack, err := r.Discover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		job, ok := st.Ready(time.Now())
+		if !ok {
+			break
+		}
+		if err := r.Process(ctx, job, pack); err != nil {
+			t.Log(err)
+		}
+	}
+	// Sem o GC não há id da partida: cada código é uma partida (no teste com GC os dois códigos
+	// davam o mesmo id e só subia um).
+	if len(got) != 2 || len(s.uploads) != 2 {
+		t.Fatalf("baixou %v, enviou %d", got, len(s.uploads))
+	}
+	if k := s.uploads[0].Key; !strings.HasPrefix(k, got[0]+":") && !strings.HasPrefix(k, got[1]+":") {
+		t.Fatalf("a chave do lance tinha que usar o código da partida: %s", k)
 	}
 }
