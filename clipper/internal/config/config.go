@@ -77,6 +77,15 @@ type Config struct {
 			// Style "cine" (padrão): volta em torno da pessoa na abertura, câmera lenta na última
 			// kill e terceira pessoa no fim. "pov": só a primeira pessoa.
 			Style string `json:"style"`
+			// HUD põe a HUD de campeonato (cs-hud) por cima do vídeo. Sem dir fica sem HUD.
+			HUD struct {
+				Dir    string `json:"dir"`    // pasta do cs-hud, com o tema da BNF em src/themes/userspace
+				Script string `json:"script"` // render.mjs (padrão: render/render.mjs ao lado do dir)
+				Node   string `json:"node"`   // padrão "node"
+				Listen string `json:"listen"` // onde o CS2 manda o GSI (padrão 127.0.0.1:31982)
+				Port   int    `json:"port"`   // porta do cs-hud enquanto renderiza (padrão 31983)
+				Every  int    `json:"every"`  // a HUD troca no máximo a cada N quadros (padrão 6)
+			} `json:"hud"`
 		} `json:"movie"`
 	} `json:"record"`
 

@@ -1,0 +1,11 @@
+<SvgFilters />
+
+<template v-if="$map.name">
+	<Radar />
+	<TopBar />
+
+	<Sidebars />
+	<FocusedPlayer />
+</template>
+
+<Corners v-else />

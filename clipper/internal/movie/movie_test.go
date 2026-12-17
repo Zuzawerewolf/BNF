@@ -37,7 +37,7 @@ func TestActions(t *testing.T) {
 	if got := at(seqs[0], 6396); len(got) != 1 || got[0] != "pause_playback" {
 		t.Errorf("pausa: %q", got)
 	}
-	if got := strings.Join(at(seqs[0], 6400), " | "); got != "spec_mode 1 | spec_player 3 | startmovie a_p0_ jpg wav" {
+	if got := strings.Join(at(seqs[0], 6400), " | "); got != "spec_mode 1 | spec_player 3 | startmovie a_p00_ jpg wav" {
 		t.Errorf("começo: %q", got)
 	}
 	if got := at(seqs[0], 7064); len(got) != 1 || got[0] != "go_to_next_sequence" {
@@ -70,7 +70,7 @@ func TestActionsOneSequencePerPart(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "startmovie a_p0_ jpg wav,startmovie a_p1_ jpg wav" {
+	if strings.Join(names, ",") != "startmovie a_p00_ jpg wav,startmovie a_p01_ jpg wav" {
 		t.Fatal(names)
 	}
 	// A tomada lenta renderiza o dobro de quadros por segundo de jogo.

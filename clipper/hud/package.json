@@ -1,0 +1,9 @@
+{
+	"name": "bnf-hud-render",
+	"private": true,
+	"type": "module",
+	"description": "Tira os prints da HUD (cs-hud) para o gravador da BNF.",
+	"dependencies": {
+		"puppeteer": "^24.0.0"
+	}
+}

@@ -21,7 +21,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,6 +33,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/clipper/internal/demo"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/hud"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/movie"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/runner"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/steamapi"
@@ -55,6 +58,8 @@ func main() {
 	script := fs.Bool("script", false, "demo: mostra o roteiro de câmera de cada lance")
 	limit := fs.Int("n", 0, "record: grava só os N primeiros lances")
 	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
+	pack := fs.Bool("matilha", false, "record: só lances de quem é da matilha (pergunta ao site)")
+	perMatch := fs.Int("por-partida", 0, "record: máximo de lances da partida (0 usa o da config)")
 	recorder := fs.String("recorder", "gsr", "example: gravador de tela, gsr (gpu-screen-recorder) ou ffmpeg (x11grab + NVENC)")
 	fs.Parse(os.Args[2:])
 
@@ -88,7 +93,10 @@ func main() {
 		if fs.NArg() != 1 {
 			usage()
 		}
-		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry)
+		if *perMatch > 0 {
+			cfg.Moments.PerMatch = *perMatch
+		}
+		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack)
 	default:
 		usage()
 	}
@@ -177,7 +185,21 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 		CSGODir: cfg.CS2.CSGODir, Plugin: plugin, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
 		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB,
 		Extra: cfg.Record.Hide, Log: log.Printf,
+		HUD: newHUD(cfg), HUDListen: cfg.Record.Movie.HUD.Listen, HUDEvery: cfg.Record.Movie.HUD.Every,
 	}}
+}
+
+// newHUD monta o renderizador da HUD; sem record.movie.hud.dir fica sem HUD.
+func newHUD(cfg config.Config) *hud.Renderer {
+	h := cfg.Record.Movie.HUD
+	if h.Dir == "" {
+		return nil
+	}
+	script := h.Script
+	if script == "" {
+		script = filepath.Join(filepath.Dir(filepath.Clean(h.Dir)), "render", "render.mjs")
+	}
+	return &hud.Renderer{Node: h.Node, CSHUD: h.Dir, Script: script, Port: h.Port, Log: log.Printf}
 }
 
 func (s *movieStudio) Load(_ context.Context, path, _ string) error {
@@ -190,6 +212,7 @@ func (s *movieStudio) Record(context.Context, highlight.Match, highlight.Moment,
 }
 
 func (s *movieStudio) RecordAll(ctx context.Context, m highlight.Match, moments []highlight.Moment, outs []string) error {
+	defer func() { cs2Closed.Store(time.Now().Unix()) }()
 	takes, _ := movie.Takes(m, moments, outs, s.cine)
 	if n := len(moments) - len(takes); n > 0 {
 		log.Printf("%d lance(s) sem o número da pessoa na demo; ficam de fora", n)
@@ -233,18 +256,30 @@ func run(ctx context.Context, cfg config.Config) error {
 		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy) }
 	}
 	if cfg.CS2.Close && cfg.Record.Mode != "movie" { // no quadro a quadro o jogo fecha sozinho no fim
-		r.Release = stu.Game.Close
+		r.Release = func() {
+			stu.Game.Close()
+			cs2Closed.Store(time.Now().Unix())
+		}
 	}
 	log.Printf("rodando: %s, %d partidas na fila", cfg.Site, st.Len())
 	return r.Run(ctx)
 }
+
+// cs2Closed é quando o gravador fechou o CS2 pela última vez (unix). O CS2, como todo jogo com
+// SDL, zera o tempo parado do X enquanto está aberto; sem isso o portão acharia que tem gente no
+// PC logo depois de cada gravação. Vai para o comando de busy em BNF_CS2_FECHADO.
+var cs2Closed atomic.Int64
 
 // busy roda o comando de cfg.busy: sai 0 com o motivo na saída quando a máquina está em uso, 1
 // quando está livre. Qualquer outra coisa (não achou, travou) conta como em uso, por segurança.
 func busy(ctx context.Context, cmd []string) (bool, string) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, cmd[0], cmd[1:]...).Output()
+	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+	if t := cs2Closed.Load(); t > 0 {
+		c.Env = append(os.Environ(), "BNF_CS2_FECHADO="+strconv.FormatInt(t, 10))
+	}
+	out, err := c.Output()
 	why := strings.TrimSpace(string(out))
 	var ee *exec.ExitError
 	switch {
@@ -374,10 +409,35 @@ func showDemo(cfg config.Config, path string, script bool) error {
 	return nil
 }
 
-func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry bool) error {
+func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack bool) error {
 	_, all, err := parseLocal(path)
 	if err != nil {
 		return err
+	}
+	if onlyPack {
+		token, _, err := secrets()
+		if err != nil {
+			return err
+		}
+		ps, err := bnfapi.New(cfg.Site, token).Players(ctx)
+		if err != nil {
+			return fmt.Errorf("perguntando a matilha ao site: %w", err)
+		}
+		mine := map[string]bool{}
+		for _, p := range ps.Pack {
+			if all[p.Steam64] {
+				mine[p.Steam64] = true
+			}
+		}
+		for _, p := range ps.Players {
+			if all[p.Steam64] {
+				mine[p.Steam64] = true
+			}
+		}
+		if len(mine) == 0 {
+			return errors.New("ninguém da matilha jogou essa partida")
+		}
+		all = mine
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -391,6 +451,9 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 	moments := highlight.Find(m, all, cfg.Moments)
 	if limit > 0 && len(moments) > limit {
 		moments = moments[:limit]
+	}
+	for _, mo := range moments {
+		log.Printf("lance: r%d %s nota %.1f, %.1fs: %s", mo.Round, m.Names[mo.Steam64], mo.Score, mo.CutSeconds(m.TickRate), mo.Title)
 	}
 	out := filepath.Join(cfg.Work, "clips")
 	if err := os.MkdirAll(out, 0o755); err != nil {
