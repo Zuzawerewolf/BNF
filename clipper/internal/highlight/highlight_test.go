@@ -1,6 +1,7 @@
 package highlight
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -57,15 +58,24 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	if four.Title != "Mirage AK-47 4K" {
 		t.Fatalf("título do 4K: %q", four.Title)
 	}
-	if four.StartTick != 2000-4*64 || four.EndTick != 2600+int(2.5*64) {
-		t.Fatalf("janela do 4K: %d..%d", four.StartTick, four.EndTick)
+	if four.StartTick != 2000-3*64 || four.EndTick != 2600+2*64 || len(four.Parts) != 1 {
+		t.Fatalf("janela do 4K: %d..%d %+v", four.StartTick, four.EndTick, four.Parts)
 	}
 	if clutch.Clutch != 3 || !strings.Contains(clutch.Title, "1V3 Clutch") || !strings.Contains(clutch.Title, "Wallbang") {
 		t.Fatalf("clutch: %+v", clutch)
 	}
-	// O clutch passa de 30 s: fica com o fim.
-	if clutch.EndTick-clutch.StartTick != 30*64 || clutch.EndTick != 16500+int(2.5*64) {
+	// As kills do clutch estão a 15 s ou mais umas das outras: viram 3 trechos, sem o tempo
+	// morto entre elas.
+	want := []Part{{14000 - 3*64, 14000 + 2*64}, {15000 - 3*64, 15000 + 2*64}, {16500 - 3*64, 16500 + 2*64}}
+	if fmt.Sprint(clutch.Parts) != fmt.Sprint(want) {
+		t.Fatalf("trechos do clutch: %+v", clutch.Parts)
+	}
+	// A janela corrida (captura de tela) continua até 30 s, ficando com o fim.
+	if clutch.EndTick-clutch.StartTick != 30*64 || clutch.EndTick != 16500+2*64 {
 		t.Fatalf("janela do clutch: %d..%d", clutch.StartTick, clutch.EndTick)
+	}
+	if got := clutch.CutSeconds(64); got != 15 {
+		t.Fatalf("trechos somam %v s", got)
 	}
 	if four.Key("m1") != "m1:"+zuza+":r1:2000" {
 		t.Fatalf("key: %s", four.Key("m1"))
@@ -149,5 +159,62 @@ func TestFindSkipsKillsOutsideRound(t *testing.T) {
 	m := Match{TickRate: 64, Rounds: []Round{{Num: 1, StartTick: 5000, EndTick: 9000}}, Kills: kills}
 	if got := Find(m, map[string]bool{"a": true}, Defaults()); len(got) != 0 {
 		t.Fatalf("lance com janela invertida: %+v", got)
+	}
+}
+
+func TestPartsMergeAndTrim(t *testing.T) {
+	r := Round{Num: 1, StartTick: 0, EndTick: 100000}
+	o := Defaults()
+	// Duas kills a 5,5 s: rajadas separadas, mas os trechos quase encostam e se juntam.
+	ks := []Kill{{Tick: 10000}, {Tick: 10000 + 352}}
+	if ps := parts(ks, r, 64, o); len(ps) != 1 || ps[0] != (Part{10000 - 192, 10352 + 128}) {
+		t.Fatalf("juntar: %+v", ps)
+	}
+	// Muitas rajadas longe: passa de 30 s e os primeiros trechos saem.
+	ks = nil
+	for i := 0; i < 8; i++ {
+		ks = append(ks, Kill{Tick: 10000 + i*2000})
+	}
+	ps := parts(ks, r, 64, o)
+	total := 0
+	for _, p := range ps {
+		total += p.EndTick - p.StartTick
+	}
+	if total > 30*64 || ps[len(ps)-1].EndTick != 10000+7*2000+128 {
+		t.Fatalf("cortar: %d ticks %+v", total, ps)
+	}
+	o.Gap = 0
+	if ps := parts(ks[:2], r, 64, o); len(ps) != 1 {
+		t.Fatalf("sem Gap é um trecho só: %+v", ps)
+	}
+}
+
+func TestScoreDetails(t *testing.T) {
+	base := []Kill{{Tick: 1000, Round: 5, Weapon: "AK-47"}, {Tick: 3000, Round: 5, Weapon: "AK-47"}}
+	plain := Score(base, 0, 64)
+	with := func(f func(k []Kill)) float64 {
+		ks := append([]Kill(nil), base...)
+		f(ks)
+		return Score(ks, 0, 64)
+	}
+	if d := with(func(k []Kill) { k[0].Flick = 90 }) - plain; d != ptFlick {
+		t.Errorf("flick: %v", d)
+	}
+	if d := with(func(k []Kill) { k[0].KillerPos, k[0].VictimPos = Vec{1, 1, 0}, Vec{2001, 1, 0} }) - plain; d != ptLong {
+		t.Errorf("de longe: %v", d)
+	}
+	if d := with(func(k []Kill) { k[0].VictimEquip = 400 }) - plain; d != -ptEco {
+		t.Errorf("eco: %v", d)
+	}
+	if d := with(func(k []Kill) { k[0].VictimEquip = 400; k[0].Round = 13; k[1].Round = 13 }) - plain; d != 0 {
+		t.Errorf("pistol round não é eco: %v", d)
+	}
+	if d := with(func(k []Kill) { k[1].KillerHP = 7 }) - plain; d != ptLowHP {
+		t.Errorf("no sufoco: %v", d)
+	}
+	burst := []Kill{{Tick: 1000}, {Tick: 1100}, {Tick: 1200}}
+	slow := []Kill{{Tick: 1000}, {Tick: 1100}, {Tick: 1300 + 4*64}}
+	if d := Score(burst, 0, 64) - Score(slow, 0, 64); d != ptBurst {
+		t.Errorf("rajada: %v", d)
 	}
 }

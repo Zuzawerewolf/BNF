@@ -42,6 +42,27 @@ type Kill struct {
 	// Posições e mira de quem matou e de quem morreu no tick da kill, para a câmera.
 	KillerPos, VictimPos Vec
 	KillerYaw            float64
+	// Flick é quanto a mira de quem matou girou nos 0,25 s antes da kill, em graus.
+	Flick float64
+	// VictimEquip é o valor do equipamento de quem morreu (eco fica abaixo de uns 1000).
+	VictimEquip int
+	// KillerHP é a vida de quem matou no tick da kill.
+	KillerHP int
+}
+
+// Distance é a distância entre quem matou e quem morreu, em unidades do jogo.
+func (k Kill) Distance() float64 {
+	if k.KillerPos == (Vec{}) || k.VictimPos == (Vec{}) {
+		return 0
+	}
+	return k.KillerPos.Sub(k.VictimPos).Len()
+}
+
+// Part é um trecho do clipe. Um lance com kills longe umas das outras vira vários trechos
+// emendados, sem o tempo morto entre eles.
+type Part struct {
+	StartTick int
+	EndTick   int
 }
 
 // Round é um round da partida.
@@ -87,10 +108,13 @@ type Moment struct {
 	Kills     []Kill
 	StartTick int // onde o clipe começa (antes da primeira kill)
 	EndTick   int // onde termina (depois da última kill)
-	Score     float64
-	Clutch    int // 1vN ganho, 0 se não foi clutch
-	Title     string
-	Tags      []string
+	// Parts são os trechos sem o tempo morto entre as rajadas, em ordem. O quadro a quadro
+	// grava só eles; a captura de tela grava a janela corrida StartTick..EndTick.
+	Parts  []Part
+	Score  float64
+	Clutch int // 1vN ganho, 0 se não foi clutch
+	Title  string
+	Tags   []string
 }
 
 // Key identifica o lance para o site não guardar duas vezes: partida, jogador e ticks.
@@ -98,12 +122,24 @@ func (m Moment) Key(matchID string) string {
 	return fmt.Sprintf("%s:%s:r%d:%d", matchID, m.Steam64, m.Round, m.Kills[0].Tick)
 }
 
-// Seconds é a duração do lance em segundos.
+// Seconds é a duração do lance em segundos: a janela corrida.
 func (m Moment) Seconds(tickRate float64) float64 {
 	if tickRate <= 0 {
 		tickRate = 64
 	}
 	return float64(m.EndTick-m.StartTick) / tickRate
+}
+
+// CutSeconds é a duração só dos trechos, sem o tempo morto.
+func (m Moment) CutSeconds(tickRate float64) float64 {
+	if tickRate <= 0 {
+		tickRate = 64
+	}
+	t := 0
+	for _, p := range m.Parts {
+		t += p.EndTick - p.StartTick
+	}
+	return float64(t) / tickRate
 }
 
 // Options ajusta a escolha. Os padrões valem para um clipe de site (até uns 30 s).
@@ -114,11 +150,14 @@ type Options struct {
 	MinScore   float64 `json:"min_score"`   // lance abaixo disso não vira clipe
 	PerMatch   int     `json:"per_match"`   // máximo de clipes por partida
 	PerPlayer  int     `json:"per_player"`  // máximo de clipes por pessoa na partida
+	// Gap separa o lance em trechos: kills com mais que isso de intervalo ficam em trechos
+	// diferentes, e o tempo morto entre eles sai do vídeo. 0 desliga.
+	Gap float64 `json:"gap"`
 }
 
 // Defaults são os ajustes de produção.
 func Defaults() Options {
-	return Options{PreRoll: 4, PostRoll: 2.5, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2}
+	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5}
 }
 
 // Pontos de cada detalhe. Um 3k simples dá 3 + 2 = 5, o mínimo para virar clipe.
@@ -133,6 +172,21 @@ const (
 	ptFast     = 0.5 // kill até 1,5 s depois da anterior
 	ptKnife    = 2.5
 	ptDeagleHS = 0.5
+	ptFlick    = 1.0 // mira girou 30° ou mais nos 0,25 s antes da kill
+	ptLong     = 0.5 // de longe (1800 unidades, uns 45 m)
+	ptEntry    = 0.5 // primeira kill do round
+	ptEco      = 0.5 // desconto por kill em quem estava de eco (fora dos pistol rounds)
+	ptLowHP    = 1.0 // fez com 20 de vida ou menos
+	ptBurst    = 1.0 // 3 kills ou mais em até 4 s
+)
+
+// Limiares dos detalhes acima.
+const (
+	flickDeg  = 30.0
+	longDist  = 1800.0
+	ecoEquip  = 1000
+	lowHP     = 20
+	burstSecs = 4.0
 )
 
 var multiBonus = map[int]float64{2: 0.5, 3: 2, 4: 4.5, 5: 9}
@@ -172,6 +226,27 @@ func Score(kills []Kill, clutch int, tickRate float64) float64 {
 		if i > 0 && float64(k.Tick-kills[i-1].Tick) <= 1.5*tickRate {
 			s += ptFast
 		}
+		if k.Flick >= flickDeg {
+			s += ptFlick
+		}
+		if k.Distance() >= longDist {
+			s += ptLong
+		}
+		if k.VictimEquip > 0 && k.VictimEquip < ecoEquip && !pistolRound(k.Round) {
+			s -= ptEco
+		}
+	}
+	low := false
+	for _, k := range kills {
+		if k.KillerHP > 0 && k.KillerHP <= lowHP {
+			low = true
+		}
+	}
+	if low {
+		s += ptLowHP
+	}
+	if len(kills) >= 3 && float64(kills[len(kills)-1].Tick-kills[0].Tick) <= burstSecs*tickRate {
+		s += ptBurst
 	}
 	s += multiBonus[min(len(kills), 5)]
 	if clutch >= 2 {
@@ -179,6 +254,10 @@ func Score(kills []Kill, clutch int, tickRate float64) float64 {
 	}
 	return s
 }
+
+// pistolRound diz se o round abre um tempo (1 e 13 no MR12), quando todo mundo está de pistola
+// e kill em quem tem pouco equipamento não é eco.
+func pistolRound(n int) bool { return n == 1 || n == 13 }
 
 func isKnife(w string) bool {
 	w = strings.ToLower(w)
@@ -201,6 +280,15 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 		player string
 	}
 	groups := map[key][]Kill{}
+	entry := map[int]int{} // tick da primeira kill de cada round
+	for _, k := range m.Kills {
+		if k.Teamkill {
+			continue
+		}
+		if t, ok := entry[k.Round]; !ok || k.Tick < t {
+			entry[k.Round] = k.Tick
+		}
+	}
 	for _, k := range m.Kills {
 		if k.Teamkill || k.Killer == "" || k.Killer == k.Victim || !pack[k.Killer] {
 			continue
@@ -216,12 +304,18 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 			clutch = r.ClutchVs
 		}
 		score := Score(kills, clutch, rate)
+		if entry[g.round] == kills[0].Tick && entry[g.round] > 0 {
+			score += ptEntry
+		}
 		if score < o.MinScore {
 			continue
 		}
 		mo := Moment{Steam64: g.player, Name: m.Names[g.player], Round: g.round, Kills: kills, Score: score, Clutch: clutch}
+		// StartTick/EndTick é a janela corrida (a captura de tela grava ela inteira); Parts são
+		// os trechos sem o tempo morto (o quadro a quadro grava só eles).
 		mo.StartTick, mo.EndTick = window(kills, r, rate, o)
-		if mo.EndTick <= mo.StartTick {
+		mo.Parts = parts(kills, r, rate, o)
+		if mo.EndTick <= mo.StartTick || len(mo.Parts) == 0 {
 			continue // kill fora do round que ela diz ser (demo com restart estranho)
 		}
 		mo.Title, mo.Tags = Title(m.Map, kills, clutch)
@@ -248,6 +342,57 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 	// Na ordem da partida, para gravar tudo numa passada só pela demo.
 	sort.Slice(picked, func(i, j int) bool { return picked[i].StartTick < picked[j].StartTick })
 	return picked
+}
+
+// parts corta o lance em trechos: cada rajada de kills (kills a até Gap segundos uma da outra)
+// vira um trecho de PreRoll antes a PostRoll depois. Trechos quase encostados se juntam. Se a
+// soma passar de MaxSeconds, os primeiros trechos saem: o fim é onde o lance fecha.
+func parts(kills []Kill, r Round, rate float64, o Options) []Part {
+	if o.Gap <= 0 {
+		s, e := window(kills, r, rate, o)
+		if e <= s {
+			return nil
+		}
+		return []Part{{s, e}}
+	}
+	var bursts [][]Kill
+	for i, k := range kills {
+		if i == 0 || float64(k.Tick-kills[i-1].Tick) > o.Gap*rate {
+			bursts = append(bursts, nil)
+		}
+		bursts[len(bursts)-1] = append(bursts[len(bursts)-1], k)
+	}
+	single := o
+	single.MaxSeconds = 0
+	var ps []Part
+	for _, b := range bursts {
+		s, e := window(b, r, rate, single)
+		if e <= s {
+			continue
+		}
+		if n := len(ps); n > 0 && s-ps[n-1].EndTick < int(1.5*rate) {
+			ps[n-1].EndTick = max(ps[n-1].EndTick, e)
+			continue
+		}
+		ps = append(ps, Part{s, e})
+	}
+	if o.MaxSeconds > 0 {
+		maxT := int(o.MaxSeconds * rate)
+		total := func() int {
+			t := 0
+			for _, p := range ps {
+				t += p.EndTick - p.StartTick
+			}
+			return t
+		}
+		for len(ps) > 1 && total() > maxT {
+			ps = ps[1:]
+		}
+		if len(ps) == 1 && ps[0].EndTick-ps[0].StartTick > maxT {
+			ps[0].StartTick = ps[0].EndTick - maxT
+		}
+	}
+	return ps
 }
 
 // window corta o clipe: um pouco antes da primeira kill até um pouco depois da última, sem
@@ -305,6 +450,8 @@ func Title(gameMap string, kills []Kill, clutch int) (string, []string) {
 		{func(k Kill) bool { return k.InAir }, "jump", "No pulo"},
 		{func(k Kill) bool { return k.Blind }, "blind", "Cego"},
 		{func(k Kill) bool { return isKnife(k.Weapon) }, "knife", "Faca"},
+		{func(k Kill) bool { return k.Flick >= 60 }, "flick", "Flick"},
+		{func(k Kill) bool { return k.KillerHP > 0 && k.KillerHP <= 10 }, "lowhp", "No sufoco"},
 	}
 	for _, e := range extra {
 		for _, k := range kills {

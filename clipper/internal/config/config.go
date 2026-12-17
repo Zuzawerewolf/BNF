@@ -74,6 +74,9 @@ type Config struct {
 			FPS    int    `json:"fps"`    // padrão 60
 			// SwapRB destroca vermelho e azul: com MSAA ligado o startmovie troca as cores no Linux.
 			SwapRB bool `json:"swap_rb"`
+			// Style "cine" (padrão): volta em torno da pessoa na abertura, câmera lenta na última
+			// kill e terceira pessoa no fim. "pov": só a primeira pessoa.
+			Style string `json:"style"`
 		} `json:"movie"`
 	} `json:"record"`
 

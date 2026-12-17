@@ -7,8 +7,8 @@ import (
 
 func TestActions(t *testing.T) {
 	takes := []Take{
-		{Name: "a", Slot: 3, StartTick: 6400, EndTick: 7000},
-		{Name: "b", Slot: 13, StartTick: 9000, EndTick: 9500},
+		{Name: "a", Slot: 3, Shots: []Shot{{Start: 6400, End: 7000}}},
+		{Name: "b", Slot: 13, Shots: []Shot{{Start: 9000, End: 9500}}},
 	}
 	seqs := Actions(takes, 60, 64, []string{"cl_crosshairsize 2"})
 	if len(seqs) != 2 {
@@ -37,7 +37,7 @@ func TestActions(t *testing.T) {
 	if got := at(seqs[0], 6396); len(got) != 1 || got[0] != "pause_playback" {
 		t.Errorf("pausa: %q", got)
 	}
-	if got := strings.Join(at(seqs[0], 6400), " | "); got != "spec_mode 1 | spec_player 3 | startmovie a jpg wav" {
+	if got := strings.Join(at(seqs[0], 6400), " | "); got != "spec_mode 1 | spec_player 3 | startmovie a_p0_ jpg wav" {
 		t.Errorf("começo: %q", got)
 	}
 	if got := at(seqs[0], 7064); len(got) != 1 || got[0] != "go_to_next_sequence" {
@@ -49,11 +49,33 @@ func TestActions(t *testing.T) {
 }
 
 func TestActionsEarlyMoment(t *testing.T) {
-	seqs := Actions([]Take{{Name: "a", Slot: 1, StartTick: 100, EndTick: 400}}, 60, 64, nil)
+	seqs := Actions([]Take{{Name: "a", Slot: 1, Shots: []Shot{{Start: 100, End: 400}}}}, 60, 64, nil)
 	for _, a := range seqs[0].Actions {
 		if a.Tick < setupTick {
 			t.Fatalf("ação antes do tick %d: %+v", setupTick, a)
 		}
+	}
+}
+
+func TestActionsOneSequencePerPart(t *testing.T) {
+	seqs := Actions([]Take{{Name: "a", Slot: 3, Shots: []Shot{{Start: 6400, End: 6700}, {Start: 8000, End: 8300, Slow: 2}}}}, 60, 64, nil)
+	if len(seqs) != 2 {
+		t.Fatalf("%d sequências", len(seqs))
+	}
+	var names []string
+	for _, s := range seqs {
+		for _, a := range s.Actions {
+			if strings.HasPrefix(a.Cmd, "startmovie ") {
+				names = append(names, a.Cmd)
+			}
+		}
+	}
+	if strings.Join(names, ",") != "startmovie a_p0_ jpg wav,startmovie a_p1_ jpg wav" {
+		t.Fatal(names)
+	}
+	// A tomada lenta renderiza o dobro de quadros por segundo de jogo.
+	if !has(seqs[1].Actions, "host_framerate 120") || !has(seqs[0].Actions, "host_framerate 60") {
+		t.Fatalf("host_framerate: %+v", seqs)
 	}
 }
 
@@ -91,4 +113,13 @@ func TestName(t *testing.T) {
 	if got := Name("R04 Lobo-Mau!"); got != "r04_lobo_mau" {
 		t.Fatal(got)
 	}
+}
+
+func has(a []Action, cmd string) bool {
+	for _, x := range a {
+		if x.Cmd == cmd {
+			return true
+		}
+	}
+	return false
 }
