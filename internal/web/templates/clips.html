@@ -41,6 +41,13 @@
   {{end}}
 </div>
 {{end}}{{end}}
+{{with .HomeClips}}
+<section class="home-clips" id="em-casa" aria-labelledby="h-casa">
+  <div class="sec-head"><h2 id="h-casa">Gravados em casa <span class="beta">beta</span></h2><span class="meta">gravador da BNF</span></div>
+  <p class="note">Feitos aqui na casa pelo gravador da BNF, direto da demo da partida: o melhor lance da matilha em 1080p e 120 fps, com HUD de campeonato e câmera lenta na kill que fecha. Chega sozinho uns minutos depois da partida, para quem cadastrou o código no /demos do bot. Ainda em teste: se algum sair estranho, avisa no grupo.</p>
+  <div class="clips home">{{range .}}{{template "sub-card" (dicthome . $d)}}{{end}}</div>
+</section>
+{{end}}
 {{if or .V.Clips .Subs}}
 {{$total := add (len .V.Clips) (len .Subs)}}
 <section class="clips-ui" id="todos" aria-labelledby="h-todos" data-clips-ui>
@@ -165,7 +172,7 @@
 {{$url := $c.Link}}{{if $c.Video}}{{$url = printf "%s%s" $d.BaseURL $c.Path}}{{end}}
 {{$blurb := printf "Clip da matilha, %s: %s" $name $title}}
 {{$sv := $d.SiteViews (printf "m-%s" $c.ID)}}
-<article class="clip sub{{if not $c.Video}} link{{end}}" id="m-{{$c.ID}}" data-ckey="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{if $c.Auto}}bnf{{else}}enviado{{end}} {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="{{$sv}}">
+<article class="clip sub{{if not $c.Video}} link{{end}}"{{if not .Home}} id="m-{{$c.ID}}"{{end}} data-ckey="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{if $c.Auto}}bnf{{else}}enviado{{end}} {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="{{$sv}}">
   {{if $c.Video}}
   <div class="vid">
     <video preload="metadata" playsinline width="640" height="360" aria-label="Clipe de {{$name}}: {{$title}}">

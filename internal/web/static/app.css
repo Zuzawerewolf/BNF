@@ -3159,6 +3159,28 @@ td .mapcell img {
   font-weight: 700;
 }
 
+/* gravados em casa (beta) */
+.home-clips {
+  margin-bottom: var(--s6);
+}
+.home-clips .note {
+  max-width: 70ch;
+  margin: 0 0 var(--s4);
+}
+.beta {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 /* filtros */
 .clips-ui {
   scroll-margin-top: var(--s4);
