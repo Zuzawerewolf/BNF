@@ -45,6 +45,7 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 			return
 		}
 		n := gs.TotalRoundsPlayed() + 1
+		restart(&m, n)
 		m.Rounds = append(m.Rounds, Round{Num: n, StartTick: gs.IngameTick()})
 		cur = &m.Rounds[len(m.Rounds)-1]
 		clutch = nil
@@ -185,4 +186,32 @@ func pitch(p float32) float64 {
 		v -= 360
 	}
 	return v
+}
+
+// restart descarta o que veio antes de um restart (round de faca dos pros, mp_restartgame):
+// quando a contagem volta para n, os rounds e as kills numerados de n em diante eram de antes
+// e não valem. Sem isso, as kills da faca caem no round 1 de verdade com o clipe invertido.
+func restart(m *Match, n int) {
+	if len(m.Rounds) == 0 || m.Rounds[len(m.Rounds)-1].Num < n {
+		return
+	}
+	rounds := m.Rounds[:0]
+	for _, r := range m.Rounds {
+		if r.Num < n {
+			rounds = append(rounds, r)
+		}
+	}
+	m.Rounds = rounds
+	kills := m.Kills[:0]
+	for _, k := range m.Kills {
+		if k.Round < n {
+			kills = append(kills, k)
+		}
+	}
+	m.Kills = kills
+	for num := range m.Side {
+		if num >= n {
+			delete(m.Side, num)
+		}
+	}
 }

@@ -134,3 +134,40 @@ func (c *Client) ResolveVanity(ctx context.Context, vanity string) (string, erro
 	}
 	return body.Response.SteamID, nil
 }
+
+var (
+	// ErrMatchAuth é a Steam recusando o código de autenticação do histórico de partidas.
+	ErrMatchAuth = fmt.Errorf("steam: código de autenticação recusado")
+	// ErrMatchKnown é a Steam recusando o código da partida (de outra pessoa ou velho demais).
+	ErrMatchKnown = fmt.Errorf("steam: código da partida recusado")
+)
+
+// CheckMatchCodes confere com a Steam os códigos que alguém passou no /demos, pela mesma
+// chamada que o gravador usa (ICSGOPlayers_730/GetNextMatchSharingCode): 200 e 202 valem,
+// 403 é o código de autenticação errado e 412 é o código da partida que não bate.
+func (c *Client) CheckMatchCodes(ctx context.Context, steam64, auth, known string) error {
+	if c.Key == "" {
+		return fmt.Errorf("steam: STEAM_API_KEY vazia")
+	}
+	q := url.Values{"key": {c.Key}, "steamid": {steam64}, "steamidkey": {auth}, "knowncode": {known}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/ICSGOPlayers_730/GetNextMatchSharingCode/v1/?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("steam: GetNextMatchSharingCode: %w", redact(redact(err, c.Key), auth))
+	}
+	io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK, http.StatusAccepted:
+		return nil
+	case http.StatusForbidden:
+		return ErrMatchAuth
+	case http.StatusPreconditionFailed:
+		return ErrMatchKnown
+	default:
+		return fmt.Errorf("steam: GetNextMatchSharingCode HTTP %d", res.StatusCode)
+	}
+}

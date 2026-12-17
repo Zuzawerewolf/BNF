@@ -105,3 +105,31 @@ func TestStatsPrivateCareerStillGivesHours(t *testing.T) {
 		t.Fatalf("Stats = %+v, %v", got, err)
 	}
 }
+
+func TestCheckMatchCodes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case q.Get("steamidkey") != "AAAA-BBBBB-CCCC":
+			w.WriteHeader(http.StatusForbidden)
+		case q.Get("knowncode") != "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee":
+			w.WriteHeader(http.StatusPreconditionFailed)
+		default:
+			w.WriteHeader(http.StatusAccepted)
+			w.Write([]byte(`{"result":{"nextcode":"n/a"}}`))
+		}
+	}))
+	defer srv.Close()
+	c := NewClient("chave")
+	c.BaseURL = srv.URL
+	ctx := context.Background()
+	if err := c.CheckMatchCodes(ctx, "76561198000000001", "AAAA-BBBBB-CCCC", "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee"); err != nil {
+		t.Fatalf("códigos certos: %v", err)
+	}
+	if err := c.CheckMatchCodes(ctx, "76561198000000001", "XXXX-BBBBB-CCCC", "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee"); err != ErrMatchAuth {
+		t.Fatalf("auth errado: %v", err)
+	}
+	if err := c.CheckMatchCodes(ctx, "76561198000000001", "AAAA-BBBBB-CCCC", "CSGO-zzzzz-bbbbb-ccccc-ddddd-eeeee"); err != ErrMatchKnown {
+		t.Fatalf("partida errada: %v", err)
+	}
+}

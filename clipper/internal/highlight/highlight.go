@@ -219,6 +219,9 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 		}
 		mo := Moment{Steam64: g.player, Name: m.Names[g.player], Round: g.round, Kills: kills, Score: score, Clutch: clutch}
 		mo.StartTick, mo.EndTick = window(kills, r, rate, o)
+		if mo.EndTick <= mo.StartTick {
+			continue // kill fora do round que ela diz ser (demo com restart estranho)
+		}
 		mo.Title, mo.Tags = Title(m.Map, kills, clutch)
 		out = append(out, mo)
 	}

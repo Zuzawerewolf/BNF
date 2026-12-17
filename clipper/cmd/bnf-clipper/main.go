@@ -336,6 +336,9 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
+	if cfg.CS2.Close && !dry {
+		defer s.Game.Close()
+	}
 	if err := s.Game.Load(ctx, path, "local"); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	steamapi "github.com/Zuzawerewolf/BNF/internal/steam"
 )
 
 // /demos guarda os códigos que o gravador de clipes precisa para achar as partidas de alguém:
@@ -18,11 +19,15 @@ const steamCodesURL = "https://help.steampowered.com/pt-br/wizard/HelpWithGameIs
 
 func demosHelp(status string) string {
 	return "<b>Clipes automáticos das suas partidas</b>\n" +
-		"Com isso, quando uma partida sua acaba, o gravador da BNF baixa a demo, acha os seus melhores lances, grava no CS2 e põe o clipe no site, sem Allstar.\n\n" +
-		"1. Abre <a href=\"" + steamCodesURL + "\">essa página da Steam</a> (Histórico de partidas do CS2).\n" +
-		"2. Cria o <b>código de autenticação</b> (formato AAAA-AAAAA-AAAA) e copia também o <b>código da partida mais recente</b> (CSGO-...).\n" +
-		"3. Manda aqui: <code>/demos AAAA-AAAAA-AAAA CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx</code>\n\n" +
-		"O código só deixa ver o seu histórico de partidas (não mexe na conta). Fica guardado fora do site e eu apago a sua mensagem. Pra parar: <code>/demos parar</code>" +
+		"Quando uma partida sua (Premier, Competitivo ou Braço Direito) acaba, o gravador da BNF baixa a demo, acha os seus melhores lances, grava no CS2 e põe o clipe no site, sem Allstar.\n\n" +
+		"<b>Passo a passo</b> (uns 2 minutos):\n" +
+		"1. Abre <a href=\"" + steamCodesURL + "\">essa página da Steam</a>, logado na sua conta. No celular, abre no navegador (não no app da Steam).\n" +
+		"2. Em <b>Acessar o histórico de partidas</b>, toca em <b>Criar código de autenticação</b>. Se já tiver criado, ele já aparece ali.\n" +
+		"3. Copia o <b>código de autenticação</b>. Ele tem esse formato: <code>AAAA-AAAAA-AAAA</code>.\n" +
+		"4. Logo abaixo, copia o <b>código da sua partida mais recente</b>: <code>CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx</code>. Se não aparecer nenhum, joga uma partida de Premier ou Competitivo e volta.\n" +
+		"5. Manda os dois aqui, juntos, numa mensagem só:\n<code>/demos AAAA-AAAAA-AAAA CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx</code>\n\n" +
+		"Eu confiro na Steam na hora e te digo se deu certo.\n\n" +
+		"O código só deixa ver o seu histórico de partidas. Não dá acesso à conta. Fica guardado fora do site, e eu apago a sua mensagem. Pra parar: <code>/demos parar</code>" +
 		status
 }
 
@@ -90,6 +95,25 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 	if clipper.SharePattern.MatchString(auth) && clipper.AuthPattern.MatchString(known) {
 		auth, known = known, auth
 	}
+	// Confere na Steam antes de guardar: código errado volta na hora, não dias depois.
+	checked := false
+	if clipper.AuthPattern.MatchString(auth) && clipper.SharePattern.MatchString(known) && b.Steam != nil && b.Steam.Key != "" {
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err := b.Steam.CheckMatchCodes(cctx, steam, auth, known)
+		cancel()
+		switch {
+		case errors.Is(err, steamapi.ErrMatchAuth):
+			reply("A Steam recusou o <b>código de autenticação</b>. Confere se copiou certinho, ou cria um novo na <a href=\"" + steamCodesURL + "\">página da Steam</a>, e manda de novo. Apaguei sua mensagem.")
+			return
+		case errors.Is(err, steamapi.ErrMatchKnown):
+			reply("A Steam recusou o <b>código da partida</b>: ele precisa ser de uma partida <b>sua</b> e recente. Copia o \"código da partida mais recente\" da <a href=\"" + steamCodesURL + "\">página da Steam</a> e manda de novo. Apaguei sua mensagem.")
+			return
+		case err != nil:
+			b.Log.Info("não deu para conferir os códigos na Steam", "err", err)
+		default:
+			checked = true
+		}
+	}
 	err := b.Codes.Set(steam, auth, known, m.From.ID, time.Now())
 	switch {
 	case errors.Is(err, clipper.ErrBadAuth):
@@ -100,6 +124,10 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 		reply("Não consegui salvar agora. Tenta de novo daqui a pouco.")
 	default:
 		b.Log.Info("códigos de partida guardados", "steam64", steam)
-		reply("Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. A partir da próxima partida o gravador pega a demo sozinho e o clipe aparece no site. Apaguei sua mensagem com o código.")
+		ok := "A Steam ainda não respondeu, então confiro mais tarde. Se tiver algo errado, eu te aviso."
+		if checked {
+			ok = "Conferi na Steam e os códigos valem."
+		}
+		reply("Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. " + ok + " A partir da próxima partida, o gravador pega a demo sozinho e o clipe aparece no site. Apaguei sua mensagem com o código.")
 	}
 }

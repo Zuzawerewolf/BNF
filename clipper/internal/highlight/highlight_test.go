@@ -124,3 +124,30 @@ func TestMapTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestRestartDropsKnifeRound(t *testing.T) {
+	m := Match{
+		Rounds: []Round{{Num: 1, StartTick: 100, EndTick: 900}},
+		Kills:  []Kill{{Tick: 200, Round: 1, Killer: "a", Victim: "b", Weapon: "Knife"}},
+		Side:   map[int]map[string]string{1: {"a": "T"}},
+	}
+	restart(&m, 2) // round novo depois do 1: nada muda
+	if len(m.Rounds) != 1 || len(m.Kills) != 1 {
+		t.Fatalf("sem restart mexeu: %+v", m)
+	}
+	restart(&m, 1) // a contagem voltou para 1: o que veio antes era a faca
+	if len(m.Rounds) != 0 || len(m.Kills) != 0 || len(m.Side) != 0 {
+		t.Fatalf("restart não limpou: %+v", m)
+	}
+}
+
+func TestFindSkipsKillsOutsideRound(t *testing.T) {
+	var kills []Kill
+	for i := range 3 {
+		kills = append(kills, Kill{Tick: 100 + i*64, Round: 1, Killer: "a", Victim: "x", Weapon: "Knife"})
+	}
+	m := Match{TickRate: 64, Rounds: []Round{{Num: 1, StartTick: 5000, EndTick: 9000}}, Kills: kills}
+	if got := Find(m, map[string]bool{"a": true}, Defaults()); len(got) != 0 {
+		t.Fatalf("lance com janela invertida: %+v", got)
+	}
+}
