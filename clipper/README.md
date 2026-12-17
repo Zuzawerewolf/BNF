@@ -5,13 +5,31 @@ Roda num PC Linux com GPU NVIDIA e CS2 instalado. Faz sozinho o que o Allstar fa
 1. **Partida nova.** A cada 2 minutos pergunta ao site quem cadastrou os códigos com `/demos`. Depois pergunta à Steam (`GetNextMatchSharingCode`) se essa pessoa jogou partida nova.
 2. **Link da demo.** Troca o código da partida pelo link da demo no Game Coordinator do CS2 (`gc/resolve.js`, com `steam-user` e `globaloffensive`), logado numa conta própria do gravador.
 3. **Download.** Baixa o `.dem.bz2` do servidor de replay da Valve. Logo depois da partida a Valve leva alguns minutos para pôr a demo no ar; o gravador insiste por até 40 minutos.
-4. **Lances.** Lê a demo com o [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) e escolhe os lances da matilha pela mesma conta fixa e explicável da Nota do Grupo (`internal/highlight`): multikill, clutch, wallbang, noscope, pela smoke, cego, no ar, faca. São no máximo 4 por partida e 2 por pessoa.
+4. **Lances.** Lê a demo com o [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) e escolhe os lances da matilha pela mesma conta fixa e explicável da Nota do Grupo (`internal/highlight`): multikill, clutch, wallbang, noscope, pela smoke, cego, no ar, faca. São no máximo 4 por partida e 2 por pessoa. Veja "Lances" abaixo.
 5. **Gravação.** Abre a demo no CS2 de verdade e, para cada lance:
    - pula para o começo (`demo_gototick`);
    - segue a pessoa (`spec_player "nome na demo"`);
    - liga o gravador de tela (gpu-screen-recorder, com NVENC);
    - solta a demo seguindo o roteiro de câmera (`internal/director`).
 6. **Envio.** Corta e comprime com o ffmpeg (H.264, faststart, fade de 0,25 s) e manda para `/api/clipper/clips`. No site o clipe aparece com a marca "gravado pela BNF".
+
+## Lances
+
+Cada kill vale 1 ponto, e os detalhes somam: HS, wallbang, noscope, pela smoke, cego, no ar e faca. Também somam:
+
+- **flick:** a mira girou 30° ou mais nos 0,25 s antes da kill;
+- **de longe:** 1800 unidades ou mais;
+- **entry:** a primeira kill do round;
+- **no sufoco:** quem matou estava com 20 de vida ou menos;
+- **rajada:** 3 kills ou mais em até 4 s.
+
+Kill em quem estava de eco (menos de 1000 de equipamento, fora dos pistol rounds) perde meio ponto. Multikill e clutch ganham bônus. O lance vira clipe com 5 pontos ou mais.
+
+Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque por pessoa e não publica a conta. Os guias de fragmovie concordam em três coisas, que é o que o gravador faz:
+
+1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, de 3 s antes a 2 s depois, emendados no vídeo. O lance tem no máximo 30 s.
+2. **Câmera lenta** no lance que fecha.
+3. **Variar a câmera** entre primeira e terceira pessoa.
 
 ## Câmera (sem HLAE)
 
@@ -73,6 +91,14 @@ gh api -H "Accept: application/vnd.github.raw" "repos/akiver/cs-demo-manager/con
 ```
 
 Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` não mostra "Hooked FrameStageNotify" em 4 min. Aí é só baixar o `libserver.so` de uma versão mais nova do CS Demo Manager.
+
+Cada trecho vira uma ou mais tomadas, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
+
+- **Abertura:** até 2 s em terceira pessoa (`spec_mode 3`), se der pelo menos 1 s antes da primeira kill, e depois primeira pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
+- **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
+- **Fim:** em terceira pessoa (`spec_mode 3`).
+
+Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 60 fps.
 
 Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.swap_rb: true` destroca no ffmpeg; o outro jeito é usar CMAA2 no lugar do MSAA nas configurações de vídeo do CS2.
 

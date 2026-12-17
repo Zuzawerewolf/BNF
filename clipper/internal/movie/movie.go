@@ -55,14 +55,17 @@ var Session = []string{
 // ErrRunning é o CS2 já aberto: ele precisa abrir de novo, com o plugin e o -insecure.
 var ErrRunning = errors.New("o CS2 já está aberto; ele precisa abrir de novo com o plugin")
 
-// Take é um lance a gravar.
+// Take é um lance a gravar: uma ou mais tomadas da demo, emendadas num mp4.
 type Take struct {
-	Name      string // prefixo do startmovie e dos arquivos (só [a-z0-9_])
-	Slot      int    // spec_player <Slot>: o EntityID do controller da pessoa na demo
-	StartTick int
-	EndTick   int
-	Out       string // mp4 final
+	Name  string // prefixo do startmovie e dos arquivos (só [a-z0-9_])
+	Slot  int    // spec_player <Slot>: o EntityID do controller da pessoa na demo
+	Shots []Shot
+	Out   string // mp4 final
 }
+
+// partName é o prefixo do startmovie de um trecho. O "_" no fim separa o número do trecho do
+// número do quadro que o jogo põe depois.
+func partName(take string, i int) string { return fmt.Sprintf("%s_p%d_", take, i) }
 
 type Action struct {
 	Tick int    `json:"tick"`
@@ -81,27 +84,54 @@ func Actions(takes []Take, fps, tickRate int, extra []string) []Sequence {
 	if tickRate <= 0 {
 		tickRate = 64
 	}
+	type job struct {
+		name string
+		slot int
+		shot Shot
+	}
+	var jobs []job
+	for _, t := range takes {
+		for i, sh := range t.Shots {
+			jobs = append(jobs, job{partName(t.Name, i), t.Slot, sh})
+		}
+	}
 	var seqs []Sequence
-	for i, t := range takes {
+	for i, j := range jobs {
 		var a []Action
 		add := func(tick int, cmds ...string) {
 			for _, c := range cmds {
 				a = append(a, Action{tick, c})
 			}
 		}
-		setup := max(setupTick+1, t.StartTick-tickRate)
+		sh := j.shot
+		setup := max(setupTick+1, sh.Start-tickRate)
 		add(setupTick, Session...)
 		add(setupTick, extra...)
 		add(setupTick, fmt.Sprintf("demo_gototick %d", setup-1))
-		add(setup, "spec_show_xray 0", "mp_display_kill_assists 1", fmt.Sprintf("host_framerate %d", fps))
-		add(max(setup+1, t.StartTick-4), "pause_playback")
-		add(t.StartTick, "spec_mode 1", fmt.Sprintf("spec_player %d", t.Slot), fmt.Sprintf("startmovie %s jpg wav", t.Name))
-		add(t.EndTick, "endmovie")
-		if i == len(takes)-1 {
-			add(t.EndTick+1, "host_framerate 0")
-			add(t.EndTick+2, "quit")
+		add(setup, "spec_show_xray 0", "mp_display_kill_assists 1", fmt.Sprintf("host_framerate %d", fps*max(sh.Slow, 1)))
+		add(max(setup+1, sh.Start-4), "pause_playback")
+		// O alvo vem antes da câmera da tomada (que pode trocar o modo), e o startmovie por último.
+		add(sh.Start, "spec_mode 1", fmt.Sprintf("spec_player %d", j.slot))
+		for _, c := range sh.Cams {
+			if c.Tick <= sh.Start {
+				add(sh.Start, c.Cmd)
+			}
+		}
+		add(sh.Start, fmt.Sprintf("startmovie %s jpg wav", j.name))
+		for _, c := range sh.Cams {
+			if c.Tick > sh.Start && c.Tick < sh.End {
+				add(c.Tick, strings.ReplaceAll(c.Cmd, "{slot}", strconv.Itoa(j.slot)))
+			}
+		}
+		add(sh.End, "endmovie")
+		if i == len(jobs)-1 {
+			add(sh.End+1, "host_framerate 0")
+			add(sh.End+2, "quit")
 		} else {
-			add(t.EndTick+tickRate, "go_to_next_sequence")
+			add(sh.End+tickRate, "go_to_next_sequence")
+		}
+		for k := range a {
+			a[k].Cmd = strings.ReplaceAll(a[k].Cmd, "{slot}", strconv.Itoa(j.slot))
 		}
 		seqs = append(seqs, Sequence{a})
 	}
@@ -337,49 +367,86 @@ func (mv *Movie) play(ctx context.Context, demo string, timeout time.Duration) e
 	}
 }
 
-// encode junta os quadros e o wav do lance num mp4.
+// encode faz um vídeo de cada tomada (a lenta com o som esticado) e emenda todos no mp4.
 func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
-	jpgs, wav, err := rawFiles(frames, t.Name)
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(t.Out), 0o755); err != nil {
 		return err
 	}
-	list := filepath.Join(frames, t.Name+".txt")
+	var segs []string
+	total := 0
+	for i, sh := range t.Shots {
+		seg := filepath.Join(frames, fmt.Sprintf("%s_seg%d.mp4", t.Name, i))
+		n, err := mv.encodeShot(ctx, frames, partName(t.Name, i), sh, seg)
+		if err != nil {
+			return fmt.Errorf("tomada %d: %w", i+1, err)
+		}
+		total += n
+		segs = append(segs, seg)
+	}
+	list := filepath.Join(frames, t.Name+".segs.txt")
 	var b strings.Builder
-	dur := 1 / float64(mv.fps())
-	for _, f := range jpgs {
-		fmt.Fprintf(&b, "file '%s'\nduration %s\n", strings.ReplaceAll(f, "'", `'\''`), strconv.FormatFloat(dur, 'f', 6, 64))
+	for _, s := range segs {
+		fmt.Fprintf(&b, "file '%s'\n", strings.ReplaceAll(s, "'", `'\''`))
 	}
 	if err := os.WriteFile(list, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	ff := mv.FFmpeg
-	if ff == "" {
-		ff = "ffmpeg"
+	if err := mv.ffmpeg(ctx, "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", t.Out); err != nil {
+		os.Remove(t.Out)
+		return err
 	}
-	args := []string{"-hide_banner", "-loglevel", "error", "-y",
-		"-f", "concat", "-safe", "0", "-i", list}
+	mv.logf("%s: %d quadros em %d tomada(s)", filepath.Base(t.Out), total, len(t.Shots))
+	return nil
+}
+
+// encodeShot junta os quadros e o wav de uma tomada. Toda tomada sai com som (silêncio se o
+// jogo não gravou) e no mesmo formato, para a emenda ser só cópia.
+func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, out string) (int, error) {
+	jpgs, wav, err := rawFiles(frames, name)
+	if err != nil {
+		return 0, err
+	}
+	fps := mv.fps()
+	list := filepath.Join(frames, name+".txt")
+	var b strings.Builder
+	dur := strconv.FormatFloat(1/float64(fps), 'f', 6, 64)
+	for _, f := range jpgs {
+		fmt.Fprintf(&b, "file '%s'\nduration %s\n", strings.ReplaceAll(f, "'", `'\''`), dur)
+	}
+	if err := os.WriteFile(list, []byte(b.String()), 0o644); err != nil {
+		return 0, err
+	}
+	length := strconv.FormatFloat(float64(len(jpgs))/float64(fps), 'f', 4, 64)
+	args := []string{"-f", "concat", "-safe", "0", "-i", list}
+	af := "aresample=48000,apad"
 	if wav != "" {
 		args = append(args, "-i", wav)
+		if sh.Slow > 1 {
+			af = fmt.Sprintf("atempo=%s,", strconv.FormatFloat(1/float64(sh.Slow), 'f', 4, 64)) + af
+		}
+	} else {
+		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
 	}
 	vf := "format=yuv420p"
 	if mv.SwapRB {
 		vf = "colorchannelmixer=rr=0:rb=1:br=1:bb=0," + vf
 	}
-	args = append(args, "-vf", vf, "-r", strconv.Itoa(mv.fps()),
-		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M")
-	if wav != "" {
-		args = append(args, "-c:a", "aac", "-b:a", "192k", "-shortest")
+	args = append(args, "-map", "0:v", "-map", "1:a", "-vf", vf, "-af", af, "-r", strconv.Itoa(fps), "-t", length,
+		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
+		"-c:a", "aac", "-b:a", "192k", "-ac", "2", out)
+	return len(jpgs), mv.ffmpeg(ctx, args...)
+}
+
+func (mv *Movie) ffmpeg(ctx context.Context, args ...string) error {
+	ff := mv.FFmpeg
+	if ff == "" {
+		ff = "ffmpeg"
 	}
-	args = append(args, "-movflags", "+faststart", t.Out)
-	if err := os.MkdirAll(filepath.Dir(t.Out), 0o755); err != nil {
-		return err
-	}
+	args = append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...)
 	out, err := exec.CommandContext(ctx, ff, args...).CombinedOutput()
 	if err != nil {
-		os.Remove(t.Out)
 		return fmt.Errorf("ffmpeg: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	mv.logf("%s: %d quadros, som %v", filepath.Base(t.Out), len(jpgs), wav != "")
 	return nil
 }
 
@@ -455,8 +522,9 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Takes converte os lances em tomadas. Lance sem slot conhecido fica de fora.
-func Takes(m highlight.Match, moments []highlight.Moment, outs []string) ([]Take, []int) {
+// Takes converte os lances em tomadas. Lance sem slot conhecido fica de fora. Com cine, cada
+// lance ganha as câmeras de Direct; sem, é só a primeira pessoa nos trechos.
+func Takes(m highlight.Match, moments []highlight.Moment, outs []string, cine bool) ([]Take, []int) {
 	var takes []Take
 	var idx []int
 	for i, mo := range moments {
@@ -465,11 +533,10 @@ func Takes(m highlight.Match, moments []highlight.Moment, outs []string) ([]Take
 			continue
 		}
 		takes = append(takes, Take{
-			Name:      fmt.Sprintf("bnf%02d_%s", i, Name(mo.Steam64)),
-			Slot:      slot,
-			StartTick: mo.StartTick,
-			EndTick:   mo.EndTick,
-			Out:       outs[i],
+			Name:  fmt.Sprintf("bnf%02d_%s", i, Name(mo.Steam64)),
+			Slot:  slot,
+			Shots: Direct(m, mo, cine),
+			Out:   outs[i],
 		})
 		idx = append(idx, i)
 	}

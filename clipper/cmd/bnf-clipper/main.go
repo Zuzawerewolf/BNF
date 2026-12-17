@@ -165,6 +165,7 @@ type movieStudio struct {
 	mv   *movie.Movie
 	work string
 	demo string
+	cine bool
 }
 
 func newMovieStudio(cfg config.Config) *movieStudio {
@@ -172,7 +173,7 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 	if plugin == "" {
 		plugin = filepath.Join(cfg.Work, "csdm", "libserver.so")
 	}
-	return &movieStudio{work: filepath.Join(cfg.Work, "movie"), mv: &movie.Movie{
+	return &movieStudio{work: filepath.Join(cfg.Work, "movie"), cine: cfg.Record.Movie.Style != "pov", mv: &movie.Movie{
 		CSGODir: cfg.CS2.CSGODir, Plugin: plugin, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
 		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB,
 		Extra: cfg.Record.Hide, Log: log.Printf,
@@ -189,7 +190,7 @@ func (s *movieStudio) Record(context.Context, highlight.Match, highlight.Moment,
 }
 
 func (s *movieStudio) RecordAll(ctx context.Context, m highlight.Match, moments []highlight.Moment, outs []string) error {
-	takes, _ := movie.Takes(m, moments, outs)
+	takes, _ := movie.Takes(m, moments, outs, s.cine)
 	if n := len(moments) - len(takes); n > 0 {
 		log.Printf("%d lance(s) sem o número da pessoa na demo; ficam de fora", n)
 	}
@@ -362,7 +363,7 @@ func showDemo(cfg config.Config, path string, script bool) error {
 	moments := highlight.Find(m, all, cfg.Moments)
 	fmt.Printf("%s, %.0f ticks/s, %d rounds, %d kills, %d lances\n", m.Map, m.TickRate, len(m.Rounds), len(m.Kills), len(moments))
 	for _, mo := range moments {
-		fmt.Printf("  r%-2d %-20s nota %5.1f  %5.1fs  %s %v\n", mo.Round, m.Names[mo.Steam64], mo.Score, mo.Seconds(m.TickRate), mo.Title, mo.Tags)
+		fmt.Printf("  r%-2d %-20s nota %5.1f  %5.1fs (cortado %4.1fs em %d)  %s %v\n", mo.Round, m.Names[mo.Steam64], mo.Score, mo.Seconds(m.TickRate), mo.CutSeconds(m.TickRate), len(mo.Parts), mo.Title, mo.Tags)
 	}
 	if script {
 		for i := range moments {
@@ -400,7 +401,7 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		for i, mo := range moments {
 			outs[i] = filepath.Join(out, fmt.Sprintf("r%02d-%s.mp4", mo.Round, mo.Steam64))
 		}
-		takes, _ := movie.Takes(m, moments, outs)
+		takes, _ := movie.Takes(m, moments, outs, cfg.Record.Movie.Style != "pov")
 		if dry {
 			js, _ := json.MarshalIndent(movie.Actions(takes, cfg.Record.Movie.FPS, int(m.TickRate+0.5), cfg.Record.Hide), "", " ")
 			fmt.Println(string(js))

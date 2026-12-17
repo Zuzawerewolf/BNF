@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 
 	dem "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
@@ -34,6 +35,13 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 	}
 	var clutch *cand
 	lastTrack := -TrackEvery
+	// Mira recente de quem é da matilha, para medir o flick na hora da kill.
+	type aim struct {
+		tick       int
+		yaw, pitch float64
+	}
+	recent := map[string][]aim{}
+	const flickTicks = 16 // 0,25 s a 64 ticks por segundo
 
 	p.RegisterNetMessageHandler(func(info *msg.CSVCMsg_ServerInfo) {
 		if name := info.GetMapName(); name != "" {
@@ -77,7 +85,15 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 			k.InAir = e.Killer.IsAirborne()
 			k.KillerPos = vec(e.Killer)
 			k.KillerYaw = float64(e.Killer.ViewDirectionX())
+			k.KillerHP = e.Killer.Health()
+			now := aim{k.Tick, k.KillerYaw, pitch(e.Killer.ViewDirectionY())}
+			for _, a := range recent[k.Killer] {
+				if k.Tick-a.tick <= flickTicks {
+					k.Flick = max(k.Flick, angle(a.yaw, a.pitch, now.yaw, now.pitch))
+				}
+			}
 		}
+		k.VictimEquip = e.Victim.EquipmentValueCurrent()
 		m.Kills = append(m.Kills, k)
 
 		// Clutch: a primeira vez no round em que alguém fica sozinho contra dois ou mais.
@@ -109,7 +125,21 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 	})
 	p.RegisterEventHandler(func(events.FrameDone) {
 		t := gs.IngameTick()
-		if t-lastTrack < TrackEvery || !live() {
+		if !live() {
+			return
+		}
+		for _, pl := range gs.Participants().Playing() {
+			id := steamOf(pl)
+			if !pack[id] || !pl.IsAlive() {
+				continue
+			}
+			r := append(recent[id], aim{t, float64(pl.ViewDirectionX()), pitch(pl.ViewDirectionY())})
+			for len(r) > 0 && t-r[0].tick > flickTicks {
+				r = r[1:]
+			}
+			recent[id] = r
+		}
+		if t-lastTrack < TrackEvery {
 			return
 		}
 		lastTrack = t
@@ -180,6 +210,16 @@ func alive(gs dem.GameState, team common.Team, dead *common.Player) []*common.Pl
 func vec(pl *common.Player) Vec {
 	p := pl.Position()
 	return Vec{p.X, p.Y, p.Z}
+}
+
+// angle é o giro da mira entre duas direções, em graus (yaw dá a volta em 360).
+func angle(yaw1, pitch1, yaw2, pitch2 float64) float64 {
+	dy := math.Mod(math.Abs(yaw2-yaw1), 360)
+	if dy > 180 {
+		dy = 360 - dy
+	}
+	dp := pitch2 - pitch1
+	return math.Hypot(dy, dp)
 }
 
 // pitch converte o 270..90 do jogo para -90..90.
