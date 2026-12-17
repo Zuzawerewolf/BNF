@@ -3,6 +3,7 @@ package subs
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,5 +146,51 @@ func TestPass(t *testing.T) {
 	other, _ := Open(t.TempDir())
 	if _, ok := other.Verify(tok, now); ok {
 		t.Fatal("passe de outra chave aceito")
+	}
+}
+
+// O clipe do gravador não entra duas vezes e tem limite à parte dos manuais.
+func TestAutoKeyAndSeparateCap(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c, err := s.Add(Clip{Title: "Ace na Mirage", SteamID: "76561198000000001", Source: SourceBNF, Key: "m1:76561198000000001:r7"}, bytes.NewReader(mp4(100)), 1<<20, now)
+	if err != nil || !c.Auto() {
+		t.Fatalf("gravado: %+v %v", c, err)
+	}
+	again, err := s.Add(Clip{Title: "Ace na Mirage", Source: SourceBNF, Key: "m1:76561198000000001:r7"}, bytes.NewReader(mp4(100)), 1<<20, now.Add(time.Minute))
+	if !errors.Is(err, ErrDuplicate) || again.ID != c.ID || len(s.List()) != 1 {
+		t.Fatalf("repetido: %+v %v %d", again, err, len(s.List()))
+	}
+	if _, err := s.Add(Clip{Title: "x", Source: "outro"}, bytes.NewReader(mp4(10)), 1<<20, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range s.List() {
+		if x.Title == "x" && x.Source != "" {
+			t.Fatal("source desconhecido tinha que virar manual")
+		}
+	}
+
+	// Enche os gravados além do limite: os manuais ficam.
+	for i := 0; i < MaxAuto+2; i++ {
+		if _, err := s.Add(Clip{Title: "lance", Source: SourceBNF, Key: fmt.Sprint("k", i)}, bytes.NewReader(mp4(10)), 1<<20, now.Add(time.Duration(i+2)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	auto, manual := 0, 0
+	for _, x := range s.List() {
+		if x.Auto() {
+			auto++
+		} else {
+			manual++
+		}
+	}
+	if auto != MaxAuto || manual != 1 {
+		t.Fatalf("gravados %d (queria %d), manuais %d", auto, MaxAuto, manual)
+	}
+	if _, ok := s.ByKey("m1:76561198000000001:r7"); ok {
+		t.Fatal("o gravado mais velho tinha que sair")
 	}
 }
