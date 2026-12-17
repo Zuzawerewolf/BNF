@@ -68,7 +68,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `HEALTH_LISTEN` | | `/healthz` só desta instância |
 | `FRIENDS_FILE` | `data/friends.json` embutido | lista de amigos alternativa |
 
-Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`. A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público. O campo opcional `telegram` é o @ (ou o id numérico) de quem está no grupo: a Perfeitinha só marca a pessoa no clipe da semana quando isso está preenchido, porque o Telegram não liga a conta da Steam a um membro do grupo. É também esse campo, junto com o `/eusou`, que libera quem pode marcar partida com cheater (veja abaixo).
+Para incluir alguém, adicione `{"nome": "...", "steam64_id": "7656119..."}` em `data/friends.json`, ou deixe a pessoa entrar sozinha pela bot com `/matilha` (veja "Entrar pela bot"). A pessoa precisa ter entrado uma vez em leetify.com com a Steam e deixado o perfil público. O campo opcional `telegram` é o @ (ou o id numérico) de quem está no grupo: a Perfeitinha só marca a pessoa no clipe da semana quando isso está preenchido, porque o Telegram não liga a conta da Steam a um membro do grupo. É também esse campo, junto com o `/eusou`, que libera quem pode marcar partida com cheater (veja abaixo).
 
 ## Testes
 
@@ -94,9 +94,20 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/menu`, `/cheater` (só da matilha, no privado), `/overwatch`, `/clips`, `/enviar`, `/clip`, `/mix`, `/placar`, `/eusou`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
+Comandos: `/menu`, `/cheater` (só da matilha, no privado), `/overwatch`, `/clips`, `/enviar`, `/clip`, `/mix`, `/placar`, `/eusou`, `/matilha`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
 
 Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás, uma vez por semana. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
+
+### Entrar pela bot
+
+`/matilha <link do perfil da Steam> [nick]` põe a própria pessoa na matilha, sem mexer no `friends.json`.
+
+- Só entra quem está num grupo que assinou a Perfeitinha (a bot confere com `getChatMember` na hora, sem cache) ou quem está em `TELEGRAM_ADMINS`. Funciona no privado e no grupo.
+- Aceita o link `steamcommunity.com/profiles/7656119...`, o link do Leetify, o steam64 e o link de apelido `steamcommunity.com/id/...`, que a bot troca pelo steam64 com o `ResolveVanityURL` da Steam (precisa do `STEAM_API_KEY`). Sem nick, vale o nome na Steam, limpo e cortado em 32 letras.
+- Não entra steam64 nem nick (sem diferenciar maiúsculas) que já estejam na matilha, e cada conta do Telegram põe uma pessoa só. Quem entra já fica ligado ao Telegram, como se tivesse mandado `/eusou`. São no máximo 5 tentativas a cada 10 minutos por pessoa e 40 entradas pela bot (`friends.JoinedMax`).
+- Admin pode pôr outra pessoa (a conta dele não fica ligada a ela; quem entrou manda `/eusou`) e tirar quem entrou pela bot com `/matilha tirar nick`. Quem está no `friends.json` só sai pelo arquivo.
+- As entradas ficam em `DATA_DIR/matilha.json` (gravação atômica; arquivo ilegível não é sobrescrito e vai para `matilha.json.bak`). Na montagem do site, a lista é o `friends.json` mais esse arquivo; se alguém estiver nos dois, vale o `friends.json`. Ao entrar ou sair alguém, a líder adianta a busca no Leetify, então a pessoa aparece no site em poucos minutos. A réplica recebe o arquivo pela cópia do state.
+- A pessoa precisa ter entrado uma vez em leetify.com com a Steam e com o perfil público, como quem está no `friends.json`.
 
 ### Clipes da galera
 

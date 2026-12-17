@@ -98,3 +98,39 @@ func redact(err error, key string) error {
 	}
 	return fmt.Errorf("%s", strings.ReplaceAll(err.Error(), key, "***"))
 }
+
+// ErrNoVanity é quando a Steam não acha o apelido do link steamcommunity.com/id/...
+var ErrNoVanity = fmt.Errorf("steam: apelido não encontrado")
+
+// ResolveVanity troca o apelido do link steamcommunity.com/id/<apelido> pelo steam64.
+func (c *Client) ResolveVanity(ctx context.Context, vanity string) (string, error) {
+	if c.Key == "" {
+		return "", fmt.Errorf("steam: STEAM_API_KEY vazia")
+	}
+	q := url.Values{"key": {c.Key}, "vanityurl": {vanity}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/ISteamUser/ResolveVanityURL/v1/?"+q.Encode(), nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("steam: ResolveVanityURL: %w", redact(err, c.Key))
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("steam: ResolveVanityURL HTTP %d", res.StatusCode)
+	}
+	var body struct {
+		Response struct {
+			SteamID string `json:"steamid"`
+			Success int    `json:"success"`
+		} `json:"response"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&body); err != nil {
+		return "", fmt.Errorf("steam: JSON inválido: %w", err)
+	}
+	if body.Response.Success != 1 || body.Response.SteamID == "" {
+		return "", ErrNoVanity
+	}
+	return body.Response.SteamID, nil
+}

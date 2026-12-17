@@ -120,6 +120,18 @@ func run(log *slog.Logger, listen string) error {
 	if err != nil {
 		return err
 	}
+	// Quem entrou pelo /matilha da bot fica em DATA_DIR/matilha.json, somado à lista do repositório.
+	// Na réplica o arquivo chega pela cópia do state e só é lido.
+	joined, err := friends.OpenJoined(filepath.Join(dataDir, "matilha.json"))
+	if err != nil {
+		log.Warn("matilha.json ilegível, valendo só o friends.json", "err", err)
+	}
+	pack := func() []friends.Friend {
+		if _, err := joined.Reload(); err != nil {
+			log.Warn("matilha.json ilegível", "err", err)
+		}
+		return joined.Merge(list)
+	}
 	proList, err := pros.Load(bnf.ProsJSON)
 	if err != nil {
 		return fmt.Errorf("data/pros.json: %w", err)
@@ -207,6 +219,7 @@ func run(log *slog.Logger, listen string) error {
 			Subs: sub, OnSubs: site.Refresh, Mixes: mixes, OnMix: site.Refresh, Admins: parseIDs(os.Getenv("TELEGRAM_ADMINS")),
 			PartyGap: 3 * time.Minute, TGPhotoDir: filepath.Join(dataDir, "tgav"), Cases: site.Cases, OnCases: site.Refresh,
 			QuietFrom: 0, QuietTo: 8}
+		b.Joined, b.Base, b.Steam = joined, list, sc
 		b.Init()
 		site.OnCase = b.NudgeCases
 	}
@@ -231,7 +244,7 @@ func run(log *slog.Logger, listen string) error {
 			fc.BaseURL = u
 		}
 	}
-	ref := &store.Refresher{Pros: proList, Faceit: fc, Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: list, CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
+	ref := &store.Refresher{Pros: proList, Faceit: fc, Leetify: lc, Leetify2: lc2, Steam: sc, Allstar: ac, Friends: pack(), CachePath: cachePath, Log: log.With("parte", "refresh"), InventoryGap: 2 * time.Second}
 
 	// As marcas de "tinha cheater" ficam num arquivo próprio e entram na view na hora de montar.
 	marks, err := store.OpenMarks(filepath.Join(dataDir, "cheaters.json"))
@@ -257,7 +270,9 @@ func run(log *slog.Logger, listen string) error {
 		defer pubMu.Unlock()
 		now := time.Now().UTC()
 		cp := *s
-		cp.Friends = list
+		all := pack()
+		cp.Friends = all
+		ref.SetFriends(all)
 		cp.ProList = proList
 		cp.Cheaters = marks.Snapshot()
 		if _, err := r4.Reload(); err != nil {
@@ -279,7 +294,16 @@ func run(log *slog.Logger, listen string) error {
 		latest.Store(v)
 		return v
 	}
+	// kick adianta a próxima busca: quem entrou na matilha aparece no site sem esperar o intervalo.
+	kick := make(chan struct{}, 1)
 	if b != nil {
+		b.OnJoin = func() {
+			ref.SetFriends(pack())
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
+		}
 		b.Marks = marks
 		b.OnMarks = func() {
 			if s := ref.Current(); s != nil {
@@ -373,7 +397,7 @@ func run(log *slog.Logger, listen string) error {
 				if v := latest.Load(); v != nil && b != nil {
 					b.SetView(v)
 				}
-				lead(ctx, log, ref, publish, b, interval)
+				lead(ctx, log, ref, publish, b, interval, kick)
 				unlock()
 				return
 			}
@@ -424,7 +448,7 @@ func run(log *slog.Logger, listen string) error {
 	return srv.Shutdown(shut)
 }
 
-func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration) {
+func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration, kick <-chan struct{}) {
 	if b != nil {
 		go b.Run(ctx)
 		b.SendTeamInvite(ctx)
@@ -471,8 +495,11 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 	}
 	if age := time.Since(ref.LastUpdated()); age < interval {
 		log.Info("cache ainda fresco, próxima busca em breve", "em", (interval - age).Round(time.Second))
-		if !sleepCtx(ctx, interval-age) {
+		select {
+		case <-ctx.Done():
 			return
+		case <-time.After(interval - age):
+		case <-kick:
 		}
 	}
 	tick()
@@ -484,6 +511,10 @@ func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish f
 			return
 		case <-t.C:
 			tick()
+		case <-kick:
+			log.Info("matilha mudou, buscando agora")
+			tick()
+			t.Reset(interval)
 		}
 	}
 }
