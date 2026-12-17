@@ -94,7 +94,7 @@ As duas versões dividem a porta com `SO_REUSEPORT`, então a troca não derruba
 
 ## Bot
 
-Comandos: `/menu`, `/cheater` (só da matilha, no privado), `/overwatch`, `/clips`, `/enviar`, `/clip`, `/mix`, `/placar`, `/eusou`, `/matilha`, `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
+Comandos: `/menu`, `/cheater` (só da matilha, no privado), `/overwatch`, `/clips`, `/enviar`, `/clip`, `/mix`, `/placar`, `/eusou`, `/matilha`, `/demos` (só no privado), `/top`, `/rank aim`, `/jogador nome`, `/partidas`, `/mapas`, `/dupla`, `/meme`, `/assinar`, `/parar`, `/ajuda`. O privado e o grupo têm listas próprias de comando. Os botões editam a própria mensagem em vez de mandar outra, para o grupo não encher.
 
 Num grupo, alguém manda `/assinar` uma vez e a Perfeitinha passa a avisar por lá, inclusive o clip da semana. A escolha compara kills, clutch e headshot dentro de sete dias, sem view e sem o bônus de gravação do Allstar. Cada clip novo sai no próprio vídeo, sem capa. O da semana vai primeiro e os outros vêm logo atrás, uma vez por semana. Se ninguém clipou nesses sete dias, vale a última semana em que houve clip, e o que já foi enviado não se repete. Ler os clips públicos não usa a API paga.
 
@@ -122,6 +122,16 @@ Além do Allstar, a matilha manda clipe à mão:
 `/clips` passa os clipes com setas (◀ 🎲 ▶) editando o mesmo vídeo, e `/clips nome` mostra os de uma pessoa. `/eusou nick` liga a conta do Telegram ao nick, para a bot marcar a pessoa e os clipes saírem no nome dela; o campo `telegram` do `friends.json` continua valendo.
 
 Modo inline: escrever `@BadNewsFursapp ace` em qualquer chat lista os clipes que batem para mandar ali. Precisa ligar uma vez no BotFather com `/setinline`. O @ antigo, `@aperfeitinhabot`, continua apontando para a mesma bot.
+
+### Clipes gravados pela BNF
+
+O gravador (`clipper/`, à parte do site) roda num PC Linux com GPU e CS2. Ele acha as partidas novas da matilha, baixa a demo da Valve, escolhe os melhores lances, grava no próprio CS2 e manda o vídeo para o site, sem depender do Allstar. O passo a passo da máquina está em [`clipper/README.md`](clipper/README.md).
+
+- **Cadastro na bot:** no privado, `/demos <código de autenticação> <código da última partida>`. Os dois códigos vêm da página de ajuda da Steam para o CS2 ("Códigos de autenticação de histórico de partidas"). A bot apaga a mensagem com os códigos na hora. `/demos` mostra o estado e `/demos parar` apaga o cadastro. Só funciona para quem está na matilha e ligado pelo `/eusou` ou pelo `/matilha`.
+- Os códigos ficam em `DATA_DIR/demos.json` (permissão 600, gravação atômica). Não aparecem no site; saem só pela API do gravador.
+- **API do gravador:** `/api/clipper/players`, `/advance`, `/broken` e `/clips`, com `Authorization: Bearer $CLIPPER_TOKEN`. Sem `CLIPPER_TOKEN` (ou com menos de 32 caracteres) a API responde 404 e o `/demos` fica desligado. O mesmo token vai no `env` do gravador. Gere com `openssl rand -hex 32`.
+- Quando a Steam recusa o código (a pessoa trocou o código de autenticação, ou o código da partida é velho demais), o gravador avisa o site, o `/demos` mostra o motivo e a pessoa cadastra de novo.
+- Os clipes entram no mesmo `subs.json` dos clipes da galera, com a marca "gravado pela BNF" e o filtro próprio em `/clips`. Cada lance tem uma chave (partida, pessoa, round e tick), e o site recusa a repetida. Ficam no máximo 240 clipes gravados (quando passa, o mais velho sai), separados dos 300 mandados à mão.
 
 ### Mix
 

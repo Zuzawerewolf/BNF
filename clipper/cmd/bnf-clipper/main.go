@@ -1,0 +1,327 @@
+// bnf-clipper é o gravador de clipes da BNF: roda na máquina Linux com GPU e CS2, acha as
+// partidas novas da matilha, baixa a demo, grava os melhores lances e manda para o site.
+//
+//	bnf-clipper run      -config /etc/bnf-clipper/config.json   laço contínuo (systemd)
+//	bnf-clipper check    -config ...                           confere site, Steam, GC e ferramentas
+//	bnf-clipper demo     -config ... arquivo.dem [--script]    mostra os lances (e o roteiro) de uma demo
+//	bnf-clipper record   -config ... arquivo.dem [-n 1]        grava os lances de uma demo local em work/clips
+//	bnf-clipper example                                        imprime uma configuração de partida
+//
+// Ambiente: CLIPPER_TOKEN (o mesmo do site) e STEAM_API_KEY.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/clipper/internal/bnfapi"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/config"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/console"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/demo"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/runner"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/steamapi"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/studio"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/video"
+)
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "uso: bnf-clipper run|check|demo|record|example [-config arquivo] [demo.dem]")
+	os.Exit(2)
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	log.SetPrefix("bnf-clipper: ")
+	if len(os.Args) < 2 {
+		usage()
+	}
+	sub := os.Args[1]
+	fs := flag.NewFlagSet(sub, flag.ExitOnError)
+	cfgPath := fs.String("config", "/etc/bnf-clipper/config.json", "configuração")
+	script := fs.Bool("script", false, "demo: mostra o roteiro de câmera de cada lance")
+	limit := fs.Int("n", 0, "record: grava só os N primeiros lances")
+	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
+	fs.Parse(os.Args[2:])
+
+	if sub == "example" {
+		b, _ := json.MarshalIndent(config.Example(), "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch sub {
+	case "run":
+		err = run(ctx, cfg)
+	case "check":
+		err = check(ctx, cfg)
+	case "demo":
+		if fs.NArg() != 1 {
+			usage()
+		}
+		err = showDemo(cfg, fs.Arg(0), *script)
+	case "record":
+		if fs.NArg() != 1 {
+			usage()
+		}
+		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry)
+	default:
+		usage()
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}
+
+func secrets() (token, key string, err error) {
+	token, key = os.Getenv("CLIPPER_TOKEN"), os.Getenv("STEAM_API_KEY")
+	if len(token) < 32 {
+		return "", "", errors.New("CLIPPER_TOKEN vazio ou curto (precisa ser o mesmo do site, 32+ caracteres)")
+	}
+	if key == "" {
+		return "", "", errors.New("STEAM_API_KEY vazio")
+	}
+	return token, key, nil
+}
+
+func newStudio(cfg config.Config) *studio.Studio {
+	g := &studio.Game{
+		CSGODir: cfg.CS2.CSGODir, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
+		Boot: cfg.CS2.Boot.Duration, LoadWait: cfg.CS2.LoadWait.Duration, Log: log.Printf,
+	}
+	g.Connect = func() (console.Console, error) {
+		if cfg.CS2.Console == "keybind" {
+			return &console.Keybind{CfgDir: filepath.Join(cfg.CS2.CSGODir, "cfg"), Key: cfg.CS2.Key, Display: cfg.CS2.Display}, nil
+		}
+		return console.DialVConsole(cfg.CS2.VConsole, cfg.CS2.Boot.Duration)
+	}
+	return &studio.Studio{
+		Game:     g,
+		Rec:      studio.Recorder{Recorder: &video.Recorder{Cmd: cfg.Record.Cmd, Display: cfg.CS2.Display}},
+		Enc:      cfg.Encode,
+		Commands: cfg.Commands,
+		Director: cfg.Director,
+		Settle:   cfg.Record.Settle.Duration,
+		Lead:     cfg.Record.Lead.Duration,
+		Sync:     cfg.Record.Sync.Duration,
+		Hide:     cfg.Record.Hide,
+		Log:      log.Printf,
+	}
+}
+
+func newResolver(cfg config.Config) *gc.Resolver {
+	return &gc.Resolver{Cmd: cfg.GC.Cmd, Env: []string{"BNF_GC_TOKEN_FILE=" + cfg.GC.TokenFile}, Log: log.Printf}
+}
+
+func run(ctx context.Context, cfg config.Config) error {
+	token, key, err := secrets()
+	if err != nil {
+		return err
+	}
+	st, err := runner.OpenState(filepath.Join(cfg.Work, "state.json"))
+	if err != nil {
+		return err
+	}
+	res := newResolver(cfg)
+	defer res.Close()
+	r := &runner.Runner{
+		Site:    bnfapi.New(cfg.Site, token),
+		Steam:   steamapi.New(key),
+		GC:      res,
+		Fetch:   &demo.Downloader{Log: log.Printf},
+		Studio:  newStudio(cfg),
+		State:   st,
+		Work:    cfg.Work,
+		Options: cfg.Moments,
+		Poll:    cfg.Poll.Duration,
+		Log:     log.Printf,
+	}
+	log.Printf("rodando: %s, %d partidas na fila", cfg.Site, st.Len())
+	return r.Run(ctx)
+}
+
+func check(ctx context.Context, cfg config.Config) error {
+	ok := true
+	say := func(good bool, format string, args ...any) {
+		mark := "ok  "
+		if !good {
+			mark, ok = "FALHA", false
+		}
+		fmt.Printf("%s %s\n", mark, fmt.Sprintf(format, args...))
+	}
+	token, key, err := secrets()
+	say(err == nil, "segredos no ambiente %v", errOr(err))
+	if err == nil {
+		ps, err := bnfapi.New(cfg.Site, token).Players(ctx)
+		say(err == nil, "site %s: %d com código, %d na matilha %v", cfg.Site, len(ps.Players), len(ps.Pack), errOr(err))
+		for _, p := range ps.Players {
+			_, err := steamapi.New(key).Next(ctx, p.Steam64, p.Auth, p.Known)
+			good := err == nil || errors.Is(err, steamapi.ErrNoNew)
+			say(good, "steam: código de %s %v", p.Name, errOr(err))
+		}
+	}
+	for _, bin := range []string{cfg.GC.Cmd[0], cfg.Record.Cmd[0], "ffmpeg", "pgrep"} {
+		_, err := exec.LookPath(bin)
+		say(err == nil, "programa %s %v", bin, errOr(err))
+	}
+	if cfg.CS2.Console == "keybind" {
+		_, err := exec.LookPath("xdotool")
+		say(err == nil, "programa xdotool %v", errOr(err))
+	}
+	_, err = os.Stat(filepath.Join(cfg.CS2.CSGODir, "cfg", "bnf_clipper.cfg"))
+	say(err == nil, "cfg do gravador em %s/cfg %v", cfg.CS2.CSGODir, errOr(err))
+	st, err := os.Stat(cfg.GC.TokenFile)
+	say(err == nil && st.Mode().Perm()&0o077 == 0, "token do GC em %s (precisa existir com permissão 600) %v", cfg.GC.TokenFile, errOr(err))
+	if err == nil {
+		res := newResolver(cfg)
+		_, err := res.Resolve(ctx, "CSGO-ab3Uz-Z2V5B-K3Y5M-vOhUu-5j5BP") // código qualquer: só testa o login no GC
+		res.Close()
+		good := err == nil || errors.Is(err, gc.ErrNoDemo) || (err != nil && !isLoginErr(err))
+		say(good, "game coordinator %v", errOr(err))
+	}
+	if !ok {
+		return errors.New("alguma coisa falhou")
+	}
+	return nil
+}
+
+func isLoginErr(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "não conectou") || strings.Contains(s, "saiu antes") || strings.Contains(s, "subindo")
+}
+
+func errOr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return "— " + err.Error()
+}
+
+func parseLocal(path string) (highlight.Match, map[string]bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return highlight.Match{}, nil, err
+	}
+	defer f.Close()
+	// Sem a matilha (fora do run), todo mundo da partida conta.
+	m, err := highlight.Parse(f, nil)
+	if err != nil {
+		return m, nil, err
+	}
+	all := map[string]bool{}
+	for id := range m.Names {
+		all[id] = true
+	}
+	return m, all, nil
+}
+
+func showDemo(cfg config.Config, path string, script bool) error {
+	m, all, err := parseLocal(path)
+	if err != nil {
+		return err
+	}
+	// Segunda leitura com todo mundo na trilha, para a câmera ter por onde seguir.
+	if script {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		m, err = highlight.Parse(f, all)
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	moments := highlight.Find(m, all, cfg.Moments)
+	fmt.Printf("%s, %.0f ticks/s, %d rounds, %d kills, %d lances\n", m.Map, m.TickRate, len(m.Rounds), len(m.Kills), len(moments))
+	for _, mo := range moments {
+		fmt.Printf("  r%-2d %-20s nota %5.1f  %5.1fs  %s %v\n", mo.Round, m.Names[mo.Steam64], mo.Score, mo.Seconds(m.TickRate), mo.Title, mo.Tags)
+	}
+	if script {
+		for i := range moments {
+			moments[i].Name = m.Names[moments[i].Steam64]
+		}
+		fmt.Print(studio.Describe(m, moments, cfg.Commands, cfg.Director))
+	}
+	return nil
+}
+
+func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry bool) error {
+	_, all, err := parseLocal(path)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	m, err := highlight.Parse(f, all)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	moments := highlight.Find(m, all, cfg.Moments)
+	if limit > 0 && len(moments) > limit {
+		moments = moments[:limit]
+	}
+	s := newStudio(cfg)
+	if dry {
+		s.Game.Launch = nil
+		s.Game.LoadWait = 1
+		s.Game.Connect = func() (console.Console, error) { return &console.Log{W: os.Stdout}, nil }
+		s.Rec = fakeRec{}
+		s.Enc = fakeEnc{}
+		s.Settle, s.Lead = 1, 1
+	}
+	out := filepath.Join(cfg.Work, "clips")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	if err := s.Game.Load(ctx, path, "local"); err != nil {
+		return err
+	}
+	for _, mo := range moments {
+		mo.Name = m.Names[mo.Steam64]
+		file := filepath.Join(out, fmt.Sprintf("r%02d-%s.mp4", mo.Round, mo.Steam64))
+		if err := s.Record(ctx, m, mo, out, file); err != nil {
+			return err
+		}
+		fmt.Println(file, "—", mo.Title, "—", mo.Name)
+	}
+	return nil
+}
+
+type fakeRec struct{}
+
+func (fakeRec) Start(out string) (studio.Stopper, error) {
+	return fakeStop{}, os.WriteFile(out, nil, 0o644)
+}
+
+type fakeStop struct{}
+
+func (fakeStop) Stop() error          { return nil }
+func (fakeStop) StartedAt() time.Time { return time.Now() }
+
+type fakeEnc struct{}
+
+func (fakeEnc) Run(_ context.Context, _, out string, _, _ time.Duration) error {
+	return os.WriteFile(out, nil, 0o644)
+}

@@ -1,0 +1,24 @@
+# Unidade de usuário: ~/.config/systemd/user/bnf-clipper.service
+# Roda dentro da sessão gráfica do usuário "gravador" (precisa do X, do som e da Steam).
+#
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now bnf-clipper
+#   journalctl --user -u bnf-clipper -f
+[Unit]
+Description=Gravador de clipes da BNF
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+# CLIPPER_TOKEN=... e STEAM_API_KEY=... (arquivo com permissão 600)
+EnvironmentFile=%h/.config/bnf-clipper/env
+Environment=DISPLAY=:0
+ExecStart=%h/bin/bnf-clipper run -config %h/.config/bnf-clipper/config.json
+Restart=always
+RestartSec=30
+# Uma partida grava em uns 2 a 5 minutos; dá tempo de terminar o clipe atual ao parar.
+TimeoutStopSec=60
+KillSignal=SIGINT
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,154 @@
+// Package bnfapi fala com a API /api/clipper do site da BNF: quem tem código de partida, a
+// matilha inteira, o avanço do último código e o envio do clipe gravado.
+package bnfapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"time"
+)
+
+type Player struct {
+	Steam64 string `json:"steam64"`
+	Name    string `json:"name"`
+	Auth    string `json:"auth,omitempty"`
+	Known   string `json:"known,omitempty"`
+}
+
+type Players struct {
+	Players []Player `json:"players"`
+	Pack    []Player `json:"pack"`
+}
+
+// Meta acompanha o vídeo no envio (o mesmo formato do web.ClipMeta do site).
+type Meta struct {
+	Key      string    `json:"key"`
+	Steam64  string    `json:"steam64"`
+	Title    string    `json:"title"`
+	Map      string    `json:"map,omitempty"`
+	PlayedAt time.Time `json:"played_at,omitzero"`
+}
+
+type Client struct {
+	Site  string
+	Token string
+	HTTP  *http.Client
+}
+
+func New(site, token string) *Client {
+	return &Client{Site: site, Token: token, HTTP: &http.Client{Timeout: 10 * time.Minute}}
+}
+
+// ErrStatus é uma resposta de erro do site.
+type ErrStatus struct {
+	Code int
+	Msg  string
+}
+
+func (e *ErrStatus) Error() string { return fmt.Sprintf("site: HTTP %d: %s", e.Code, e.Msg) }
+
+// Retry diz se vale tentar de novo mais tarde (site acordando, réplica, rede).
+func Retry(err error) bool {
+	var e *ErrStatus
+	if errors.As(err, &e) {
+		return e.Code >= 500 || e.Code == http.StatusTooManyRequests
+	}
+	return err != nil
+}
+
+func (c *Client) do(req *http.Request, out any) error {
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("User-Agent", "bnf-clipper")
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode >= 300 {
+		var e struct{ Error string }
+		json.Unmarshal(raw, &e)
+		return &ErrStatus{Code: res.StatusCode, Msg: e.Error}
+	}
+	if out != nil {
+		return json.Unmarshal(raw, out)
+	}
+	return nil
+}
+
+func (c *Client) post(ctx context.Context, path string, in, out any) error {
+	body, _ := json.Marshal(in)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Site+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return c.do(req, out)
+}
+
+// Players lê quem tem código e a matilha.
+func (c *Client) Players(ctx context.Context) (Players, error) {
+	var out Players
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Site+"/api/clipper/players", nil)
+	if err != nil {
+		return out, err
+	}
+	return out, c.do(req, &out)
+}
+
+// Advance anota que a partida "to" (a seguinte a "from") já foi tratada.
+func (c *Client) Advance(ctx context.Context, steam64, from, to string) error {
+	return c.post(ctx, "/api/clipper/advance", map[string]string{"steam64": steam64, "from": from, "to": to}, nil)
+}
+
+// Broken avisa que a Steam recusou o código de alguém; o site para de mandar esse código.
+func (c *Client) Broken(ctx context.Context, steam64, reason string) error {
+	return c.post(ctx, "/api/clipper/broken", map[string]string{"steam64": steam64, "reason": reason}, nil)
+}
+
+// Upload manda o clipe. Lance repetido (mesma Key) volta sem erro, com duplicate.
+func (c *Client) Upload(ctx context.Context, m Meta, videoPath string) (id, url string, duplicate bool, err error) {
+	f, err := os.Open(videoPath)
+	if err != nil {
+		return "", "", false, err
+	}
+	defer f.Close()
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	go func() {
+		mf, err := mw.CreateFormField("meta")
+		if err == nil {
+			err = json.NewEncoder(mf).Encode(m)
+		}
+		if err == nil {
+			var vf io.Writer
+			vf, err = mw.CreateFormFile("video", "clip.mp4")
+			if err == nil {
+				_, err = io.Copy(vf, f)
+			}
+		}
+		if err == nil {
+			err = mw.Close()
+		}
+		pw.CloseWithError(err)
+	}()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Site+"/api/clipper/clips", pr)
+	if err != nil {
+		return "", "", false, err
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	var out struct {
+		ID        string `json:"id"`
+		URL       string `json:"url"`
+		Duplicate bool   `json:"duplicate"`
+	}
+	err = c.do(req, &out)
+	return out.ID, out.URL, out.Duplicate, err
+}

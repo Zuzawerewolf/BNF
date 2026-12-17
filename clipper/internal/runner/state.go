@@ -1,0 +1,181 @@
+package runner
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// Job é uma partida esperando gravação.
+type Job struct {
+	Code    string    `json:"code"`    // CSGO-...
+	Steam64 string    `json:"steam64"` // quem trouxe o código
+	Found   time.Time `json:"found"`
+	Tries   int       `json:"tries,omitempty"`
+	Next    time.Time `json:"next,omitzero"` // não tentar antes disso
+	LastErr string    `json:"last_err,omitempty"`
+}
+
+// State fica em work/state.json: a fila, as partidas já feitas e os clipes já mandados, para o
+// gravador não repetir nada depois de reiniciar.
+type State struct {
+	Queue []Job                `json:"queue"`
+	Done  map[string]time.Time `json:"done"`  // código -> quando terminou (gravou ou desistiu)
+	Clips map[string]string    `json:"clips"` // chave do lance -> link no site
+
+	path string
+	mu   sync.Mutex
+}
+
+// Keep é quanto lembrar das partidas feitas.
+const Keep = 60 * 24 * time.Hour
+
+func OpenState(path string) (*State, error) {
+	s := &State{path: path, Done: map[string]time.Time{}, Clips: map[string]string{}}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, s); err != nil {
+		// Não sobrescreve um estado ilegível: guarda de lado e começa limpo.
+		os.Rename(path, path+".bak")
+		s.Queue, s.Done, s.Clips = nil, map[string]time.Time{}, map[string]string{}
+	}
+	if s.Done == nil {
+		s.Done = map[string]time.Time{}
+	}
+	if s.Clips == nil {
+		s.Clips = map[string]string{}
+	}
+	return s, nil
+}
+
+func (s *State) save() error {
+	cut := time.Now().Add(-Keep)
+	for k, t := range s.Done {
+		if t.Before(cut) {
+			delete(s.Done, k)
+		}
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.path)
+}
+
+// Enqueue põe o código na fila se ele é novo. Devolve se entrou.
+func (s *State) Enqueue(code, steam64 string, now time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.Done[code]; ok {
+		return false, nil
+	}
+	for _, j := range s.Queue {
+		if j.Code == code {
+			return false, nil
+		}
+	}
+	s.Queue = append(s.Queue, Job{Code: code, Steam64: steam64, Found: now})
+	return true, s.save()
+}
+
+// Ready devolve o primeiro trabalho que já pode ser tentado.
+func (s *State) Ready(now time.Time) (Job, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, j := range s.Queue {
+		if !j.Next.After(now) {
+			return j, true
+		}
+	}
+	return Job{}, false
+}
+
+// Finish tira o código da fila e marca como feito.
+func (s *State) Finish(code string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drop(code)
+	s.Done[code] = now
+	return s.save()
+}
+
+func (s *State) drop(code string) {
+	q := s.Queue[:0]
+	for _, j := range s.Queue {
+		if j.Code != code {
+			q = append(q, j)
+		}
+	}
+	s.Queue = q
+}
+
+// Fail conta uma tentativa falha e adia o trabalho. Depois de max tentativas, desiste.
+func (s *State) Fail(code string, err error, now time.Time, max int) (gaveUp bool, _ error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.Queue {
+		j := &s.Queue[i]
+		if j.Code != code {
+			continue
+		}
+		j.Tries++
+		j.LastErr = err.Error()
+		if j.Tries >= max {
+			s.drop(code)
+			s.Done[code] = now
+			return true, s.save()
+		}
+		wait := time.Duration(1<<min(j.Tries, 6)) * 5 * time.Minute
+		j.Next = now.Add(min(wait, 6*time.Hour))
+		return false, s.save()
+	}
+	return false, nil
+}
+
+// Clip lembra que um lance já foi para o site.
+func (s *State) Clip(key, url string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Clips[key] = url
+	return s.save()
+}
+
+func (s *State) HasClip(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.Clips[key]
+	return ok
+}
+
+func (s *State) Len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.Queue)
+}

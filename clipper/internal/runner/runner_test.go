@@ -1,0 +1,206 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Zuzawerewolf/BNF/clipper/internal/bnfapi"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/steamapi"
+)
+
+const (
+	lobo  = "76561198000000001"
+	gata  = "76561198000000002"
+	codeA = "CSGO-aaaaa-aaaaa-aaaaa-aaaaa-aaaaa"
+	codeB = "CSGO-bbbbb-bbbbb-bbbbb-bbbbb-bbbbb"
+)
+
+type site struct {
+	advanced [][3]string
+	broken   map[string]string
+	uploads  []bnfapi.Meta
+	failUp   bool
+}
+
+func (s *site) Players(context.Context) (bnfapi.Players, error) {
+	return bnfapi.Players{
+		Players: []bnfapi.Player{{Steam64: lobo, Name: "Lobo", Auth: "AAAA-AAAAA-AAAA", Known: "CSGO-0"}, {Steam64: gata, Name: "Gata", Auth: "BBBB-BBBBB-BBBB", Known: "CSGO-x"}},
+		Pack:    []bnfapi.Player{{Steam64: lobo, Name: "Lobo"}, {Steam64: gata, Name: "Gata"}},
+	}, nil
+}
+func (s *site) Advance(_ context.Context, id, from, to string) error {
+	s.advanced = append(s.advanced, [3]string{id, from, to})
+	return nil
+}
+func (s *site) Broken(_ context.Context, id, reason string) error {
+	if s.broken == nil {
+		s.broken = map[string]string{}
+	}
+	s.broken[id] = reason
+	return nil
+}
+func (s *site) Upload(_ context.Context, m bnfapi.Meta, path string) (string, string, bool, error) {
+	if s.failUp {
+		return "", "", false, errors.New("site fora")
+	}
+	if _, err := os.Stat(path); err != nil {
+		return "", "", false, err
+	}
+	s.uploads = append(s.uploads, m)
+	return "1", "/clips#" + m.Key, false, nil
+}
+
+type steam struct{}
+
+func (steam) Next(_ context.Context, id, auth, known string) (string, error) {
+	if id == gata {
+		return "", steamapi.ErrAuth
+	}
+	switch known {
+	case "CSGO-0":
+		return codeA, nil
+	case codeA:
+		return codeB, nil
+	}
+	return "", steamapi.ErrNoNew
+}
+
+type resolver struct{}
+
+func (resolver) Resolve(_ context.Context, code string) (gc.Result, error) {
+	if code == codeB {
+		return gc.Result{}, gc.ErrNoDemo
+	}
+	return gc.Result{URL: "http://replay1.valve.net/730/a.dem.bz2", MatchID: "3001", MatchTime: time.Unix(1734400000, 0)}, nil
+}
+
+type fetcher struct{ n int }
+
+func (f *fetcher) Fetch(_ context.Context, link, dst string) error {
+	f.n++
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	return os.WriteFile(dst, []byte("demo"), 0o644)
+}
+
+type studio struct{ loaded, recorded int }
+
+func (s *studio) Load(context.Context, string, string) error { s.loaded++; return nil }
+func (s *studio) Record(_ context.Context, _ highlight.Match, mo highlight.Moment, _, out string) error {
+	s.recorded++
+	return os.WriteFile(out, []byte("mp4"), 0o644)
+}
+
+func parse(string, map[string]bool) (highlight.Match, error) {
+	var kills []highlight.Kill
+	for i := range 4 {
+		kills = append(kills, highlight.Kill{Tick: 1000 + i*64, Round: 3, Killer: lobo, Victim: "x", Weapon: "AK-47", Headshot: true})
+	}
+	return highlight.Match{Map: "de_mirage", TickRate: 64, Names: map[string]string{lobo: "lobo_ingame"},
+		Rounds: []highlight.Round{{Num: 3, StartTick: 500, EndTick: 3000, Winner: "T"}}, Kills: kills}, nil
+}
+
+func TestRunnerEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	st, err := OpenState(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, f, stu := &site{}, &fetcher{}, &studio{}
+	r := &Runner{Site: s, Steam: steam{}, GC: resolver{}, Fetch: f, Studio: stu, State: st, Work: dir, Parse: parse}
+	ctx := context.Background()
+
+	pack, err := r.Discover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Len() != 2 || len(s.advanced) != 2 || s.advanced[1] != [3]string{lobo, codeA, codeB} {
+		t.Fatalf("fila %d avanços %v", st.Len(), s.advanced)
+	}
+	if s.broken[gata] == "" {
+		t.Fatal("não avisou o código quebrado da Gata")
+	}
+	for {
+		job, ok := st.Ready(time.Now())
+		if !ok {
+			break
+		}
+		r.Process(ctx, job, pack)
+	}
+	if st.Len() != 0 || len(s.uploads) != 1 || stu.recorded != 1 {
+		t.Fatalf("fila %d uploads %v gravados %d", st.Len(), s.uploads, stu.recorded)
+	}
+	up := s.uploads[0]
+	if up.Key != "3001:"+lobo+":r3:1000" || up.Map != "de_mirage" || up.Title == "" || up.PlayedAt.Unix() != 1734400000 {
+		t.Fatalf("%+v", up)
+	}
+
+	// A mesma partida de novo não entra (já feita), mesmo depois de reabrir o estado.
+	st2, _ := OpenState(filepath.Join(dir, "state.json"))
+	if added, _ := st2.Enqueue(codeA, lobo, time.Now()); added {
+		t.Fatal("partida repetida entrou na fila")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "clips", "*.mp4")); len(left) != 0 {
+		t.Fatalf("sobrou clipe: %v", left)
+	}
+}
+
+func TestRunnerRetriesUpload(t *testing.T) {
+	dir := t.TempDir()
+	st, _ := OpenState(filepath.Join(dir, "state.json"))
+	s, stu := &site{failUp: true}, &studio{}
+	r := &Runner{Site: s, Steam: steam{}, GC: resolver{}, Fetch: &fetcher{}, Studio: stu, State: st, Work: dir, Parse: parse}
+	pack := map[string]string{lobo: "Lobo"}
+	st.Enqueue(codeA, lobo, time.Now())
+	job, _ := st.Ready(time.Now())
+	r.Process(context.Background(), job, pack)
+	if st.Len() != 1 || st.Queue[0].Tries != 1 || !st.Queue[0].Next.After(time.Now()) {
+		t.Fatalf("%+v", st.Queue)
+	}
+	// Volta o site: na próxima tentativa grava e manda.
+	s.failUp = false
+	job.Tries = 1
+	r.Process(context.Background(), job, pack)
+	if st.Len() != 0 || len(s.uploads) != 1 {
+		t.Fatalf("fila %d uploads %d", st.Len(), len(s.uploads))
+	}
+	// Uma terceira rodada não grava de novo um lance já mandado.
+	st.Enqueue("CSGO-outra", lobo, time.Now())
+	j, _ := st.Ready(time.Now())
+	before := stu.recorded
+	r.Process(context.Background(), j, pack)
+	if stu.recorded != before {
+		t.Fatal("gravou de novo um lance que já estava no site")
+	}
+}
+
+func TestStateGivesUp(t *testing.T) {
+	st, _ := OpenState(filepath.Join(t.TempDir(), "s.json"))
+	st.Enqueue("c", lobo, time.Now())
+	for i := range 3 {
+		gave, _ := st.Fail("c", errors.New("x"), time.Now(), 3)
+		if gave != (i == 2) {
+			t.Fatalf("tentativa %d: %v", i, gave)
+		}
+	}
+	if st.Len() != 0 {
+		t.Fatal("não desistiu")
+	}
+}
+
+func TestStateUnreadable(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.json")
+	os.WriteFile(p, []byte("{quebrado"), 0o600)
+	st, err := OpenState(p)
+	if err != nil || st.Len() != 0 {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p + ".bak"); err != nil {
+		t.Fatal("não guardou o estado ilegível")
+	}
+}
