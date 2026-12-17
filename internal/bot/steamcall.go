@@ -12,7 +12,7 @@ import (
 )
 
 // mixCallMin é quantos da matilha precisam estar no CS2 ao mesmo tempo para a bot chamar mix.
-const mixCallMin = 4
+const mixCallMin = 5
 
 func (b *Bot) lobbyURL(p *stats.Player) string {
 	return fmt.Sprintf("%s/lobby/%s?l=%s", b.Site, p.ID, p.Lobby)

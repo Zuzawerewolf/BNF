@@ -45,9 +45,17 @@ func TestMixCallOncePerDayAndBanOnce(t *testing.T) {
 	today := time.Now().In(brt)
 	now := time.Date(today.Year(), today.Month(), today.Day(), 12, 0, 0, 0, brt).UTC()
 	v := b.view
-	for _, p := range v.Players[:4] {
+	if len(v.Players) < mixCallMin {
+		t.Fatalf("a matilha de teste tem %d, precisa de %d", len(v.Players), mixCallMin)
+	}
+	// Com um a menos que o mínimo não chama.
+	for _, p := range v.Players[:mixCallMin-1] {
 		p.Playing = true
 	}
+	if chats, _ := b.claimMixCall(v, now); len(chats) != 0 {
+		t.Fatalf("chamou mix com %d jogando", mixCallMin-1)
+	}
+	v.Players[mixCallMin-1].Playing = true
 	v.Players[0].Lobby = "109775241234567890"
 	v.Banned = []stats.BannedOpp{{ID: "x", Name: "cheater", VAC: 1, BannedAt: now.Add(-24 * time.Hour), Match: store.PlayerMatch{Map: "de_mirage", FinishedAt: now.Add(-48 * time.Hour), Outcome: "loss", MyScore: 9, TheirScore: 13}, With: []string{v.Players[0].Name}}}
 	b.OnView(context.Background(), v, now)
