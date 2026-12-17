@@ -58,6 +58,21 @@ Há dois jeitos, escolhidos em `cs2.console`:
 - **Chave da Steam Web API.** Pode ser a mesma `STEAM_API_KEY` do site.
 - **Token do site.** O `CLIPPER_TOKEN` é o mesmo valor configurado no site.
 
+## Máquina compartilhada
+
+Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa na tela, o gravador pode esperar a máquina ficar livre:
+
+```json
+"busy": ["/home/gravador/BNF/clipper/deploy/ocupado.sh"],
+"cs2": { "close": true, ... }
+```
+
+- `busy` é um comando que sai 0 (com o motivo na saída) quando a máquina está em uso e 1 quando está livre. Erro ou demora de mais de 30 s contam como em uso.
+- O gravador pergunta antes de cada partida, antes de abrir o jogo e entre um lance e outro. Em uso, as partidas continuam entrando na fila e esperam, sem gastar tentativa. A descoberta de partidas novas não para.
+- `cs2.close` fecha o CS2 quando o gravador larga a tela (fila vazia ou máquina em uso). Só fecha o jogo que ele mesmo abriu.
+- `deploy/ocupado.sh` considera em uso quando o Sunshine tem cliente conectado, quando há um jogo da Steam aberto que não é o CS2 ou quando alguém mexeu no teclado ou mouse há menos de `BNF_IDLE_MIN` minutos (padrão 10).
+- Se o lance começar e alguém conectar no Sunshine, a pessoa vê o CS2 até o fim daquele lance, que leva uns 30 s.
+
 ## Instalação
 
 Como o usuário `gravador`, na sessão gráfica:

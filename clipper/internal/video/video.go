@@ -21,9 +21,13 @@ import (
 var GSR = []string{"gpu-screen-recorder", "-w", "screen", "-f", "60", "-k", "h264", "-q", "very_high",
 	"-a", "default_output", "-c", "mkv", "-o", "{out}"}
 
-// FFmpegNVENC grava com o ffmpeg direto do X, para máquinas sem gpu-screen-recorder.
-var FFmpegNVENC = []string{"ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-framerate", "60",
-	"-video_size", "1920x1080", "-i", "{display}", "-f", "pulse", "-i", "default",
+// FFmpegNVENC grava com o ffmpeg direto do X, para máquinas sem gpu-screen-recorder (o Debian
+// não empacota). O som vem do monitor da saída padrão (o som do jogo, não o microfone) e o
+// cursor fica de fora.
+var FFmpegNVENC = []string{"ffmpeg", "-loglevel", "error", "-y",
+	"-thread_queue_size", "512", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "60",
+	"-video_size", "1920x1080", "-i", "{display}",
+	"-thread_queue_size", "512", "-f", "pulse", "-i", "@DEFAULT_MONITOR@",
 	"-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-c:a", "aac", "-b:a", "192k", "{out}"}
 
 // Recorder sobe o comando de gravação.

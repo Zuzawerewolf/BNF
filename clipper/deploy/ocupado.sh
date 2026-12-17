@@ -1,0 +1,56 @@
+#!/bin/bash
+# Diz ao bnf-clipper (cfg "busy") se a tela está em uso. Sai 0 com o motivo quando está em uso
+# e 1 quando está livre. Pensado para a máquina que também roda o Sunshine:
+#
+#   - o Sunshine tem cliente conectado (o último CLIENT CONNECTED/DISCONNECTED do log dele);
+#   - um jogo da Steam que não é o CS2 está aberto (o CS2 é o próprio gravador);
+#   - alguém mexeu no teclado ou mouse do X há menos de BNF_IDLE_MIN minutos (padrão 10).
+#
+# SUNSHINE_LOG troca o caminho do log (padrão ~/.config/sunshine/sunshine.log).
+set -u
+
+log=${SUNSHINE_LOG:-$HOME/.config/sunshine/sunshine.log}
+if pgrep -x sunshine >/dev/null && [ -r "$log" ]; then
+  last=$(grep -oE 'CLIENT (CONNECTED|DISCONNECTED)' "$log" | tail -n 1)
+  if [ "$last" = "CLIENT CONNECTED" ]; then
+    echo "Sunshine com cliente conectado"
+    exit 0
+  fi
+fi
+
+game=$(pgrep -af 'SteamLaunch AppId=[0-9]+' | grep -oE 'AppId=[0-9]+' | grep -vx 'AppId=730' | head -n 1)
+if [ -n "$game" ]; then
+  echo "jogo da Steam aberto ($game)"
+  exit 0
+fi
+
+# Tempo parado do X pela XScreenSaver (libXss), sem precisar do xprintidle.
+idle=$(python3 - 2>/dev/null <<'EOF'
+import ctypes, sys
+x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+xss = ctypes.cdll.LoadLibrary("libXss.so.1")
+class Info(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong), ("eventMask", ctypes.c_ulong)]
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x11.XDefaultRootWindow.restype = ctypes.c_ulong
+x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+xss.XScreenSaverAllocInfo.restype = ctypes.POINTER(Info)
+xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Info)]
+d = x11.XOpenDisplay(None)
+if not d:
+    sys.exit(1)
+info = xss.XScreenSaverAllocInfo()
+if not xss.XScreenSaverQueryInfo(d, x11.XDefaultRootWindow(d), info):
+    sys.exit(1)
+print(info.contents.idle // 1000)
+EOF
+)
+if [ -z "$idle" ]; then
+  echo "não consegui ler o tempo parado do X em ${DISPLAY:-sem DISPLAY}" >&2
+elif [ "$idle" -lt $(( ${BNF_IDLE_MIN:-10} * 60 )) ]; then
+  echo "alguém usando o PC (mexeu há $(( idle / 60 )) min)"
+  exit 0
+fi
+exit 1
