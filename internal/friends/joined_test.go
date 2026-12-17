@@ -112,3 +112,22 @@ func TestCleanName(t *testing.T) {
 		t.Fatalf("não cortou: %d", len(got))
 	}
 }
+
+// Na CI o relógio do disco é grosso: duas gravações seguidas podem ter a mesma data. A releitura
+// precisa perceber a mudança mesmo assim.
+func TestJoinedReloadSameMtime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "matilha.json")
+	j, _ := OpenJoined(path)
+	if err := j.Add(Member{Friend: Friend{Nome: "Repa", Steam64ID: "76561198000000002"}, By: 1}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(path)
+	other, _ := OpenJoined(path)
+	if err := other.Add(Member{Friend: Friend{Nome: "Flepy", Steam64ID: "76561198000000003"}, By: 2}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	os.Chtimes(path, st.ModTime(), st.ModTime())
+	if changed, err := j.Reload(); err != nil || !changed || len(j.List()) != 2 {
+		t.Fatalf("não viu a gravação da outra instância: %v %v %+v", changed, err, j.List())
+	}
+}

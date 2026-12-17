@@ -20,10 +20,12 @@ import (
 type Joined struct {
 	path string
 
-	mu    sync.Mutex
-	list  []Member
-	mtime time.Time
-	bad   bool
+	mu   sync.Mutex
+	list []Member
+	// info é o arquivo da última leitura. Cada gravação troca o arquivo por rename, então um
+	// inode novo diz que mudou mesmo quando o relógio do disco não andou entre duas gravações.
+	info os.FileInfo
+	bad  bool
 }
 
 // Member é quem entrou pela bot: o Friend de sempre, mais quem pediu e quando.
@@ -71,13 +73,13 @@ func (j *Joined) loadLocked(force bool) (bool, error) {
 	st, err := os.Stat(j.path)
 	if errors.Is(err, os.ErrNotExist) {
 		changed := len(j.list) > 0
-		j.list, j.mtime, j.bad = nil, time.Time{}, false
+		j.list, j.info, j.bad = nil, nil, false
 		return changed, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if !force && !j.bad && st.ModTime().Equal(j.mtime) {
+	if !force && !j.bad && sameFile(j.info, st) {
 		return false, nil
 	}
 	raw, err := os.ReadFile(j.path)
@@ -91,7 +93,7 @@ func (j *Joined) loadLocked(force bool) (bool, error) {
 					changed = true
 				}
 			}
-			j.list, j.mtime, j.bad = list, st.ModTime(), false
+			j.list, j.info, j.bad = list, st, false
 			return changed, nil
 		}
 		_ = os.WriteFile(j.path+".bak", raw, 0o600)
@@ -268,9 +270,13 @@ func (j *Joined) saveLocked() error {
 		return err
 	}
 	if st, err := os.Stat(j.path); err == nil {
-		j.mtime = st.ModTime()
+		j.info = st
 	}
 	return nil
+}
+
+func sameFile(a, b os.FileInfo) bool {
+	return a != nil && b != nil && os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) && a.Size() == b.Size()
 }
 
 var vanityURL = regexp.MustCompile(`(?i)^(?:https?://)?(?:www\.)?steamcommunity\.com/id/([A-Za-z0-9_-]{2,32})/?(?:[?#].*)?$`)
