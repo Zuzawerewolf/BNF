@@ -225,3 +225,20 @@ func TestCompanionsStayOutOfTheGroup(t *testing.T) {
 		t.Errorf("sem conta no Leetify: %s", s.Entries[fake.ID(9)].Status)
 	}
 }
+
+// Quem entra pela bot (SetFriends) é buscado na próxima atualização, sem reiniciar.
+func TestSetFriendsEntraNaProximaBusca(t *testing.T) {
+	w := fake.New(time.Now())
+	all := w.Friends()
+	r := refresher(t, w)
+	r.Friends = all[:4]
+	s := r.Refresh(context.Background())
+	if len(s.Friends) != 4 || s.Entries[fake.ID(5)] != nil {
+		t.Fatalf("antes: %d amigos, entrada do 5: %v", len(s.Friends), s.Entries[fake.ID(5)] != nil)
+	}
+	r.SetFriends(all[:5])
+	s = r.Refresh(context.Background())
+	if len(s.Friends) != 5 || s.Entries[fake.ID(5)] == nil || s.Entries[fake.ID(5)].Status != leetify.StatusOK {
+		t.Fatalf("depois: %d amigos, entrada do 5: %+v", len(s.Friends), s.Entries[fake.ID(5)])
+	}
+}

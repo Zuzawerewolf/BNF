@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/allstar"
@@ -324,6 +325,24 @@ type Refresher struct {
 
 	mu   sync.Mutex
 	last *Snapshot
+	// over é a lista que SetFriends trocou com o processo no ar (quem entrou pela bot);
+	// sem ela, vale Friends.
+	over atomic.Pointer[[]friends.Friend]
+}
+
+// SetFriends troca a lista da matilha para as próximas buscas. Pode ser chamado de qualquer
+// goroutine; a busca em andamento termina com a lista que pegou no começo.
+func (r *Refresher) SetFriends(list []friends.Friend) {
+	l := slices.Clone(list)
+	r.over.Store(&l)
+}
+
+// friendList é a lista da matilha agora: a de SetFriends, ou Friends.
+func (r *Refresher) friendList() []friends.Friend {
+	if p := r.over.Load(); p != nil {
+		return *p
+	}
+	return r.Friends
 }
 
 func (r *Refresher) LastUpdated() time.Time {
@@ -357,10 +376,11 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		prev = &Snapshot{Entries: map[string]*Entry{}}
 	}
 	now := time.Now().UTC()
+	list := r.friendList()
 	next := &Snapshot{
 		UpdatedAt:    now,
-		Friends:      r.Friends,
-		Entries:      make(map[string]*Entry, len(r.Friends)),
+		Friends:      list,
+		Entries:      make(map[string]*Entry, len(list)),
 		Steam:        prev.Steam,
 		SteamAt:      prev.SteamAt,
 		SteamStats:   prev.SteamStats,
@@ -375,12 +395,12 @@ func (r *Refresher) Refresh(ctx context.Context) *Snapshot {
 		Pros:         prev.Pros,
 		ProsFaceit:   prev.ProsFaceit,
 		ProsAt:       prev.ProsAt,
-		Clips:        keepClips(prev.Clips, r.Friends),
+		Clips:        keepClips(prev.Clips, list),
 		ClipsAt:      prev.ClipsAt,
-		Week:         keepWeek(prev.Week, r.Friends),
+		Week:         keepWeek(prev.Week, list),
 	}
-	ids := make([]string, len(r.Friends))
-	for i, f := range r.Friends {
+	ids := make([]string, len(list))
+	for i, f := range list {
 		ids[i] = f.Steam64ID
 	}
 
@@ -734,8 +754,9 @@ func (r *Refresher) fillAim(ctx context.Context, s *Snapshot, now time.Time) {
 	if r.Leetify == nil || len(s.Boards) == 0 {
 		return
 	}
-	members := make(map[string]bool, len(r.Friends))
-	for _, f := range r.Friends {
+	list := s.Friends
+	members := make(map[string]bool, len(list))
+	for _, f := range list {
 		members[f.Steam64ID] = true
 	}
 	member := func(id string) bool { return members[id] }
@@ -929,7 +950,7 @@ const OppWindow = 60 * 24 * time.Hour
 // checkOppBans confere ban de quem jogou contra a matilha nos últimos 60 dias.
 func (r *Refresher) checkOppBans(ctx context.Context, s *Snapshot, prev map[string]OppBan, now time.Time) map[string]OppBan {
 	friends := map[string]bool{}
-	for _, f := range r.Friends {
+	for _, f := range s.Friends {
 		friends[f.Steam64ID] = true
 	}
 	names := map[string]string{}
@@ -991,8 +1012,9 @@ func (r *Refresher) Presence(ctx context.Context) (*Snapshot, bool) {
 	if last == nil || r.Steam == nil {
 		return nil, false
 	}
-	ids := make([]string, len(r.Friends))
-	for i, f := range r.Friends {
+	list := r.friendList()
+	ids := make([]string, len(list))
+	for i, f := range list {
 		ids[i] = f.Steam64ID
 	}
 	players, err := r.Steam.Summaries(ctx, ids)
@@ -1045,15 +1067,16 @@ func (r *Refresher) RefreshClips(ctx context.Context) *Snapshot {
 	if prev == nil {
 		prev = &Snapshot{Entries: map[string]*Entry{}}
 	}
-	ids := make([]string, len(r.Friends))
-	for i, f := range r.Friends {
+	list := r.friendList()
+	ids := make([]string, len(list))
+	for i, f := range list {
 		ids[i] = f.Steam64ID
 	}
 	now := time.Now().UTC()
 	cp := *prev
-	cp.Friends = r.Friends
-	cp.Clips = keepClips(prev.Clips, r.Friends)
-	cp.Week = keepWeek(prev.Week, r.Friends)
+	cp.Friends = list
+	cp.Clips = keepClips(prev.Clips, list)
+	cp.Week = keepWeek(prev.Week, list)
 	r.pullClips(ctx, ids, now, &cp, &r.mu)
 	r.mu.Lock()
 	r.last = &cp

@@ -15,10 +15,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/friends"
 	"github.com/Zuzawerewolf/BNF/internal/mix"
 	"github.com/Zuzawerewolf/BNF/internal/overwatch"
 	"github.com/Zuzawerewolf/BNF/internal/party"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/steam"
 	"github.com/Zuzawerewolf/BNF/internal/store"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 	"github.com/Zuzawerewolf/BNF/internal/web"
@@ -68,6 +70,15 @@ type Bot struct {
 	lastSub  map[int64]lastSub
 	links    atomic.Pointer[map[string]string]
 	atos     atomic.Pointer[map[string]ato]
+
+	// Joined guarda quem entrou pelo /matilha; sem ele o comando fica desligado. Base é a lista
+	// do friends.json, para não repetir ninguém. Steam resolve o link de apelido e lê o nick.
+	// OnJoin é chamado quando alguém entra ou sai, para o site buscar a lista nova.
+	Joined   *friends.Joined
+	Base     []friends.Friend
+	Steam    *steam.Client
+	OnJoin   func()
+	joinHits map[int64][]time.Time
 
 	// Marks guarda as partidas marcadas como "tinha cheater"; sem ele a bot não aceita marcação.
 	// OnMarks é chamado depois de marcar ou desmarcar, para o site remontar a view e a nota.
@@ -150,6 +161,7 @@ var commands = []Command{
 	{"mix", "Marcar um mix: /mix hoje 22h mirage"},
 	{"placar", "Placar do jogo do mix: /placar 13 9"},
 	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
+	{"matilha", "Entrar na matilha: /matilha link-da-steam"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -712,6 +724,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	case "placar":
 		b.cmdPlacar(ctx, m, arg)
 		return
+	case "matilha", "entrar":
+		b.cmdMatilha(ctx, m, arg, v)
+		return
 	case "eusou":
 		if text := b.cmdEuSou(ctx, m.Chat, m.From, arg, v, nil); text != "" {
 			b.send(ctx, m.Chat.ID, text, m.MessageID)
@@ -1043,7 +1058,8 @@ func helpText(site, username string) string {
 	if username != "" {
 		sb.WriteString("• Em qualquer chat, escreve @" + username + " e o que procura (ace, faca, um nick) pra mandar um clipe ali.\n")
 	}
-	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n\n")
+	sb.WriteString("• /eusou nick liga seu Telegram ao seu nick, pra eu te marcar.\n")
+	sb.WriteString("• Não tá na matilha ainda? /matilha com o link do seu perfil da Steam te coloca, se você estiver no grupo.\n\n")
 	sb.WriteString("<b>Mix</b>\n")
 	sb.WriteString("• /mix hoje 22h mirage abre a lista no grupo. Cada um entra no botão Tô dentro e eu sorteio times equilibrados pela Nota do Grupo.\n")
 	sb.WriteString("• /placar 13 9 anota o jogo. Se a partida cair no Leetify, eu anoto sozinho.\n")

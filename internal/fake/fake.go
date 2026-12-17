@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -325,6 +326,15 @@ func Steam() *httptest.Server {
 			return
 		case strings.HasSuffix(r.URL.Path, "/GetSteamLevel/v1/"):
 			reply(map[string]any{"response": map[string]int{"player_level": SteamStats(id).Level}})
+			return
+		case strings.HasSuffix(r.URL.Path, "/ResolveVanityURL/v1/"):
+			// "lobo07" vira ID(7); o resto não existe.
+			name := q.Get("vanityurl")
+			if n, err := strconv.Atoi(strings.TrimPrefix(name, "lobo")); err == nil && strings.HasPrefix(name, "lobo") {
+				reply(map[string]any{"response": map[string]any{"steamid": ID(n), "success": 1}})
+				return
+			}
+			reply(map[string]any{"response": map[string]any{"success": 42, "message": "No match"}})
 			return
 		case strings.HasSuffix(r.URL.Path, "/GetPlayerBans/v1/"):
 			var ps []map[string]any
