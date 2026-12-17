@@ -76,7 +76,7 @@ func Example() Config {
 	c.Poll = Duration{2 * time.Minute}
 	c.GC.Cmd = []string{"node", "/opt/bnf-clipper/gc/resolve.js"}
 	c.GC.TokenFile = "/var/lib/bnf-clipper/gc-token"
-	c.CS2.CSGODir = "/home/gravador/.local/share/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo"
+	c.CS2.CSGODir = "/home/gravador/.steam/steam/steamapps/common/Counter-Strike Global Offensive/game/csgo" // ~/.steam/steam aponta para a Steam em qualquer instalação (Debian, Flatpak à parte)
 	c.CS2.Launch = []string{"steam", "-applaunch", "730", "-insecure", "-novid", "-fullscreen", "-width", "1920", "-height", "1080", "-tools", "+exec", "bnf_clipper"}
 	c.CS2.Display = ":0"
 	c.CS2.Console = "vconsole"
