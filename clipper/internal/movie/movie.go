@@ -27,9 +27,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/hud"
 )
 
 // setupTick é o primeiro tick em que o plugin roda ações depois de um pulo para o tick 0.
@@ -65,7 +67,7 @@ type Take struct {
 
 // partName é o prefixo do startmovie de um trecho. O "_" no fim separa o número do trecho do
 // número do quadro que o jogo põe depois.
-func partName(take string, i int) string { return fmt.Sprintf("%s_p%d_", take, i) }
+func partName(take string, i int) string { return fmt.Sprintf("%s_p%02d_", take, i) }
 
 type Action struct {
 	Tick int    `json:"tick"`
@@ -150,7 +152,13 @@ type Movie struct {
 	Extra   []string
 	// Timeout é o máximo de uma sessão (padrão 10 min mais 1 min por lance).
 	Timeout time.Duration
-	Log     func(format string, args ...any)
+	// HUD põe a HUD de campeonato por cima (nil desliga). O jogo manda o GSI para HUDListen
+	// (o uri do gamestate_integration_bnf.cfg, padrão 127.0.0.1:31982) enquanto grava, e o
+	// estado da HUD troca no máximo a cada HUDEvery quadros (padrão 6, 10 por segundo a 60 fps).
+	HUD       *hud.Renderer
+	HUDListen string
+	HUDEvery  int
+	Log       func(format string, args ...any)
 }
 
 func (mv *Movie) logf(format string, args ...any) {
@@ -224,12 +232,35 @@ func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate
 	if timeout <= 0 {
 		timeout = 10*time.Minute + time.Duration(len(takes))*time.Minute
 	}
-	if err := mv.play(ctx, local, timeout); err != nil {
+	var capture *hud.Capture
+	if mv.HUD != nil {
+		addr := mv.HUDListen
+		if addr == "" {
+			addr = "127.0.0.1:31982"
+		}
+		if capture, err = hud.Listen(addr, lastFrame(frames)); err != nil {
+			mv.logf("sem HUD: %v", err)
+		}
+	}
+	err = mv.play(ctx, local, timeout)
+	var overlays map[string][]int
+	hudDir := filepath.Join(work, "hud")
+	if capture != nil {
+		posts := capture.Close()
+		if err == nil {
+			defer os.RemoveAll(hudDir)
+			if overlays, err = mv.renderHUD(ctx, posts, frames, takes, hudDir); err != nil {
+				mv.logf("sem HUD: %v", err)
+				overlays, err = nil, nil
+			}
+		}
+	}
+	if err != nil {
 		return err
 	}
 	var failed error
 	for _, t := range takes {
-		if err := mv.encode(ctx, frames, t); err != nil {
+		if err := mv.encode(ctx, frames, t, hudDir, overlays); err != nil {
 			failed = fmt.Errorf("%s: %w", t.Name, err)
 			mv.logf("%v", failed)
 		}
@@ -367,8 +398,76 @@ func (mv *Movie) play(ctx context.Context, demo string, timeout time.Duration) e
 	}
 }
 
+// renderHUD escolhe o estado do GSI de cada quadro de cada tomada e tira os prints da HUD.
+// Devolve, para cada tomada (pelo prefixo dos quadros), o print de cada quadro.
+func (mv *Movie) renderHUD(ctx context.Context, posts []hud.Post, frames string, takes []Take, dir string) (map[string][]int, error) {
+	if len(posts) == 0 {
+		return nil, hud.ErrNoPosts
+	}
+	every := mv.HUDEvery
+	if every <= 0 {
+		every = 6
+	}
+	var states []json.RawMessage
+	out := map[string][]int{}
+	for _, t := range takes {
+		for i := range t.Shots {
+			name := partName(t.Name, i)
+			jpgs, _, err := rawFiles(frames, name)
+			if err != nil {
+				continue // o encode reclama
+			}
+			base := make([]string, len(jpgs))
+			for k, j := range jpgs {
+				base[k] = filepath.Base(j)
+			}
+			st, idx := hud.Pick(posts, name, base, every)
+			if st == nil {
+				mv.logf("%s: sem GSI nessa tomada; vai sem HUD", name)
+				continue
+			}
+			for k := range idx {
+				idx[k] += len(states)
+			}
+			states = append(states, st...)
+			out[name] = idx
+		}
+	}
+	os.RemoveAll(dir)
+	if err := mv.HUD.Render(ctx, states, dir); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// lastFrame dá o nome do último quadro salvo em frames (os nomes crescem na ordem da gravação).
+// Olha a pasta no máximo a cada 50 ms, porque o GSI chega muitas vezes por segundo.
+func lastFrame(frames string) func() string {
+	var mu sync.Mutex
+	var last string
+	var at time.Time
+	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Since(at) < 50*time.Millisecond {
+			return last
+		}
+		at = time.Now()
+		filepath.WalkDir(frames, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if b := d.Name(); strings.HasSuffix(strings.ToLower(b), ".jpg") && b > last {
+				last = b
+			}
+			return nil
+		})
+		return last
+	}
+}
+
 // encode faz um vídeo de cada tomada (a lenta com o som esticado) e emenda todos no mp4.
-func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
+func (mv *Movie) encode(ctx context.Context, frames string, t Take, hudDir string, overlays map[string][]int) error {
 	if err := os.MkdirAll(filepath.Dir(t.Out), 0o755); err != nil {
 		return err
 	}
@@ -376,7 +475,8 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
 	total := 0
 	for i, sh := range t.Shots {
 		seg := filepath.Join(frames, fmt.Sprintf("%s_seg%d.mp4", t.Name, i))
-		n, err := mv.encodeShot(ctx, frames, partName(t.Name, i), sh, seg)
+		name := partName(t.Name, i)
+		n, err := mv.encodeShot(ctx, frames, name, sh, seg, hudDir, overlays[name])
 		if err != nil {
 			return fmt.Errorf("tomada %d: %w", i+1, err)
 		}
@@ -401,7 +501,7 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take) error {
 
 // encodeShot junta os quadros e o wav de uma tomada. Toda tomada sai com som (silêncio se o
 // jogo não gravou) e no mesmo formato, para a emenda ser só cópia.
-func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, out string) (int, error) {
+func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, out, hudDir string, overlay []int) (int, error) {
 	jpgs, wav, err := rawFiles(frames, name)
 	if err != nil {
 		return 0, err
@@ -427,14 +527,46 @@ func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, o
 	} else {
 		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
 	}
-	vf := "format=yuv420p"
+	vf := "[0:v]format=yuv420p[v]"
 	if mv.SwapRB {
-		vf = "colorchannelmixer=rr=0:rb=1:br=1:bb=0," + vf
+		vf = "[0:v]colorchannelmixer=rr=0:rb=1:br=1:bb=0,format=yuv420p[v]"
 	}
-	args = append(args, "-map", "0:v", "-map", "1:a", "-vf", vf, "-af", af, "-r", strconv.Itoa(fps), "-t", length,
+	if len(overlay) == len(jpgs) {
+		hl, err := hudList(frames, name, hudDir, overlay, fps)
+		if err != nil {
+			return 0, err
+		}
+		args = append(args, "-f", "concat", "-safe", "0", "-i", hl)
+		swap := ""
+		if mv.SwapRB {
+			swap = "colorchannelmixer=rr=0:rb=1:br=1:bb=0,"
+		}
+		vf = "[0:v]" + swap + "format=yuv420p[b];[2:v]format=rgba[h];[b][h]overlay=0:0:eof_action=repeat,format=yuv420p[v]"
+	}
+	args = append(args, "-filter_complex", vf, "-map", "[v]", "-map", "1:a", "-af", af, "-r", strconv.Itoa(fps), "-t", length,
 		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
 		"-c:a", "aac", "-b:a", "192k", "-ac", "2", out)
 	return len(jpgs), mv.ffmpeg(ctx, args...)
+}
+
+// hudList escreve a lista do concat com o print da HUD de cada quadro, juntando os quadros
+// seguidos com o mesmo print.
+func hudList(frames, name, hudDir string, overlay []int, fps int) (string, error) {
+	var b strings.Builder
+	dur := 1 / float64(fps)
+	esc := func(s string) string { return strings.ReplaceAll(s, "'", `'\''`) }
+	for i := 0; i < len(overlay); {
+		j := i
+		for j < len(overlay) && overlay[j] == overlay[i] {
+			j++
+		}
+		fmt.Fprintf(&b, "file '%s'\nduration %s\n", esc(hud.Image(hudDir, overlay[i])), strconv.FormatFloat(float64(j-i)*dur, 'f', 6, 64))
+		i = j
+	}
+	// O concat ignora a duração do último arquivo se ele não vier repetido.
+	fmt.Fprintf(&b, "file '%s'\n", esc(hud.Image(hudDir, overlay[len(overlay)-1])))
+	list := filepath.Join(frames, name+"hud.txt")
+	return list, os.WriteFile(list, []byte(b.String()), 0o644)
 }
 
 func (mv *Movie) ffmpeg(ctx context.Context, args ...string) error {

@@ -1,0 +1,8 @@
+/* Tema da BNF para os clipes do gravador (vai em cs-hud/src/themes/userspace).
+   Sem a caixa de vivos (o placar já está na barra de cima e ela cobria o killfeed do CS2) e sem
+   transições: cada print é um quadro do vídeo e tem que sair com o estado já aplicado. */
+*, *::before, *::after {
+	transition: none !important;
+	animation-duration: 0s !important;
+	animation-delay: 0s !important;
+}

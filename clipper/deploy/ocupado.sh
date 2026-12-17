@@ -47,8 +47,14 @@ if not xss.XScreenSaverQueryInfo(d, x11.XDefaultRootWindow(d), info):
 print(info.contents.idle // 1000)
 EOF
 )
+# O CS2 (como todo jogo com SDL) zera o tempo parado do X enquanto está aberto. Se a última
+# "mexida" foi até 1 min depois de o gravador fechar o CS2 (BNF_CS2_FECHADO, unix), foi o jogo.
+if [ -n "$idle" ] && [ -n "${BNF_CS2_FECHADO:-}" ] && [ $(( $(date +%s) - idle )) -le $(( BNF_CS2_FECHADO + 60 )) ]; then
+  idle=""
+  quiet=1
+fi
 if [ -z "$idle" ]; then
-  echo "não consegui ler o tempo parado do X em ${DISPLAY:-sem DISPLAY}" >&2
+  [ -n "${quiet:-}" ] || echo "não consegui ler o tempo parado do X em ${DISPLAY:-sem DISPLAY}" >&2
 elif [ "$idle" -lt $(( ${BNF_IDLE_MIN:-10} * 60 )) ]; then
   echo "alguém usando o PC (mexeu há $(( idle / 60 )) min)"
   exit 0

@@ -102,6 +102,35 @@ Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 60 fps.
 
 Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.swap_rb: true` destroca no ffmpeg; o outro jeito é usar CMAA2 no lugar do MSAA nas configurações de vídeo do CS2.
 
+## HUD de campeonato
+
+Com `record.movie.hud.dir`, os clipes do quadro a quadro saem com a HUD do [cs-hud](https://github.com/drweissbrot/cs-hud) (licença ISC) por cima: placar, relógio, radar, as duas listas de jogadores e quem está sendo seguido. O killfeed é o do próprio CS2.
+
+1. Enquanto o CS2 grava, ele manda o estado do jogo (GSI) para o gravador, em `127.0.0.1:31982` (`record.movie.hud.listen`). Cada post é marcado com o último quadro que o jogo salvou.
+2. Depois, cada quadro fica com o estado dele. O estado troca no máximo a cada 6 quadros (`every`, 10 por segundo a 60 fps).
+3. O gravador sobe o cs-hud em `127.0.0.1:31983`. O `hud/render.mjs` (Puppeteer) posta cada estado e tira um print transparente em 1920x1080.
+4. O ffmpeg sobrepõe os prints em cada tomada.
+
+O tema da BNF (`hud/theme`) tira a caixa de vivos, que cobria o killfeed (o placar já está na barra de cima), e desliga as transições, para cada print sair com o estado já aplicado. Se alguma coisa falhar, o clipe sai sem HUD e o log diz o motivo.
+
+Instalação, com `~/.local/share/bnf-clipper/hud` como exemplo:
+
+```bash
+cd ~/.local/share/bnf-clipper/hud
+git clone https://github.com/drweissbrot/cs-hud && (cd cs-hud && npm install --omit=dev --ignore-scripts)
+cp -r ~/BNF/clipper/hud/theme/. cs-hud/src/themes/userspace/
+mkdir -p render && cp ~/BNF/clipper/hud/render.mjs ~/BNF/clipper/hud/package.json render/ && (cd render && npm install)
+cp ~/BNF/clipper/deploy/gamestate_integration_bnf.cfg "<pasta do jogo>/game/csgo/cfg/"
+```
+
+No Node 20 o cs-hud calcula errado a pasta dele (`paths.js` junta `/../../..` na URL sem normalizar, e aí não acha os temas). Até sair a correção, troque as duas linhas:
+
+```bash
+sed -i "s|import { dirname } from 'path'|import { dirname, resolve } from 'path'|; s|dirname(fileURLToPath(import.meta.url + '/../../..'))|dirname(resolve(fileURLToPath(import.meta.url), '../../..'))|g" cs-hud/src/server/helpers/paths.js
+```
+
+Na config: `"hud": {"dir": "/home/gravador/.local/share/bnf-clipper/hud/cs-hud"}` dentro de `record.movie`. O `render.mjs` é procurado em `render/` ao lado do `dir` (ou em `script`). O Chrome do Puppeteer precisa do sandbox dele, que usa user namespaces: rode o gravador fora de contêiner que os bloqueie.
+
 ## Máquina
 
 - **Usuário e tela.** Linux com X11 (Xorg) e o driver da NVIDIA. Crie um usuário `gravador` com login automático numa sessão gráfica leve, como Openbox ou XFCE. A Steam e o CS2 rodam nessa sessão.
@@ -135,7 +164,7 @@ Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa n
 - `busy` é um comando que sai 0 (com o motivo na saída) quando a máquina está em uso e 1 quando está livre. Erro ou demora de mais de 30 s contam como em uso.
 - O gravador pergunta antes de cada partida, antes de abrir o jogo e entre um lance e outro. Em uso, as partidas continuam entrando na fila e esperam, sem gastar tentativa. A descoberta de partidas novas não para.
 - `cs2.close` fecha o CS2 quando o gravador larga a tela (fila vazia ou máquina em uso). Só fecha o jogo que ele mesmo abriu.
-- `deploy/ocupado.sh` considera em uso quando o Sunshine tem cliente conectado, quando há um jogo da Steam aberto que não é o CS2 ou quando alguém mexeu no teclado ou mouse há menos de `BNF_IDLE_MIN` minutos (padrão 10).
+- `deploy/ocupado.sh` considera em uso quando o Sunshine tem cliente conectado, quando há um jogo da Steam aberto que não é o CS2 ou quando alguém mexeu no teclado ou mouse há menos de `BNF_IDLE_MIN` minutos (padrão 10). O CS2, como todo jogo com SDL, zera esse tempo enquanto está aberto. Por isso o gravador passa em `BNF_CS2_FECHADO` a hora em que fechou o jogo, e uma "mexida" até 1 min depois disso não conta.
 - Se o lance começar e alguém conectar no Sunshine, a pessoa vê o CS2 até o fim daquele lance, que leva uns 30 s.
 
 ## Instalação
