@@ -135,6 +135,7 @@ func (b *Bot) postCase(ctx context.Context, c overwatch.Case, groups []int64) {
 		}
 		c = saved
 	}
+	b.discordCase(ctx, c, dcCaseNew)
 }
 
 // announceCase troca o cartão pelo resultado e responde nele com o veredito.
@@ -153,6 +154,7 @@ func (b *Bot) announceCase(ctx context.Context, c overwatch.Case) {
 		}
 		b.send(ctx, chat, verdictText(c, b.caseURL(c)), msg)
 	}
+	b.discordCase(ctx, c, dcCaseDone)
 }
 
 func verdictText(c overwatch.Case, link string) string {
@@ -296,6 +298,7 @@ func (b *Bot) caseVote(ctx context.Context, q *CallbackQuery, arg string) string
 			b.Log.Info("overwatch: não deu para atualizar o cartão", "err", err)
 		}
 	}
+	b.discordCase(ctx, c, dcCaseEdit)
 	return "Voto registrado: " + overwatch.Label(verdict)
 }
 

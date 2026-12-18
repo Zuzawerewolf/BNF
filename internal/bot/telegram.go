@@ -153,6 +153,13 @@ type User struct {
 }
 
 func (t *Telegram) call(ctx context.Context, method string, payload any, out any) error {
+	if p, ok := payload.(map[string]any); ok {
+		for _, k := range []string{"chat_id", "user_id"} {
+			if id, ok := p[k].(int64); ok && isDCUser(id) {
+				return errDiscordUser
+			}
+		}
+	}
 	if th := threadOf(ctx); th != 0 && strings.HasPrefix(method, "send") {
 		// Tópico só existe em grupo; chat privado recusaria o campo.
 		if p, ok := payload.(map[string]any); ok {
@@ -457,6 +464,9 @@ func (t *Telegram) SendMsg(ctx context.Context, chatID int64, o Out, replyTo int
 
 // SendPhotoFile sobe uma imagem PNG gerada aqui, com legenda em HTML.
 func (t *Telegram) SendPhotoFile(ctx context.Context, chatID int64, png []byte, caption string, kb ...Keyboard) error {
+	if isDCUser(chatID) {
+		return errDiscordUser
+	}
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	w.WriteField("chat_id", strconv.FormatInt(chatID, 10))

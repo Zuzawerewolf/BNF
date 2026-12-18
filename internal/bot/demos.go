@@ -107,6 +107,24 @@ func (b *Bot) saveCodes(ctx context.Context, m *Message, steam, auth, known stri
 	b.mu.Lock()
 	delete(b.setups, m.From.ID)
 	b.mu.Unlock()
+	fail, checked := b.storeCodes(ctx, steam, auth, known, m.From.ID)
+	if fail != "" {
+		reply(fail + " Apaguei sua mensagem.")
+		return
+	}
+	reply("✅ Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. " + codesOK(checked) + "\n\nA partir da próxima partida, o gravador pega a demo sozinho. Uns 10 minutos depois que ela acaba, o seu melhor lance chega aqui no privado e aparece no site. Apaguei suas mensagens com os códigos.")
+}
+
+func codesOK(checked bool) string {
+	if checked {
+		return "Conferi na Steam e os códigos valem."
+	}
+	return "A Steam ainda não respondeu, então confiro mais tarde. Se tiver algo errado, eu te aviso."
+}
+
+// storeCodes confere os códigos na Steam e guarda. Devolve o recado do erro (vazio se guardou)
+// e se a Steam confirmou. user é quem recebe o clipe no privado do Telegram (0 no Discord).
+func (b *Bot) storeCodes(ctx context.Context, steam, auth, known string, user int64) (string, bool) {
 	// Confere na Steam antes de guardar: código errado volta na hora, não dias depois.
 	checked := false
 	if clipper.AuthPattern.MatchString(auth) && clipper.SharePattern.MatchString(known) && b.Steam != nil && b.Steam.Key != "" {
@@ -115,31 +133,24 @@ func (b *Bot) saveCodes(ctx context.Context, m *Message, steam, auth, known stri
 		cancel()
 		switch {
 		case errors.Is(err, steamapi.ErrMatchAuth):
-			reply("A Steam recusou o <b>código de autenticação</b>. Confere se copiou certinho, ou cria um novo na <a href=\"" + steamCodesURL + "\">página da Steam</a>, e manda de novo. Apaguei sua mensagem.")
-			return
+			return "A Steam recusou o <b>código de autenticação</b>. Confere se copiou certinho, ou cria um novo na <a href=\"" + steamCodesURL + "\">página da Steam</a>, e manda de novo.", false
 		case errors.Is(err, steamapi.ErrMatchKnown):
-			reply("A Steam recusou o <b>código da partida</b>: ele precisa ser de uma partida <b>sua</b> e recente. Copia o \"código da partida mais recente\" da <a href=\"" + steamCodesURL + "\">página da Steam</a> e manda de novo. Apaguei sua mensagem.")
-			return
+			return "A Steam recusou o <b>código da partida</b>: ele precisa ser de uma partida <b>sua</b> e recente. Copia o \"código da partida mais recente\" da <a href=\"" + steamCodesURL + "\">página da Steam</a> e manda de novo.", false
 		case err != nil:
 			b.Log.Info("não deu para conferir os códigos na Steam", "err", err)
 		default:
 			checked = true
 		}
 	}
-	err := b.Codes.Set(steam, auth, known, m.From.ID, time.Now())
+	err := b.Codes.Set(steam, auth, known, user, time.Now())
 	switch {
 	case errors.Is(err, clipper.ErrBadAuth):
-		reply("O código de autenticação tem o formato AAAA-AAAAA-AAAA. Confere na página da Steam.")
+		return "O código de autenticação tem o formato AAAA-AAAAA-AAAA. Confere na página da Steam.", false
 	case errors.Is(err, clipper.ErrBadShare):
-		reply("O código da partida tem o formato CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx. Confere na página da Steam.")
+		return "O código da partida tem o formato CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx. Confere na página da Steam.", false
 	case err != nil:
-		reply("Não consegui salvar agora. Tenta de novo daqui a pouco.")
-	default:
-		b.Log.Info("códigos de partida guardados", "steam64", steam)
-		ok := "A Steam ainda não respondeu, então confiro mais tarde. Se tiver algo errado, eu te aviso."
-		if checked {
-			ok = "Conferi na Steam e os códigos valem."
-		}
-		reply("✅ Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. " + ok + "\n\nA partir da próxima partida, o gravador pega a demo sozinho. Uns 10 minutos depois que ela acaba, o seu melhor lance chega aqui no privado e aparece no site. Apaguei suas mensagens com os códigos.")
+		return "Não consegui salvar agora. Tenta de novo daqui a pouco.", false
 	}
+	b.Log.Info("códigos de partida guardados", "steam64", steam)
+	return "", checked
 }

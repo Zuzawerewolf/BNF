@@ -57,6 +57,20 @@ type DiscordState struct {
 	// Backfill diz que o canal já recebeu a leva de estreia (os últimos clipes do gravador e o
 	// clip da semana).
 	Backfill bool `json:"backfill,omitempty"`
+	// BackfillV é a versão da estreia que o canal já recebeu (backfillVersion).
+	BackfillV int `json:"backfill_v,omitempty"`
+	// Subs são os outros canais que pediram os avisos com /assinar.
+	Subs []string `json:"subs,omitempty"`
+	// Mixes e Cases guardam o cartão de cada mix e de cada caso do Overwatch no Discord, para
+	// atualizar no lugar.
+	Mixes map[string]DiscordMsg `json:"mixes,omitempty"`
+	Cases map[string]DiscordMsg `json:"cases,omitempty"`
+}
+
+// DiscordMsg é uma mensagem no Discord.
+type DiscordMsg struct {
+	Channel string `json:"channel"`
+	Msg     string `json:"msg,omitempty"`
 }
 
 // jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.
