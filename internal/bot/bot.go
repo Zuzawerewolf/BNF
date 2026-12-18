@@ -211,8 +211,8 @@ func scopedCommands(drop ...string) []Command {
 }
 
 const (
-	botDescription = "Oi! Eu sou o Bad News Furs Bot, o bot da matilha\n\nMostro o ranking de CS2 com dados do Leetify, passo os clipes da matilha, sorteio os times do mix e coloco no site o clipe que você me mandar. Arrasta o vídeo ou cola o link aqui.\n\nToca em Começar e escolhe no menu."
-	botShort       = "Ranking de CS2 e clipes da matilha Bad News Furs. Manda seu clipe aqui que ele vai pro site."
+	botDescription = "O bot da Bad News Furs.\n\nRank de CS2 da matilha com os números do Leetify, os clipes da galera e o mix com time sorteado.\n\nTem clipe bom? Manda aqui que vai pro site."
+	botShort       = "Rank, clipes e mix da matilha Bad News Furs. Manda seu clipe aqui que vai pro site."
 )
 
 // Run fica no long polling até o contexto acabar.
@@ -1010,7 +1010,12 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 }
 
 func menuText() string {
-	return "<b>Bad News Furs Bot</b>\nEscolhe aí embaixo. Os números vêm do Leetify.\n\nClipe bom vai pro site: manda o vídeo ou o link no meu privado. Pra marcar mix, usa /mix no grupo."
+	return "<b>Bad News Furs</b>\nQuem tá carregando, quem tá sendo carregado e os clipes da matilha. Números do Leetify.\n\nTem clipe bom? Joga no meu privado que vai pro site. Mix é /mix no grupo."
+}
+
+// dcMenuText é o menu no Discord, onde o clipe vai pelo /enviar e o mix é o mesmo do grupo.
+func dcMenuText() string {
+	return "<b>Bad News Furs</b>\nQuem tá carregando, quem tá sendo carregado e os clipes da matilha. Números do Leetify.\n\nTem clipe bom? /enviar que vai pro site. Mix é /mix, o mesmo lobby do grupo do Telegram."
 }
 
 func (b *Bot) menuKB() Keyboard {
@@ -1104,7 +1109,7 @@ func (b *Bot) Reply(cmd, arg string, chat Chat, v *stats.View) string {
 
 func helpText(site, username string) string {
 	var sb strings.Builder
-	sb.WriteString("Oi! Eu sou o Bad News Furs Bot, o bot da matilha\n\n")
+	sb.WriteString("<b>Bad News Furs</b>, o bot da matilha.\n\n")
 	sb.WriteString("<b>Clipes</b>\n")
 	sb.WriteString("• Escreve <b>mande a perfeitinha</b> e depois envia o vídeo ou o link. No grupo, responde o vídeo com essa frase.\n")
 	sb.WriteString("• /clips passa os clipes com setas. /clips nome mostra os de alguém.\n")

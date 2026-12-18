@@ -254,7 +254,7 @@ func (b *Bot) discordCommand(ctx context.Context, i *discordgo.InteractionCreate
 	case "ajuda":
 		return Out{Text: b.discordHelp(), KB: b.discordMenuKB()}
 	case "menu":
-		return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
+		return Out{Text: dcMenuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
 	case "canal":
 		b.mu.Lock()
 		b.discordState().Channel = channel
@@ -336,7 +336,7 @@ func (b *Bot) discordButton(data string, v *stats.View) Out {
 	case "c":
 		switch arg {
 		case "menu":
-			return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
+			return Out{Text: dcMenuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
 		case "clips":
 			if v == nil {
 				return Out{Text: loadingText}
@@ -393,7 +393,7 @@ func (b *Bot) discordMenuKB() Keyboard {
 
 func (b *Bot) discordHelp() string {
 	var sb strings.Builder
-	sb.WriteString("<b>Bad News Furs Bot</b>, o bot da matilha. Números do Leetify.\n\n")
+	sb.WriteString("<b>Bad News Furs</b>, o bot da matilha. Números do Leetify.\n\n")
 	for _, c := range discordCommands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Name, esc(c.Description))
 	}
