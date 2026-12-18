@@ -521,16 +521,3 @@
   });
 })();
 
-// Abertura do site: uma vez por visita (sessionStorage é da aba). Fechar é com o botão, Esc ou
-// clique fora, como os memes do Molodoy.
-(function () {
-  var box = document.getElementById("abertura");
-  if (!box || typeof box.showPopover !== "function") return;
-  try {
-    if (window.sessionStorage.getItem("bnf-abertura")) return;
-    window.sessionStorage.setItem("bnf-abertura", "1");
-  } catch (e) {
-    return;
-  }
-  box.showPopover();
-})();
