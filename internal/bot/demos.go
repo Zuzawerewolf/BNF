@@ -67,7 +67,8 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 				status = "\n\nAgora: <b>parado</b>, a Steam recusou o código (" + esc(c.Broken) + "). Manda os códigos de novo."
 			}
 		}
-		reply(demosHelp(status))
+		b.startSetup(m.From.ID)
+		reply(demosHelp(status) + "\n\nPode também colar um código de cada vez aqui, que eu vou pedindo o próximo.")
 		return
 	}
 	if strings.EqualFold(fields[0], "parar") {
@@ -96,6 +97,16 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 	if clipper.SharePattern.MatchString(auth) && clipper.AuthPattern.MatchString(known) {
 		auth, known = known, auth
 	}
+	b.saveCodes(ctx, m, steam, auth, known, v)
+}
+
+// saveCodes confere os códigos na Steam e guarda no perfil da pessoa. Quem chama apaga a
+// mensagem com o código.
+func (b *Bot) saveCodes(ctx context.Context, m *Message, steam, auth, known string, v *stats.View) {
+	reply := func(text string) { b.send(ctx, m.Chat.ID, text, 0) }
+	b.mu.Lock()
+	delete(b.setups, m.From.ID)
+	b.mu.Unlock()
 	// Confere na Steam antes de guardar: código errado volta na hora, não dias depois.
 	checked := false
 	if clipper.AuthPattern.MatchString(auth) && clipper.SharePattern.MatchString(known) && b.Steam != nil && b.Steam.Key != "" {
@@ -129,6 +140,6 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 		if checked {
 			ok = "Conferi na Steam e os códigos valem."
 		}
-		reply("Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. " + ok + " A partir da próxima partida, o gravador pega a demo sozinho e o clipe aparece no site. Apaguei sua mensagem com o código.")
+		reply("✅ Fechado, <b>" + esc(v.ByID[steam].Name) + "</b>. " + ok + "\n\nA partir da próxima partida, o gravador pega a demo sozinho. Uns 10 minutos depois que ela acaba, o seu melhor lance chega aqui no privado e aparece no site. Apaguei suas mensagens com os códigos.")
 	}
 }

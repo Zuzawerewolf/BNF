@@ -56,7 +56,9 @@ type Bot struct {
 	hourAsk sync.Map
 
 	username string
-	mu       sync.Mutex
+	// setups são os /configurar em andamento, por id do Telegram (travado por mu).
+	setups map[int64]setup
+	mu     sync.Mutex
 	// mixMu serializa a edição do cartão do mix com a expiração: um clique que grava logo antes
 	// de o lobby vencer não pode pôr o cartão com botões por cima do "Mix expirado".
 	mixMu    sync.Mutex
@@ -167,7 +169,7 @@ var commands = []Command{
 	{"placar", "Placar do jogo do mix: /placar 13 9"},
 	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
 	{"matilha", "Entrar na matilha: /matilha link-da-steam"},
-	{"demos", "Clipes automáticos das suas partidas (no privado)"},
+	{"configurar", "Ligar os clipes automáticos das suas partidas (no privado)"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -218,7 +220,7 @@ func (b *Bot) Run(ctx context.Context) {
 	}{
 		{"", commands},
 		{"all_private_chats", scopedCommands("assinar", "parar")},
-		{"all_group_chats", scopedCommands("eusou", "cheater", "demos")},
+		{"all_group_chats", scopedCommands("eusou", "cheater", "configurar")},
 	} {
 		if err := b.TG.SetCommands(ctx, sc.cmds, sc.scope); err != nil {
 			b.Log.Warn("setMyCommands falhou", "scope", sc.scope, "err", err)
@@ -702,7 +704,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.cheaterCmd(ctx, m, arg)
 		return
 	}
-	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == "demos" || arg == owStart) {
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == "demos" || arg == "configurar" || arg == owStart) {
 		cmd, arg = arg, ""
 	}
 	b.mu.Lock()
@@ -732,6 +734,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	case "demos":
 		b.cmdDemos(ctx, m, arg, v)
+		return
+	case "configurar", "configura", "cadastrar":
+		b.cmdConfigurar(ctx, m, v)
 		return
 	case "matilha", "entrar":
 		b.cmdMatilha(ctx, m, arg, v)
@@ -770,6 +775,9 @@ func (b *Bot) handlePrivate(ctx context.Context, m *Message) {
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
+	if b.setupText(ctx, m, v) {
+		return
+	}
 	if b.Subs != nil {
 		if m.VideoFile() != nil {
 			b.submitVideo(ctx, m, m, "", v)

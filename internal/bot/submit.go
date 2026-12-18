@@ -514,6 +514,11 @@ func (b *Bot) cmdEuSou(ctx context.Context, chat Chat, from *User, arg string, v
 	b.saveState()
 	b.mu.Unlock()
 	text := "Fechado, você é <b>" + esc(p.Name) + "</b>\nAgora eu te marco nos clipes, e o que você mandar já sai no seu nome."
+	if b.Codes != nil {
+		if _, ok := b.Codes.Get(p.ID); !ok {
+			text += "\n\n🎬 <b>Próximo passo:</b> manda /configurar aqui no meu privado para as suas partidas virarem clipe sozinhas e chegarem aqui."
+		}
+	}
 	if edit != nil {
 		b.replace(ctx, edit, Out{Text: text})
 		return ""
