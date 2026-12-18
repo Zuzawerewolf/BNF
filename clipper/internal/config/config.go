@@ -71,6 +71,9 @@ type Config struct {
 		Account string `json:"account"`
 		// Front é o nome da janela que fica na frente do CS2 de fundo (padrão "Frigate").
 		Front string `json:"front"`
+		// FrontFix é o comando que reabre essa janela quando a tela trava com o CS2 aberto
+		// (o Chromium do Frigate para de desenhar). Vazio não vigia a tela.
+		FrontFix []string `json:"front_fix"`
 	} `json:"cs2"`
 
 	Record struct {

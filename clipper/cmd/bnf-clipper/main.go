@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -319,6 +320,9 @@ func run(ctx context.Context, cfg config.Config) error {
 		}
 		// A máquina pode ficar em uso a qualquer hora (Sunshine conectou, abriu um jogo): olha a
 		// cada 15 s e fecha o CS2 na hora, mesmo no meio de uma gravação (ela volta para a fila).
+		if len(cfg.CS2.FrontFix) > 0 {
+			go watchFront(ctx, game, cfg.CS2.Display, cfg.CS2.FrontFix)
+		}
 		if len(cfg.Busy) > 0 {
 			go func() {
 				for ctx.Err() == nil {
@@ -662,4 +666,34 @@ func rounds(m highlight.Match) map[int]highlight.Round {
 		out[r.Num] = r
 	}
 	return out
+}
+
+// watchFront reabre a janela da frente (o Frigate) quando a tela fica parada duas vezes
+// seguidas com o CS2 aberto: o Chromium dela para de desenhar e fica o último quadro do jogo.
+func watchFront(ctx context.Context, game *cs2game.Game, display string, fix []string) {
+	still, last := 0, time.Time{}
+	for ctx.Err() == nil {
+		if err := cs2game.Sleep(ctx, 15*time.Second); err != nil {
+			return
+		}
+		if !game.Up() {
+			still = 0
+			continue
+		}
+		s, err := cs2game.ScreenStill(ctx, display)
+		if err != nil || !s {
+			still = 0
+			continue
+		}
+		if still++; still < 2 || time.Since(last) < 5*time.Minute {
+			continue
+		}
+		still, last = 0, time.Now()
+		log.Printf("tela parada com o CS2 aberto, reabrindo a janela da frente")
+		cmd := exec.CommandContext(ctx, fix[0], fix[1:]...)
+		cmd.Env = append(os.Environ(), "DISPLAY="+cmp.Or(display, ":0"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			log.Printf("reabrir a janela da frente: %v: %s", err, strings.TrimSpace(string(out)))
+		}
+	}
 }
