@@ -30,8 +30,12 @@ import (
 const maxEventsPerMessage = 6
 
 type Bot struct {
-	TG        *Telegram
-	StatePath string
+	TG *Telegram
+	// dc é a conexão com o Discord (RunDiscord), com b.mu.
+	dc *discordConn
+	// DiscordTokenFile é onde fica o token do bot do Discord, se não vier em DISCORD_BOT_TOKEN.
+	DiscordTokenFile string
+	StatePath        string
 	// AvisoPath é o aviso.json. Vazio usa o mesmo diretório do estado.
 	AvisoPath string
 	Site      string
@@ -327,6 +331,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	fctx, feed := b.feed(ctx, chats)
 	if len(online) > 0 {
 		o := b.playingCall(online)
+		b.DiscordPost(ctx, o)
 		for _, id := range feed {
 			if slices.Contains(callChats, id) && threadOf(fctx) == 0 {
 				// O chamado do mix já disse quem está no jogo.
@@ -336,6 +341,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 		}
 	}
 	for _, text := range bans {
+		b.DiscordPost(ctx, Out{Text: text})
 		for _, id := range feed {
 			b.send(fctx, id, text, 0)
 		}
@@ -352,6 +358,7 @@ func (b *Bot) OnView(ctx context.Context, v *stats.View, now time.Time) {
 	}
 	b.jogadasAtrasadas(fctx, v, now, feed)
 	for _, week := range weeks {
+		b.DiscordPost(ctx, week)
 		for _, id := range chats {
 			b.postMain(ctx, id, week, now)
 		}
@@ -438,6 +445,7 @@ func (b *Bot) sendEvents(ctx context.Context, chats []int64, events []Event) {
 	for _, id := range chats {
 		b.sendOut(ctx, id, o, 0)
 	}
+	b.DiscordPost(ctx, o)
 }
 
 func compose(events []Event) string {
@@ -479,8 +487,10 @@ func (b *Bot) sendParty(ctx context.Context, chats []int64, ev Event) {
 		for _, id := range chats {
 			b.sendOut(ctx, id, Out{Text: ev.Text}, 0)
 		}
+		b.DiscordPost(ctx, Out{Text: ev.Text})
 		return
 	}
+	b.DiscordPost(ctx, Out{Text: ev.Text, Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})})
 	o := Out{Text: b.comMencoes(ev.Text), Photo: ev.Photo, KB: eventsKeyboard(b.Site, []Event{ev})}
 	msgs := map[string]int64{}
 	for _, id := range chats {
@@ -590,6 +600,11 @@ func (b *Bot) enviarJogada(ctx context.Context, match, clipID string, play float
 		who = b.who(v, steam)
 	}
 	legenda := jogadaLegenda(who, title, raw, resultadoDaPartida(v, match))
+	dwho := ""
+	if steam != "" {
+		dwho = "<b>" + esc(clipName(v, steam)) + "</b>"
+	}
+	b.DiscordPost(ctx, Out{Text: jogadaLegenda(dwho, title, raw, resultadoDaPartida(v, match)), Video: raw})
 	for _, id := range chats {
 		b.sendOut(ctx, id, Out{Text: legenda, Video: raw}, msgs[fmt.Sprint(id)])
 	}

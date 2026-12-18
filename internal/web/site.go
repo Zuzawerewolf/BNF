@@ -589,6 +589,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveVideo(w, r)
 		return
 	}
+	if strings.HasPrefix(p, "/clipe/") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		s.serveClipPage(w, r)
+		return
+	}
 	if strings.HasPrefix(p, "/v/") {
 		s.serveView(w, r)
 		return
