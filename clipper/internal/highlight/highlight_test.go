@@ -58,8 +58,9 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	if four.Title != "Mirage AK-47 4K" {
 		t.Fatalf("título do 4K: %q", four.Title)
 	}
-	// A janela corrida fica igual; o trecho ganha 1,5 s de abertura (sem tiros no teste).
-	if four.StartTick != 2000-3*64 || four.EndTick != 2600+2*64 || len(four.Parts) != 1 || four.Parts[0].StartTick != 2000-3*64-96 {
+	// O trecho ganha 1,5 s de abertura (sem tiros no teste) e 1,5 s de respiro no fim, que
+	// também vale para a janela corrida.
+	if four.StartTick != 2000-3*64 || four.EndTick != 2600+2*64+96 || four.Parts[0].EndTick != 2600+2*64+96 || len(four.Parts) != 1 || four.Parts[0].StartTick != 2000-3*64-96 {
 		t.Fatalf("janela do 4K: %d..%d %+v", four.StartTick, four.EndTick, four.Parts)
 	}
 	if clutch.Clutch != 3 || !strings.Contains(clutch.Title, "1V3 Clutch") || !strings.Contains(clutch.Title, "Wallbang") {
@@ -67,15 +68,15 @@ func TestFindPicksTheRightMoments(t *testing.T) {
 	}
 	// As kills do clutch estão a 15 s ou mais umas das outras: viram 3 trechos, sem o tempo
 	// morto entre elas.
-	want := []Part{{14000 - 3*64 - 96, 14000 + 2*64}, {15000 - 3*64, 15000 + 2*64}, {16500 - 3*64, 16500 + 2*64}}
+	want := []Part{{14000 - 3*64 - 96, 14000 + 2*64}, {15000 - 3*64, 15000 + 2*64}, {16500 - 3*64, 16500 + 2*64 + 96}}
 	if fmt.Sprint(clutch.Parts) != fmt.Sprint(want) {
 		t.Fatalf("trechos do clutch: %+v", clutch.Parts)
 	}
-	// A janela corrida (captura de tela) continua até 30 s, ficando com o fim.
-	if clutch.EndTick-clutch.StartTick != 30*64 || clutch.EndTick != 16500+2*64 {
+	// A janela corrida (captura de tela) continua até 30 s, ficando com o fim, mais o respiro.
+	if clutch.EndTick-clutch.StartTick != 30*64+96 || clutch.EndTick != 16500+2*64+96 {
 		t.Fatalf("janela do clutch: %d..%d", clutch.StartTick, clutch.EndTick)
 	}
-	if got := clutch.CutSeconds(64); got != 16.5 {
+	if got := clutch.CutSeconds(64); got != 18 {
 		t.Fatalf("trechos somam %v s", got)
 	}
 	if four.Key("m1") != "m1:"+zuza+":r1:2000" {

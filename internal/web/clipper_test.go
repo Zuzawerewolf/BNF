@@ -193,4 +193,21 @@ func TestClipperReplace(t *testing.T) {
 	if sent != 0 {
 		t.Fatal("substituir não avisa de novo no privado")
 	}
+
+	// Com post, o regravado vai para a Central.
+	posted := make(chan subs.Clip, 1)
+	s.OnPost = func(c subs.Clip) { posted <- c }
+	meta.Post = true
+	ct, body = clipBody(t, meta, append(mp4Bytes(), 8))
+	if w := call(s, "POST", "/api/clipper/clips", testToken, ct, body); w.Code != http.StatusCreated {
+		t.Fatalf("substituir e postar: %d %s", w.Code, w.Body)
+	}
+	select {
+	case c := <-posted:
+		if c.Key != meta.Key || c.ID != st.List()[0].ID {
+			t.Fatalf("postou %+v", c)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("não postou")
+	}
 }

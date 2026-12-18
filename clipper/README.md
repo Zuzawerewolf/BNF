@@ -30,7 +30,7 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, emendados no vídeo, que terminam 2 s depois da kill. O lance tem no máximo 30 s.
    - Cada trecho começa na troca de tiro: 1 s antes do primeiro tiro dado nos 3 s antes da kill (`moments.lead`), e nunca menos que 1,5 s antes da kill (`moments.min_pre`). Sem tiro (faca), começa 3 s antes. Assim o one tap não arrasta 3 s de corrida, e o spray aparece inteiro.
    - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para mostrar a mira chegando no lance.
-2. **Câmera lenta** na kill que fecha e nas especiais do meio (noscope, parede, smoke, no pulo, flick de 60° ou mais, tiro de longe), até 3 por lance.
+2. **Rolar direto, como no Allstar.** Sem câmera lenta: ela partia o trecho em tomadas, e a emenda pulava da última kill direto para o hino já tocando. Depois da última kill o lance segue mais 1,5 s (`moments.outro`, 3,5 s no total), abre do preto e fecha escurecendo com o som baixando, em vez de cortar seco.
 3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
 5. **Jogada da partida e MVP da matilha**, como nas transmissões. Em cada partida, o lance de maior nota é a jogada da partida. O MVP da matilha é quem da matilha mais matou (empate: quem morreu menos, depois mais tiro na cabeça), e o melhor lance dele vai com a linha do card: K-D, % de HS, rounds de 3K+, clutches e MVPs de round. O site guarda as marcas (`feature`, `stats`), e a bot posta esses clipes na Central do Abalo, marcados como beta. Enquanto o gravador está em teste, todo clipe também vai para o privado dos admins, para conferir.
 4. **A tela de quem jogou.** O clipe inteiro é na primeira pessoa, com a mira, como nos replays das transmissões. A terceira pessoa só aparece em volta das kills de granada e de faca.
@@ -103,13 +103,13 @@ gh api -H "Accept: application/vnd.github.raw" "repos/akiver/cs-demo-manager/con
 
 Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` não mostra "Hooked FrameStageNotify" em 4 min. Aí é só baixar o `libserver.so` de uma versão mais nova do CS Demo Manager.
 
-Cada trecho vira uma ou mais tomadas, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
+Cada trecho vira uma tomada, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
 
 - **Tela de quem jogou:** tudo em primeira pessoa (`spec_mode 1`), com a mira, do começo ao fim, inclusive no hino do MVP.
 - **Granada e faca:** de 0,75 s antes a 0,75 s depois da kill (HE, molotov, incendiária ou faca), a câmera vai para a terceira pessoa (`spec_mode 3`), para ver a explosão, o fogo ou a facada, e volta para a tela da pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
-- **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill e das kills especiais, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
+- **Emendas:** o lance abre do preto (0,3 s) e fecha escurecendo (1,2 s), com o som junto; entre os trechos o som ganha uma rampa de 30 ms para não estalar.
 
-Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 120 fps: a câmera lenta renderiza 240 quadros por segundo de jogo e fica lisa.
+Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 120 fps.
 
 Com MSAA ligado, o `startmovie` troca vermelho e azul no Linux. `record.movie.swap_rb: true` destroca no ffmpeg; o outro jeito é usar CMAA2 no lugar do MSAA nas configurações de vídeo do CS2.
 

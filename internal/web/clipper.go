@@ -52,6 +52,8 @@ type ClipMeta struct {
 	// Feature e Stats: jogada da partida e MVP da matilha (ver subs.Clip).
 	Feature []string `json:"feature,omitempty"`
 	Stats   string   `json:"stats,omitempty"`
+	// Post manda o clipe para a Central do Abalo assim que chega (alguém pediu para postar).
+	Post bool `json:"post,omitempty"`
 }
 
 func (s *Site) clipperOn() bool { return len(s.ClipperToken) >= ClipperTokenMin }
@@ -259,6 +261,9 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 				s.Refresh()
 				if s.OnClip != nil && !had {
 					go s.OnClip(c)
+				}
+				if s.OnPost != nil && meta.Post {
+					go s.OnPost(c)
 				}
 				w.WriteHeader(http.StatusCreated)
 				json.NewEncoder(w).Encode(map[string]any{"id": c.ID, "url": s.BaseURL + c.Path()})
