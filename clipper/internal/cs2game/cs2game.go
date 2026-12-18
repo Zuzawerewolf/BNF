@@ -294,9 +294,10 @@ func activeWindow(display string) string {
 }
 
 // hide espera a janela do CS2 aparecer, manda ela para trás de todas e põe na frente a janela
-// front (pelo nome) ou, sem ela, a que estava na frente antes.
+// front (pelo nome) ou, sem ela, a que estava na frente antes. Se a de antes estava em tela
+// cheia (o Grafana do atalho da tela, por exemplo), é ela que volta: alguém escolheu ela.
 func hide(display, prev, front string, wait time.Duration) {
-	if front != "" {
+	if front != "" && !fullscreen(display, prev) {
 		if out, err := x(display, "xdotool", "search", "--name", front).Output(); err == nil {
 			if ids := strings.Fields(string(out)); len(ids) > 0 {
 				prev = ids[0]
@@ -330,6 +331,25 @@ func hide(display, prev, front string, wait time.Duration) {
 		}
 		return
 	}
+}
+
+// fullscreen diz se a janela está em tela cheia.
+func fullscreen(display, id string) bool {
+	if id == "" {
+		return false
+	}
+	out, err := x(display, "xprop", "-id", id, "_NET_WM_STATE").Output()
+	return err == nil && strings.Contains(string(out), "_NET_WM_STATE_FULLSCREEN")
+}
+
+// FrontActive diz se a janela da frente (Front, o Frigate) é a ativa. Com outra na frente (o
+// Grafana do atalho da tela, que fica parado) tela parada é normal e não é para mexer.
+func (g *Game) FrontActive() bool {
+	if g.Front == "" {
+		return true
+	}
+	out, err := x(g.Display, "xdotool", "getactivewindow", "getwindowname").Output()
+	return err == nil && strings.Contains(string(out), g.Front)
 }
 
 func x(display, name string, args ...string) *exec.Cmd {

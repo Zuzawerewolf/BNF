@@ -706,13 +706,14 @@ func rounds(m highlight.Match) map[int]highlight.Round {
 
 // watchFront reabre a janela da frente (o Frigate) quando a tela fica parada duas vezes
 // seguidas com o CS2 aberto: o Chromium dela para de desenhar e fica o último quadro do jogo.
+// Só com o Frigate ativo: o Grafana do atalho da tela fica parado de propósito.
 func watchFront(ctx context.Context, game *cs2game.Game, display string, fix []string) {
 	still, last := 0, time.Time{}
 	for ctx.Err() == nil {
 		if err := cs2game.Sleep(ctx, 15*time.Second); err != nil {
 			return
 		}
-		if !game.Up() {
+		if !game.Up() || !game.FrontActive() {
 			still = 0
 			continue
 		}
