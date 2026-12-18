@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/clipper/internal/console"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
 )
 
 // Downloader abre o CS2, pede a partida no console (netcon) e fecha o jogo no fim.
@@ -38,6 +39,7 @@ type Downloader struct {
 	// Game, se não for nil, é o CS2 aberto de fundo: a demo é pedida nele.
 	Game interface {
 		Ensure(ctx context.Context) (*console.Netcon, error)
+		Close(why string)
 	}
 	Log func(format string, args ...any)
 }
@@ -48,6 +50,8 @@ var ErrRunning = errors.New("o CS2 já está aberto")
 var (
 	reAsked   = regexp.MustCompile(`MatchInfo Download prepared|Match is downloaded`)
 	rePending = regexp.MustCompile(`Pending downloads must be finished`)
+	// A Valve já apagou a demo: não adianta pedir de novo (e cada pedido deixa um aviso aberto).
+	reExpired = regexp.MustCompile(`match has expired`)
 )
 
 func (d *Downloader) logf(format string, args ...any) {
@@ -140,6 +144,12 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 	for time.Now().Before(end) {
 		if err := sleep(ctx, 5*time.Second); err != nil {
 			return err
+		}
+		if nc.WaitFor(reExpired, 0) {
+			if d.Game != nil {
+				d.Game.Close("limpar o aviso da partida expirada")
+			}
+			return fmt.Errorf("%w: a Valve já apagou a demo de %s", gc.ErrNoDemo, code)
 		}
 		if !confirmed {
 			confirmed = nc.WaitFor(reAsked, 0)
