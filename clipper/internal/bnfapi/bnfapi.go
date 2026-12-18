@@ -73,6 +73,8 @@ type Meta struct {
 	// ("mvp"); Stats é a linha de números do MVP. A bot posta esses na Central do Abalo.
 	Feature []string `json:"feature,omitempty"`
 	Stats   string   `json:"stats,omitempty"`
+	// Post pede para a bot postar o clipe na Central do Abalo assim que ele chega.
+	Post bool `json:"post,omitempty"`
 }
 
 type Client struct {

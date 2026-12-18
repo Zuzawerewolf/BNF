@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -64,6 +65,8 @@ func main() {
 	pack := fs.Bool("matilha", false, "record: só lances de quem é da matilha (pergunta ao site)")
 	perMatch := fs.Int("por-partida", 0, "record: máximo de lances da partida (0 usa o da config)")
 	replace := fs.Bool("substituir", false, "record -enviar: troca o vídeo do lance que já está no site")
+	post := fs.Bool("postar", false, "record -enviar: a bot posta os clipes na Central do Abalo")
+	only := fs.String("lance", "", "record: só esses lances, como r8:steam64 (vários separados por vírgula)")
 	send := fs.Bool("enviar", false, "record: manda os clipes para o site; o nome da demo (sem .dem) é o id da partida")
 	recorder := fs.String("recorder", "gsr", "example: gravador de tela, gsr (gpu-screen-recorder) ou ffmpeg (x11grab + NVENC)")
 	fs.Parse(os.Args[2:])
@@ -111,7 +114,10 @@ func main() {
 		if *perMatch > 0 {
 			cfg.Moments.PerMatch = *perMatch
 		}
-		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack, *send, *replace)
+		if *only != "" {
+			cfg.Moments.PerMatch, cfg.Moments.PerPlayer = 1000, 1000
+		}
+		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack, *send, *replace, *post, *only)
 	default:
 		usage()
 	}
@@ -514,7 +520,7 @@ func showDemo(cfg config.Config, path string, script bool) error {
 	return nil
 }
 
-func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack, send, replace bool) error {
+func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack, send, replace, post bool, only string) error {
 	_, all, err := parseLocal(path)
 	if err != nil {
 		return err
@@ -554,6 +560,11 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		return err
 	}
 	moments := highlight.Find(m, all, cfg.Moments)
+	if only != "" {
+		if moments, err = pickLances(moments, only); err != nil {
+			return err
+		}
+	}
 	if limit > 0 && len(moments) > limit {
 		moments = moments[:limit]
 	}
@@ -604,7 +615,7 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 			if site == nil {
 				continue
 			}
-			_, url, dup, e := site.Upload(ctx, bnfapi.Meta{Key: mo.Key(matchID), Steam64: mo.Steam64, Title: mo.Title, Map: m.Map, Replace: replace}, outs[i])
+			_, url, dup, e := site.Upload(ctx, bnfapi.Meta{Key: mo.Key(matchID), Steam64: mo.Steam64, Title: mo.Title, Map: m.Map, Replace: replace, Post: post}, outs[i])
 			switch {
 			case e != nil:
 				err = errors.Join(err, fmt.Errorf("mandando %s: %w", mo.Title, e))
@@ -641,6 +652,31 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		fmt.Println(file, "—", mo.Title, "—", mo.Name)
 	}
 	return nil
+}
+
+// pickLances fica só com os lances pedidos, como "r8:steam64,r15:steam64".
+func pickLances(moments []highlight.Moment, spec string) ([]highlight.Moment, error) {
+	var out []highlight.Moment
+	for _, want := range strings.Split(spec, ",") {
+		want = strings.TrimSpace(want)
+		r, who, ok := strings.Cut(strings.TrimPrefix(want, "r"), ":")
+		round, err := strconv.Atoi(r)
+		if !ok || err != nil || who == "" {
+			return nil, fmt.Errorf("lance %q: use r8:steam64", want)
+		}
+		found := false
+		for _, mo := range moments {
+			if mo.Round == round && mo.Steam64 == who {
+				out = append(out, mo)
+				found = true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("lance %q não está entre os lances da partida", want)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].StartTick < out[j].StartTick })
+	return out, nil
 }
 
 type fakeRec struct{}

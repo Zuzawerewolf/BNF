@@ -531,7 +531,14 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take, hudDir strin
 	for i, sh := range t.Shots {
 		seg := filepath.Join(frames, fmt.Sprintf("%s_seg%d.mp4", t.Name, i))
 		name := partName(t.Name, i)
-		n, err := mv.encodeShot(ctx, frames, name, sh, seg, hudDir, overlays[name])
+		f := seam
+		if i == 0 {
+			f.in = fadeIn
+		}
+		if i == len(t.Shots)-1 {
+			f.out = fadeOut
+		}
+		n, err := mv.encodeShot(ctx, frames, name, sh, seg, hudDir, overlays[name], f)
 		if err != nil {
 			return fmt.Errorf("tomada %d: %w", i+1, err)
 		}
@@ -554,9 +561,45 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take, hudDir strin
 	return nil
 }
 
+// fades são as entradas e saídas de uma tomada, em segundos. O lance abre do preto e fecha
+// escurecendo com o som baixando, em vez de cortar seco; nas emendas do meio só o som ganha
+// uma rampa curtinha, para não estalar.
+type fades struct{ in, out float64 }
+
+var seam = fades{in: 0.03, out: 0.03}
+
+const (
+	fadeIn  = 0.3
+	fadeOut = 1.2
+)
+
+// filters devolve o fade do vídeo (vazio nas emendas do meio) e o do som de uma tomada de
+// length segundos.
+func (f fades) filters(length float64) (video, audio string) {
+	in, out := f.in, f.out
+	if in+out > length/2 { // tomada curtinha: os fades não podem engolir ela
+		k := length / 2 / (in + out)
+		in, out = in*k, out*k
+	}
+	var v, a []string
+	if in > 0 {
+		a = append(a, fmt.Sprintf("afade=t=in:st=0:d=%.3f", in))
+		if in > seam.in {
+			v = append(v, fmt.Sprintf("fade=t=in:st=0:d=%.3f", in))
+		}
+	}
+	if out > 0 {
+		a = append(a, fmt.Sprintf("afade=t=out:st=%.3f:d=%.3f", length-out, out))
+		if out > seam.out {
+			v = append(v, fmt.Sprintf("fade=t=out:st=%.3f:d=%.3f", length-out, out))
+		}
+	}
+	return strings.Join(v, ","), strings.Join(a, ",")
+}
+
 // encodeShot junta os quadros e o wav de uma tomada. Toda tomada sai com som (silêncio se o
 // jogo não gravou) e no mesmo formato, para a emenda ser só cópia.
-func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, out, hudDir string, overlay []int) (int, error) {
+func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, out, hudDir string, overlay []int, f fades) (int, error) {
 	jpgs, wav, err := rawFiles(frames, name)
 	if err != nil {
 		return 0, err
@@ -604,6 +647,13 @@ func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, o
 				"[b][h]overlay=0:0:eof_action=repeat:enable='" + full + "'[x];" +
 				"[x][ht]overlay=0:0:eof_action=repeat:enable='not(" + full + ")',format=yuv420p[v]"
 		}
+	}
+	fv, fa := f.filters(float64(len(jpgs)) / float64(fps))
+	if fv != "" {
+		vf = strings.TrimSuffix(vf, "[v]") + "," + fv + "[v]"
+	}
+	if fa != "" {
+		af += "," + fa
 	}
 	args = append(args, "-filter_complex", vf, "-map", "[v]", "-map", "1:a", "-af", af, "-r", strconv.Itoa(fps), "-t", length,
 		"-aspect", "16:9", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",

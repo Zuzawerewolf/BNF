@@ -248,6 +248,7 @@ func run(log *slog.Logger, listen string) error {
 			b.ReviewClip(context.Background(), c)
 			b.PostFeature(context.Background(), c)
 		}
+		site.OnPost = func(c subs.Clip) { b.PostClip(context.Background(), c) }
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {
 		site.OnIdea = func(text string) {

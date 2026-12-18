@@ -123,3 +123,21 @@ func has(a []Action, cmd string) bool {
 	}
 	return false
 }
+
+// O lance abre do preto e fecha escurecendo; nas emendas do meio só o som ganha rampa.
+func TestFades(t *testing.T) {
+	v, a := fades{in: fadeIn, out: fadeOut}.filters(5)
+	if v != "fade=t=in:st=0:d=0.300,fade=t=out:st=3.800:d=1.200" {
+		t.Fatalf("vídeo: %q", v)
+	}
+	if a != "afade=t=in:st=0:d=0.300,afade=t=out:st=3.800:d=1.200" {
+		t.Fatalf("som: %q", a)
+	}
+	if v, a := seam.filters(2); v != "" || a != "afade=t=in:st=0:d=0.030,afade=t=out:st=1.970:d=0.030" {
+		t.Fatalf("emenda: %q %q", v, a)
+	}
+	// Tomada curtinha: os fades encolhem para caber na metade dela.
+	if v, _ := (fades{out: fadeOut}).filters(1); v != "fade=t=out:st=0.500:d=0.500" {
+		t.Fatalf("curta: %q", v)
+	}
+}

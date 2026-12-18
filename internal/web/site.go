@@ -147,6 +147,8 @@ type Site struct {
 	// OnClip recebe o clipe que o gravador da BNF acabou de mandar (a bot manda no privado de
 	// quem fez o lance). Roda fora da requisição. Pode ser nil.
 	OnClip func(c subs.Clip)
+	// OnPost posta na Central do Abalo o clipe que o gravador mandou com post (pode ser nil).
+	OnPost func(c subs.Clip)
 	// OnCase avisa a bot que um caso abriu, para o cartão sair no grupo na hora. Pode ser nil.
 	OnCase func()
 

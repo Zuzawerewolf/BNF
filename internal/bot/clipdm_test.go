@@ -137,4 +137,10 @@ func TestPostFeatureNaCentral(t *testing.T) {
 	if len(calls) != 0 {
 		t.Fatalf("postou clipe comum: %+v", calls)
 	}
+	// Mas vai quando alguém pede (gravador com -postar), com quem fez e o lance.
+	b.PostClip(ctx, c)
+	if len(calls) != 1 || calls[0].chat != "-100" || calls[0].thread != "86810" ||
+		!strings.Contains(calls[0].caption, "BETA") || !strings.Contains(calls[0].caption, "Inferno AWP 3K") {
+		t.Fatalf("postar: %+v", calls)
+	}
 }

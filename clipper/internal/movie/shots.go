@@ -26,11 +26,6 @@ const (
 	// fora (ver closeUp).
 	closeUpPre  = 0.75 // terceira pessoa antes da kill de granada ou faca
 	closeUpPost = 0.75 // e depois
-	slowPre     = 0.5  // câmera lenta: antes da última kill
-	slowPost    = 0.5  // e depois
-	minShot     = 0.25 // pedaço menor que isso é engolido pela tomada vizinha
-	slowBy      = 2    // metade da velocidade
-	maxSlows    = 3    // no máximo isso de câmeras lentas por lance, contando a última kill
 )
 
 // closeUp diz se a kill fica melhor em terceira pessoa: granada (a explosão, o fogo) e faca.
@@ -44,18 +39,13 @@ func closeUp(k highlight.Kill) bool {
 	return false
 }
 
-// special diz se a kill merece câmera lenta mesmo no meio do lance: as que fazem a gente
-// voltar o vídeo (noscope, pela parede, pela smoke, no pulo, flick grande, tiro de longe).
-func special(k highlight.Kill) bool {
-	return k.NoScope || k.Wallbang || k.Smoke || k.InAir || k.Flick >= 60 || k.Distance() >= 2500
-}
-
 // povCmds põem a câmera na primeira pessoa de quem fez o lance. O modo vem antes do alvo.
 var povCmds = []string{"spec_mode 1", "spec_player {slot}"}
 
-// Direct monta as tomadas de um lance, todas na tela (primeira pessoa) de quem fez. Com cine:
-//   - a última kill sai em câmera lenta, e as especiais do meio também (até maxSlows);
-//   - as kills de granada e de faca ganham terceira pessoa em volta delas.
+// Direct monta as tomadas de um lance, todas na tela (primeira pessoa) de quem fez: cada trecho
+// é uma tomada só, rolando direto até o fim, como os clipes do Allstar. Câmera lenta partia o
+// trecho em tomadas e a emenda pulava (da última kill direto para o hino já tocando), então
+// não tem mais. Com cine, as kills de granada e de faca ganham terceira pessoa em volta delas.
 func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 	rate := m.TickRate
 	if rate <= 0 {
@@ -73,24 +63,6 @@ func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 		return shots
 	}
 	ticks := func(s float64) int { return int(s * rate) }
-
-	// Câmera lenta na última kill (com terceira pessoa depois dela) e nas especiais do meio.
-	last := mo.Kills[len(mo.Kills)-1].Tick
-	slows := []int{last}
-	for i := len(mo.Kills) - 2; i >= 0 && len(slows) < maxSlows; i-- {
-		if special(mo.Kills[i]) {
-			slows = append(slows, mo.Kills[i].Tick)
-		}
-	}
-	for _, at := range slows { // da última para a primeira: cada corte não mexe nos de antes
-		for i, sh := range shots {
-			if at < sh.Start || at >= sh.End || sh.Slow > 1 {
-				continue
-			}
-			shots = append(shots[:i], append(slowDown(sh, at, ticks), shots[i+1:]...)...)
-			break
-		}
-	}
 
 	// Terceira pessoa em volta das kills de granada e de faca. Cada tomada que cruza o trecho
 	// ganha a troca no começo dela (ou no começo do trecho) e a volta para a tela da pessoa.
@@ -114,32 +86,6 @@ func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 		}
 	}
 	return shots
-}
-
-// slowDown parte a tomada em volta do tick at: o que vem antes, a lenta (slowPre antes e
-// slowPost depois) e o resto.
-// Pedaço menor que minShot vai junto com a lenta.
-func slowDown(sh Shot, at int, ticks func(float64) int) []Shot {
-	from, to := max(sh.Start, at-ticks(slowPre)), min(sh.End, at+ticks(slowPost))
-	var out []Shot
-	if from-sh.Start >= ticks(minShot) {
-		out = append(out, Shot{Start: sh.Start, End: from, Cams: sh.Cams})
-	} else {
-		from = sh.Start
-	}
-	if sh.End-to < ticks(minShot) {
-		to = sh.End
-	}
-	slow := Shot{Start: from, End: to, Slow: slowBy}
-	if from == sh.Start {
-		slow.Cams = sh.Cams
-	}
-	out = append(out, slow)
-	if to < sh.End {
-		rest := Shot{Start: to, End: sh.End}
-		out = append(out, rest)
-	}
-	return out
 }
 
 // chase põe a câmera em terceira pessoa atrás de quem fez o lance, a partir do tick t.

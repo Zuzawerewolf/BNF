@@ -135,16 +135,21 @@ func (b *Bot) sendClipVideo(ctx context.Context, chat int64, c subs.Clip, captio
 	return nil
 }
 
-// featureLines são as linhas de jogada da partida e de MVP da matilha do clipe, no estilo
-// das transmissões de campeonato: o selo, quem, e os números.
-func (b *Bot) featureLines(c subs.Clip) []string {
+// clipWho é o nome de quem fez o lance, pelo que o site sabe da matilha.
+func (b *Bot) clipWho(c subs.Clip) string {
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
-	who := "alguém da matilha"
 	if v != nil && v.ByID[c.SteamID] != nil && v.ByID[c.SteamID].Name != "" {
-		who = v.ByID[c.SteamID].Name
+		return v.ByID[c.SteamID].Name
 	}
+	return "alguém da matilha"
+}
+
+// featureLines são as linhas de jogada da partida e de MVP da matilha do clipe, no estilo
+// das transmissões de campeonato: o selo, quem, e os números.
+func (b *Bot) featureLines(c subs.Clip) []string {
+	who := b.clipWho(c)
 	var out []string
 	for _, f := range c.Feature {
 		switch f {
@@ -167,17 +172,30 @@ func (b *Bot) featureLines(c subs.Clip) []string {
 // PostFeature posta na Central do Abalo o clipe que é a jogada da partida ou o melhor lance
 // do MVP da matilha, marcado como beta. Sem tópico da Central escolhido, não posta.
 func (b *Bot) PostFeature(ctx context.Context, c subs.Clip) {
-	if b.TG == nil || b.Subs == nil || !c.Video() || len(c.Feature) == 0 {
+	if len(c.Feature) == 0 {
+		return
+	}
+	b.postCentral(ctx, c, b.featureLines(c))
+}
+
+// PostClip posta na Central do Abalo um clipe que alguém escolheu (gravador com -postar),
+// com os destaques dele se tiver.
+func (b *Bot) PostClip(ctx context.Context, c subs.Clip) {
+	lines := b.featureLines(c)
+	if len(lines) == 0 {
+		lines = []string{"🎬 <b>" + html.EscapeString(b.clipWho(c)) + "</b> · " + html.EscapeString(c.Title)}
+	}
+	b.postCentral(ctx, c, lines)
+}
+
+func (b *Bot) postCentral(ctx context.Context, c subs.Clip, lines []string) {
+	if b.TG == nil || b.Subs == nil || !c.Video() || len(lines) == 0 {
 		return
 	}
 	b.mu.Lock()
 	a := b.state.Abalo
 	b.mu.Unlock()
 	if a == nil {
-		return
-	}
-	lines := b.featureLines(c)
-	if len(lines) == 0 {
 		return
 	}
 	when := ""
@@ -188,7 +206,7 @@ func (b *Bot) PostFeature(ctx context.Context, c subs.Clip) {
 		"\n\n🗺️ " + html.EscapeString(c.Map) + when +
 		"\n\nDireto da demo, sem ninguém editar, e ainda em teste: fala aqui o que achou. <a href=\"" + b.clipLink(c) + "\">No site</a>."
 	if err := b.sendClipVideo(WithThread(ctx, a.Thread), a.Chat, c, caption); err != nil {
-		b.Log.Warn("clipe destaque não foi para a Central", "id", c.ID, "err", err)
+		b.Log.Warn("clipe não foi para a Central", "id", c.ID, "err", err)
 	}
 }
 

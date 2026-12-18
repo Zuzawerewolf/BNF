@@ -174,6 +174,9 @@ type Options struct {
 	MinPre float64 `json:"min_pre"`
 	// Intro é o tempo a mais no começo do lance, para a abertura em terceira pessoa.
 	Intro float64 `json:"intro"`
+	// Outro é o tempo a mais depois da última kill do lance, para ele respirar e o vídeo
+	// escurecer devagar em vez de cortar seco (sem passar do fim do round).
+	Outro float64 `json:"outro"`
 	// Anthem é quanto do hino do MVP fica no fim, contado do fim do round, quando quem fez o
 	// lance foi o MVP com música própria e o lance fechou o round (última kill a até Gap
 	// segundos do fim). 0 desliga.
@@ -182,7 +185,7 @@ type Options struct {
 
 // Defaults são os ajustes de produção.
 func Defaults() Options {
-	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5, Lead: 1, MinPre: 1.5, Intro: 1.5, Anthem: 6}
+	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5, Lead: 1, MinPre: 1.5, Intro: 1.5, Outro: 1.5, Anthem: 6}
 }
 
 // Pontos de cada detalhe. Um 3k simples dá 3 + 2 = 5, o mínimo para virar clipe.
@@ -343,6 +346,10 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 		if mo.EndTick <= mo.StartTick || len(mo.Parts) == 0 {
 			continue // kill fora do round que ela diz ser (demo com restart estranho)
 		}
+		if end := outroEnd(mo.Parts[len(mo.Parts)-1].EndTick, r, rate, o); end > 0 {
+			mo.Parts[len(mo.Parts)-1].EndTick = end
+			mo.EndTick = max(mo.EndTick, end)
+		}
 		if end, ok := anthemEnd(kills, g.player, r, rate, o); ok {
 			last := &mo.Parts[len(mo.Parts)-1]
 			last.EndTick = max(last.EndTick, end)
@@ -448,6 +455,21 @@ func anthemEnd(kills []Kill, player string, r Round, rate float64, o Options) (i
 		end = min(end, r.EndTick-int(rate/4))
 	}
 	return end, end > last
+}
+
+// outroEnd é o fim do lance com o Outro a mais, sem passar do fim do round. 0 se não muda.
+func outroEnd(end int, r Round, rate float64, o Options) int {
+	if o.Outro <= 0 {
+		return 0
+	}
+	e := end + int(o.Outro*rate)
+	if r.EndTick > 0 {
+		e = min(e, r.EndTick)
+	}
+	if e <= end {
+		return 0
+	}
+	return e
 }
 
 // engage acha o começo do trecho pela troca de tiro: Lead antes do primeiro tiro dado nos
