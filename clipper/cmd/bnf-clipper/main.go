@@ -31,6 +31,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/clipper/internal/config"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/console"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/cs2dl"
+	"github.com/Zuzawerewolf/BNF/clipper/internal/cs2game"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/demo"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/gc"
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
@@ -202,6 +203,20 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 	}}
 }
 
+// newGame monta o CS2 que fica aberto de fundo para o estúdio quadro a quadro.
+func newGame(cfg config.Config, ms *movieStudio) *cs2game.Game {
+	return &cs2game.Game{
+		Launch: cfg.CS2.Launch, Display: cfg.CS2.Display, Netcon: cfg.CS2.Netcon,
+		Install: func() (func(), error) { return ms.mv.Install(ms.work) },
+		Hooked:  ms.mv.Hooked, Boot: cfg.CS2.Boot.Duration, Log: log.Printf,
+		// Esperando: poucos quadros, sem som com a janela atrás e dormindo sem foco.
+		Idle: []string{"fps_max 20", "fps_max_ui 20", "engine_no_focus_sleep 50", "snd_mute_losefocus 1"},
+		// Gravando: sem dormir sem foco, mas a 90 quadros por segundo de verdade, para o
+		// Frigate e o stream do Sunshine não perderem fps (o vídeo não muda: é quadro a quadro).
+		Work: []string{"fps_max 90", "fps_max_ui 90", "engine_no_focus_sleep 0", "snd_mute_losefocus 0"},
+	}
+}
+
 // newHUD monta o renderizador da HUD; sem record.movie.hud.dir fica sem HUD.
 func newHUD(cfg config.Config) *hud.Renderer {
 	h := cfg.Record.Movie.HUD
@@ -250,8 +265,15 @@ func run(ctx context.Context, cfg config.Config) error {
 	defer res.Close()
 	stu := newStudio(cfg)
 	var studioOf runner.Studio = stu
+	var game *cs2game.Game
 	if cfg.Record.Mode == "movie" {
-		studioOf = newMovieStudio(cfg)
+		ms := newMovieStudio(cfg)
+		studioOf = ms
+		if cfg.CS2.Resident {
+			game = newGame(cfg, ms)
+			ms.mv.Game = game
+			defer game.Close("gravador parando")
+		}
 	}
 	site := bnfapi.New(cfg.Site, token)
 	r := &runner.Runner{
@@ -270,10 +292,43 @@ func run(ctx context.Context, cfg config.Config) error {
 	if cfg.Download == "cs2" {
 		dl := &cs2dl.Downloader{CSGODir: cfg.CS2.CSGODir, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
 			Netcon: cfg.CS2.Netcon, Log: log.Printf, Closed: func() { cs2Closed.Store(time.Now().Unix()) }}
+		if game != nil {
+			dl.Game = game
+		}
 		r.Get = dl.Get
 	}
 	if len(cfg.Busy) > 0 {
-		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy) }
+		r.Busy = func(ctx context.Context) (bool, string) { return busy(ctx, cfg.Busy, game != nil, cfg.CS2.Account) }
+	}
+	if game != nil {
+		r.Keep = func(ctx context.Context, b bool, why string) {
+			if b {
+				game.Close(why)
+				return
+			}
+			if _, err := game.Ensure(ctx); err != nil {
+				log.Printf("CS2 de fundo: %v", err)
+			}
+		}
+		// A máquina pode ficar em uso a qualquer hora (Sunshine conectou, abriu um jogo): olha a
+		// cada 15 s e fecha o CS2 na hora, mesmo no meio de uma gravação (ela volta para a fila).
+		if len(cfg.Busy) > 0 {
+			go func() {
+				for ctx.Err() == nil {
+					if err := cs2game.Sleep(ctx, 15*time.Second); err != nil {
+						return
+					}
+					if !game.Up() {
+						continue
+					}
+					if b, why := busy(ctx, cfg.Busy, true, cfg.CS2.Account); b {
+						game.Close(why)
+					} else if game.Kicked() {
+						game.Close("a conta do CS2 entrou em outro PC")
+					}
+				}
+			}()
+		}
 	}
 	if cfg.CS2.Close && cfg.Record.Mode != "movie" { // no quadro a quadro o jogo fecha sozinho no fim
 		r.Release = func() {
@@ -306,12 +361,21 @@ func checkGC(ctx context.Context, cfg config.Config, say func(bool, string, ...a
 
 // busy roda o comando de cfg.busy: sai 0 com o motivo na saída quando a máquina está em uso, 1
 // quando está livre. Qualquer outra coisa (não achou, travou) conta como em uso, por segurança.
-func busy(ctx context.Context, cmd []string) (bool, string) {
+func busy(ctx context.Context, cmd []string, resident bool, account string) (bool, string) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+	c.Env = os.Environ()
 	if t := cs2Closed.Load(); t > 0 {
-		c.Env = append(os.Environ(), "BNF_CS2_FECHADO="+strconv.FormatInt(t, 10))
+		c.Env = append(c.Env, "BNF_CS2_FECHADO="+strconv.FormatInt(t, 10))
+	}
+	if resident {
+		// Com o CS2 de fundo, o Sunshine na área de trabalho e alguém mexendo no PC (o Frigate na
+		// tela) não seguram a gravação; jogo aberto segura.
+		c.Env = append(c.Env, "BNF_FUNDO=1")
+	}
+	if account != "" {
+		c.Env = append(c.Env, "BNF_STEAM_CONTA="+account)
 	}
 	out, err := c.Output()
 	why := strings.TrimSpace(string(out))
@@ -358,7 +422,7 @@ func check(ctx context.Context, cfg config.Config) error {
 		say(err == nil, "programa xdotool %v", errOr(err))
 	}
 	if len(cfg.Busy) > 0 {
-		b, why := busy(ctx, cfg.Busy)
+		b, why := busy(ctx, cfg.Busy, cfg.CS2.Resident, cfg.CS2.Account)
 		state := "livre"
 		if b {
 			state = "em uso (" + why + "), grava quando liberar"
@@ -506,6 +570,11 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		}
 		ms := newMovieStudio(cfg)
 		ms.demo = path
+		if cfg.CS2.Resident {
+			// Testa o caminho do jogo aberto de fundo; no fim ele fecha.
+			ms.mv.Game = newGame(cfg, ms)
+			defer ms.mv.Game.(*cs2game.Game).Close("teste acabou")
+		}
 		err := ms.RecordAll(ctx, m, moments, outs)
 		var site *bnfapi.Client
 		if send && !errors.Is(err, context.Canceled) {

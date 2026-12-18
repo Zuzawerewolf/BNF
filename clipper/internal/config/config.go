@@ -63,6 +63,12 @@ type Config struct {
 		LoadWait Duration `json:"load_wait"`
 		// Close fecha o jogo quando o gravador larga a tela (fila vazia ou máquina em uso).
 		Close bool `json:"close"`
+		// Resident deixa o CS2 aberto de fundo, com a janela atrás das outras, e só fecha quando
+		// a máquina fica em uso (Sunshine, outro jogo). Só no modo movie. Nele, alguém mexendo no
+		// PC não segura a gravação.
+		Resident bool `json:"resident"`
+		// Account é o steam64 da conta que roda o CS2: aberta em outro PC, o jogo não abre aqui.
+		Account string `json:"account"`
 	} `json:"cs2"`
 
 	Record struct {

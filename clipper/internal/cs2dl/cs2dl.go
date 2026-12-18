@@ -35,7 +35,11 @@ type Downloader struct {
 	Timeout time.Duration
 	// Closed é chamado quando o jogo fecha (para o portão da máquina saber que foi ele).
 	Closed func()
-	Log    func(format string, args ...any)
+	// Game, se não for nil, é o CS2 aberto de fundo: a demo é pedida nele.
+	Game interface {
+		Ensure(ctx context.Context) (*console.Netcon, error)
+	}
+	Log func(format string, args ...any)
 }
 
 // ErrRunning é o CS2 já aberto: alguém está jogando ou outra coisa do gravador está com ele.
@@ -73,38 +77,48 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 		return move(f, dst)
 	}
 
-	cmd := exec.Command(d.Launch[0], d.Launch[1:]...)
-	cmd.Env = append(os.Environ(), "SteamAppId=730", "SteamGameId=730")
-	if d.Display != "" {
-		cmd.Env = append(cmd.Env, "DISPLAY="+d.Display)
-	}
-	d.logf("%s: abrindo o CS2 para baixar a demo", code)
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("abrindo o CS2: %w", err)
-	}
-	go cmd.Wait()
-	defer func() {
-		quit()
-		if d.Closed != nil {
-			d.Closed()
+	var nc *console.Netcon
+	if d.Game != nil {
+		// Jogo aberto de fundo: só pede a demo, sem abrir nem fechar.
+		d.logf("%s: pedindo a demo ao CS2 aberto", code)
+		var err error
+		if nc, err = d.Game.Ensure(ctx); err != nil {
+			return err
 		}
-	}()
+	} else {
+		cmd := exec.Command(d.Launch[0], d.Launch[1:]...)
+		cmd.Env = append(os.Environ(), "SteamAppId=730", "SteamGameId=730")
+		if d.Display != "" {
+			cmd.Env = append(cmd.Env, "DISPLAY="+d.Display)
+		}
+		d.logf("%s: abrindo o CS2 para baixar a demo", code)
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("abrindo o CS2: %w", err)
+		}
+		go cmd.Wait()
+		defer func() {
+			quit()
+			if d.Closed != nil {
+				d.Closed()
+			}
+		}()
 
-	addr := d.Netcon
-	if addr == "" {
-		addr = "127.0.0.1:29001"
-	}
-	nc, err := console.DialNetcon(addr, 3*time.Minute)
-	if err != nil {
-		return err
-	}
-	defer nc.Close()
-	boot := d.Boot
-	if boot <= 0 {
-		boot = 30 * time.Second
-	}
-	if err := sleep(ctx, boot); err != nil {
-		return err
+		addr := d.Netcon
+		if addr == "" {
+			addr = "127.0.0.1:29001"
+		}
+		var err error
+		if nc, err = console.DialNetcon(addr, 3*time.Minute); err != nil {
+			return err
+		}
+		defer nc.Close()
+		boot := d.Boot
+		if boot <= 0 {
+			boot = 30 * time.Second
+		}
+		if err := sleep(ctx, boot); err != nil {
+			return err
+		}
 	}
 
 	timeout := d.Timeout
