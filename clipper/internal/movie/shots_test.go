@@ -39,35 +39,43 @@ func TestDirectCine(t *testing.T) {
 	if a.Start != 9808 || a.End != 10300-32 || slow.Start != 10268 || slow.End != 10332 || slow.Slow != 2 || end.Start != 10332 || end.End != 10428 {
 		t.Fatalf("cortes: %+v %+v %+v", a, slow, end)
 	}
-	// 2 s depois da última kill: fica 1 s na mira e só então vai para a terceira pessoa.
-	if len(end.Cams) != 2 || end.Cams[0] != (Action{10300 + 64, "spec_mode 3"}) {
-		t.Fatalf("fim: %+v", end.Cams)
-	}
-	// Com pouca sobra depois da kill, o fim fica todo na mira.
-	short := mo
-	short.Parts = append([]highlight.Part{}, mo.Parts...)
-	short.Parts[len(short.Parts)-1].EndTick = 10300 + 80
-	if sh := Direct(m, short, true); has(sh[len(sh)-1].Cams, "spec_mode 3") {
-		t.Fatalf("fim curto foi para a terceira pessoa: %+v", sh[len(sh)-1])
-	}
-	// Com 1,2 s antes da primeira kill não cabe a abertura (precisa de 1 s e acabar 0,8 s antes).
-	mo.Parts[0].StartTick = 10000 - 77
-	if c := Direct(m, mo, true)[0].Cams; has(c, "spec_mode 3") {
-		t.Fatalf("abertura sem tempo: %+v", c)
+	// Tudo na tela de quem fez: nenhuma troca de câmera, nem na abertura nem no fim.
+	for _, sh := range shots {
+		if len(sh.Cams) != 0 {
+			t.Fatalf("câmera fora da tela da pessoa: %+v", sh)
+		}
 	}
 }
 
-func TestDirectCineIntro(t *testing.T) {
+func TestDirectCloseUpOnGrenadeAndKnife(t *testing.T) {
 	m, mo := cineMatch()
-	mo.Parts[0].StartTick = 10000 - 64*3 - 64 // 4 s antes: dá 1 s de abertura (o máximo)
+	mo.Kills = []highlight.Kill{{Tick: 9950, Weapon: "HE Grenade"}, {Tick: 10300, Weapon: "Knife"}}
 	shots := Direct(m, mo, true)
-	c := shots[0].Cams
-	if len(c) != 4 || c[0] != (Action{shots[0].Start, "spec_mode 3"}) || c[2] != (Action{shots[0].Start + 64, "spec_mode 1"}) {
-		t.Fatalf("abertura: %+v", c)
+	// A granada: terceira pessoa de 0,75 s antes (48 ticks) até 0,75 s depois, e volta.
+	a := shots[0].Cams
+	// (a faca, 0,75 s antes da lenta, já começa nesta tomada: a terceira pessoa entra em 10252)
+	if len(a) != 6 || a[0] != (Action{9950 - 48, "spec_mode 3"}) || a[2] != (Action{9950 + 48, "spec_mode 1"}) || a[4] != (Action{10300 - 48, "spec_mode 3"}) {
+		t.Fatalf("granada: %+v", a)
+	}
+	// A faca é a última kill, na lenta: a lenta inteira e o resto ficam em terceira pessoa até
+	// 0,75 s depois dela.
+	var modes []string
+	for _, sh := range shots[1:] {
+		for _, c := range sh.Cams {
+			if strings.HasPrefix(c.Cmd, "spec_mode") {
+				modes = append(modes, c.Cmd)
+			}
+		}
+	}
+	if len(modes) == 0 || modes[0] != "spec_mode 3" || modes[len(modes)-1] != "spec_mode 1" {
+		t.Fatalf("faca: %+v", shots[1:])
 	}
 	seqs := Actions([]Take{{Name: "a", Slot: 7, Shots: shots}}, 60, 64, nil)
 	if !has(seqs[0].Actions, "spec_player 7") || has(seqs[0].Actions, "spec_player {slot}") {
 		t.Fatal("slot não trocado")
+	}
+	if closeUp(highlight.Kill{Weapon: "AK-47"}) || !closeUp(highlight.Kill{Weapon: "Molotov"}) || !closeUp(highlight.Kill{Weapon: "Karambit"}) {
+		t.Fatal("closeUp")
 	}
 }
 
@@ -92,7 +100,7 @@ func TestDirectSlowsSpecialKills(t *testing.T) {
 			t.Fatalf("buraco entre %+v e %+v", shots[i-1], shots[i])
 		}
 	}
-	if shots[0].Start != 9700 || shots[len(shots)-1].End != 10428 || !has(shots[len(shots)-1].Cams, "spec_mode 3") {
+	if shots[0].Start != 9700 || shots[len(shots)-1].End != 10428 || has(shots[len(shots)-1].Cams, "spec_mode 3") {
 		t.Fatalf("pontas: %+v", shots)
 	}
 }

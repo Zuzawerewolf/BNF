@@ -206,7 +206,7 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 // newGame monta o CS2 que fica aberto de fundo para o estúdio quadro a quadro.
 func newGame(cfg config.Config, ms *movieStudio) *cs2game.Game {
 	return &cs2game.Game{
-		Launch: cfg.CS2.Launch, Display: cfg.CS2.Display, Netcon: cfg.CS2.Netcon,
+		Launch: cfg.CS2.Launch, Display: cfg.CS2.Display, Netcon: cfg.CS2.Netcon, Front: front(cfg),
 		Install: func() (func(), error) { return ms.mv.Install(ms.work) },
 		Hooked:  ms.mv.Hooked, Boot: cfg.CS2.Boot.Duration, Log: log.Printf,
 		// Esperando: poucos quadros, sem som com a janela atrás e dormindo sem foco.
@@ -215,6 +215,13 @@ func newGame(cfg config.Config, ms *movieStudio) *cs2game.Game {
 		// Frigate e o stream do Sunshine não perderem fps (o vídeo não muda: é quadro a quadro).
 		Work: []string{"fps_max 90", "fps_max_ui 90", "engine_no_focus_sleep 0", "snd_mute_losefocus 0"},
 	}
+}
+
+func front(cfg config.Config) string {
+	if cfg.CS2.Front == "" {
+		return "Frigate"
+	}
+	return cfg.CS2.Front
 }
 
 // newHUD monta o renderizador da HUD; sem record.movie.hud.dir fica sem HUD.

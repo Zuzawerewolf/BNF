@@ -29,10 +29,10 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 
 1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, emendados no vídeo, que terminam 2 s depois da kill. O lance tem no máximo 30 s.
    - Cada trecho começa na troca de tiro: 1 s antes do primeiro tiro dado nos 3 s antes da kill (`moments.lead`), e nunca menos que 1,5 s antes da kill (`moments.min_pre`). Sem tiro (faca), começa 3 s antes. Assim o one tap não arrasta 3 s de corrida, e o spray aparece inteiro.
-   - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para a abertura em terceira pessoa.
+   - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para mostrar a mira chegando no lance.
 2. **Câmera lenta** na kill que fecha e nas especiais do meio (noscope, parede, smoke, no pulo, flick de 60° ou mais, tiro de longe), até 3 por lance.
-3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a câmera em terceira pessoa e a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
-4. **Variar a câmera** entre primeira e terceira pessoa.
+3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
+4. **A tela de quem jogou.** O clipe inteiro é na primeira pessoa, com a mira, como nos replays das transmissões. A terceira pessoa só aparece em volta das kills de granada e de faca.
 
 ## Cadastro, fila e pedidos (bot)
 
@@ -104,10 +104,9 @@ Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` nã
 
 Cada trecho vira uma ou mais tomadas, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
 
-- **A mira é a protagonista**, como nos replays das transmissões. A terceira pessoa entra pouco, só para dar contexto.
-- **Abertura:** até 1 s em terceira pessoa (`spec_mode 3`), terminando pelo menos 1,5 s antes da primeira kill (para a mira chegando no inimigo aparecer), e depois primeira pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
+- **Tela de quem jogou:** tudo em primeira pessoa (`spec_mode 1`), com a mira, do começo ao fim, inclusive no hino do MVP.
+- **Granada e faca:** de 0,75 s antes a 0,75 s depois da kill (HE, molotov, incendiária ou faca), a câmera vai para a terceira pessoa (`spec_mode 3`), para ver a explosão, o fogo ou a facada, e volta para a tela da pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
 - **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill e das kills especiais, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
-- **Fim:** continua na mira. Só passa para a terceira pessoa se sobrarem pelo menos 2 s depois da última kill (o hino do MVP), e mesmo assim 1 s depois dela.
 
 Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 120 fps: a câmera lenta renderiza 240 quadros por segundo de jogo e fica lisa.
 
@@ -145,7 +144,7 @@ Na config: `"hud": {"dir": "/home/gravador/.local/share/bnf-clipper/hud/cs-hud"}
 ### Tamanho e camadas
 
 - A HUD sai menor que a de transmissão: o tema da BNF baixa o `--base-scale-factor` do fennec para uns 7 px e estreita a barra de cima, o painel de quem está sendo visto e o radar.
-- Na primeira pessoa, com a arma na tela, só a faixa de cima da HUD aparece (placar e radar: os `top` pixels de cima, padrão 330). A HUD inteira fica para a terceira pessoa (abertura e fim). Os trechos saem das trocas de câmera de cada tomada e viram o `enable` do overlay no ffmpeg. Com `top: -1`, a HUD aparece inteira sempre.
+- Na primeira pessoa, com a arma na tela, só a faixa de cima da HUD aparece (placar e radar: os `top` pixels de cima, padrão 330). A HUD inteira fica para a terceira pessoa (granada e faca). Os trechos saem das trocas de câmera de cada tomada e viram o `enable` do overlay no ffmpeg. Com `top: -1`, a HUD aparece inteira sempre.
 - O vídeo sai sempre em 1920x1080 (16:9, pixel quadrado). Se o jogo estiver em outra resolução, a imagem é ajustada sem esticar, com borda preta se precisar.
 
 ## Máquina
@@ -191,7 +190,7 @@ Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa n
 ```
 
 - O jogo fica aberto o tempo todo, com o plugin carregado, e cada partida só faz `playdemo` nele. Não abre e fecha o CS2 a cada partida, e a demo também é pedida nele (`csgo_download_match`).
-- A janela vai para trás de todas (`wmctrl ... below`) e o foco volta para a janela que estava na frente, o Frigate. Por isso o `launch` usa `-windowed -noborder` em vez de `-fullscreen`.
+- A janela vai para trás de todas (`wmctrl ... below`), e a janela do Frigate (`cs2.front`, padrão "Frigate", pelo nome) vai para a frente com o foco. Por isso o `launch` usa `-windowed -noborder` em vez de `-fullscreen`.
 - Esperando, o jogo roda a 20 quadros por segundo e dorme sem foco. Gravando, roda a 90 quadros por segundo de verdade e sem dormir, para o Frigate e o stream do Sunshine não perderem fps. O vídeo não muda, porque é quadro a quadro: 90 por segundo só define quanto tempo leva.
 - O roteiro da demo termina com um eco (`bnf_fim_da_demo`) em vez de `quit`.
 - Com ele, o `ocupado.sh` recebe `BNF_FUNDO=1`. O Sunshine conectado (a área de trabalho) e alguém mexendo no PC deixam de segurar a gravação. Continuam segurando:
