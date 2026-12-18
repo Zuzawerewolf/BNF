@@ -7,12 +7,15 @@
 package cs2dl
 
 import (
+	"cmp"
+	"compress/bzip2"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math/big"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +45,71 @@ type Downloader struct {
 		Close(why string)
 	}
 	Log func(format string, args ...any)
+	// ReplayURL é o modelo do link da demo no servidor de replay da Valve, com o servidor, o id
+	// do resultado (21 dígitos) e o token, nessa ordem. Vazio usa o da Valve.
+	ReplayURL string
+	// HTTP baixa a demo direto (padrão: cliente com 15 min de limite).
+	HTTP *http.Client
+}
+
+// DirectAfter é quanto o CS2 tem para começar a baixar a demo depois de receber os dados da
+// partida (o .dem.info). Passou disso, o gravador baixa direto do servidor de replay.
+var DirectAfter = time.Minute
+
+const valveReplay = "http://replay%s.valve.net/730/%s_%s.dem.bz2"
+
+// reInfo é o nome do .dem.info que o CS2 grava: match730_<resultado>_<token>_<servidor>.
+var reInfo = regexp.MustCompile(`^match730_(\d{21})_(\d+)_(\d+)\.dem\.info$`)
+
+// direct baixa a demo do servidor de replay da Valve pelo nome do .dem.info, descompacta e deixa
+// em dst. O CS2 às vezes recebe os dados da partida e nunca baixa a demo, que está lá.
+func (d *Downloader) direct(ctx context.Context, code, info, dst string) error {
+	m := reInfo.FindStringSubmatch(filepath.Base(info))
+	if m == nil {
+		return fmt.Errorf("nome de .dem.info estranho: %s", filepath.Base(info))
+	}
+	url := fmt.Sprintf(cmp.Or(d.ReplayURL, valveReplay), m[3], m[1], m[2])
+	client := d.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Minute}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("servidor de replay: %s", resp.Status)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(out, bzip2.NewReader(resp.Body))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n == 0 {
+		err = errors.New("demo vazia")
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("baixando %s: %w", url, err)
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	os.Remove(info)
+	d.logf("%s: demo baixada direto do servidor de replay (%d MB)", code, n>>20)
+	return nil
 }
 
 // ErrRunning é o CS2 já aberto: alguém está jogando ou outra coisa do gravador está com ele.
@@ -80,6 +148,14 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 	if f := find(pattern); f != "" && fileSize(f) > 0 {
 		d.logf("%s: demo já estava em %s", code, replays)
 		return move(f, dst)
+	}
+	// Os dados da partida já vieram de outra vez e a demo não: baixa direto, sem pedir ao jogo.
+	if info := find(pattern + ".info"); info != "" {
+		err := d.direct(ctx, code, info, dst)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		d.logf("%s: %v (peço ao CS2)", code, err)
 	}
 
 	var nc *console.Netcon
@@ -139,7 +215,8 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 		return err
 	}
 	asked := time.Now()
-	confirmed := false
+	confirmed, tried := false, false
+	var infoAt time.Time
 	var last int64 = -1
 	for time.Now().Before(end) {
 		if err := sleep(ctx, 5*time.Second); err != nil {
@@ -162,6 +239,19 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 			}
 		}
 		f := find(pattern)
+		if info := find(pattern + ".info"); info != "" && !tried && fileSize(f) == 0 {
+			if infoAt.IsZero() {
+				infoAt = time.Now()
+			}
+			if time.Since(infoAt) >= DirectAfter {
+				tried = true
+				err := d.direct(ctx, code, info, dst)
+				if err == nil || ctx.Err() != nil {
+					return err
+				}
+				d.logf("%s: %v (sigo esperando o CS2)", code, err)
+			}
+		}
 		if f == "" {
 			continue
 		}
