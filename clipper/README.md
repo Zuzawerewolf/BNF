@@ -34,6 +34,13 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a câmera em terceira pessoa e a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
 4. **Variar a câmera** entre primeira e terceira pessoa.
 
+## Cadastro, fila e pedidos (bot)
+
+- **`/configurar`** no privado da bot pede os dois códigos, um de cada vez, e apaga as mensagens. Os códigos ficam em `DATA_DIR/demos.json` (0600), no perfil da pessoa. A partida do código cadastrado já entra na fila, então quem cadastra logo depois de jogar recebe o clipe dessa partida.
+- **`/fila`** mostra as partidas da pessoa na fila, com a posição e o tempo estimado, as últimas feitas e os últimos clipes. O gravador manda o quadro (`POST /api/clipper/status`) a cada volta e antes e depois de cada partida. O quadro tem a fila, as 40 últimas feitas e a média por partida (média móvel do tempo de baixar, gravar e mandar; 6 min até medir). Se o gravador ficar 15 min sem mandar, a bot avisa.
+- **`/gravar CSGO-…`** pede uma partida antiga pelo código (até 5 esperando por pessoa). Colar um código de partida no privado, com o automático ligado, faz o mesmo. Os pedidos vão em `requests` no `GET /api/clipper/players`, e o site tira cada um da lista quando ele aparece no quadro.
+- Quando o clipe sobe, a bot manda o vídeo no privado de quem fez o lance.
+
 ## Câmera (sem HLAE)
 
 O HLAE só existe no Windows, mas o CS2 roda nativo no Linux e tem o que precisamos no console:

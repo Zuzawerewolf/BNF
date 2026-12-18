@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
@@ -20,6 +21,7 @@ import (
 //	POST /api/clipper/advance  {"steam64","from","to"}: anota a última partida já pega
 //	POST /api/clipper/broken   {"steam64","reason"}: a Steam recusou o código de alguém
 //	POST /api/clipper/clips    multipart: "meta" (JSON) e depois "video" (MP4)
+//	POST /api/clipper/status   clipper.Status: a fila, as últimas feitas e a média por partida
 
 // ClipperTokenMin é o tamanho mínimo do token; menor que isso, a API fica desligada.
 const ClipperTokenMin = 32
@@ -111,6 +113,23 @@ func (s *Site) serveClipper(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	case "clips":
 		s.clipperUpload(w, r)
+	case "status":
+		var st clipper.Status
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<18)
+		if json.NewDecoder(r.Body).Decode(&st) != nil {
+			jsonError(w, http.StatusBadRequest, "JSON inválido")
+			return
+		}
+		if s.Board == nil {
+			jsonError(w, http.StatusNotFound, "sem quadro")
+			return
+		}
+		st.At = time.Now()
+		if err := s.Board.SetStatus(st); err != nil {
+			jsonError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	default:
 		jsonError(w, http.StatusNotFound, "rota desconhecida")
 	}
@@ -124,9 +143,13 @@ func (s *Site) clipperPlayers(w http.ResponseWriter) {
 		return
 	}
 	out := struct {
-		Players []clipperPlayer `json:"players"`
-		Pack    []clipperPlayer `json:"pack"`
-	}{Players: []clipperPlayer{}, Pack: []clipperPlayer{}}
+		Players  []clipperPlayer   `json:"players"`
+		Pack     []clipperPlayer   `json:"pack"`
+		Requests []clipper.Request `json:"requests"`
+	}{Players: []clipperPlayer{}, Pack: []clipperPlayer{}, Requests: []clipper.Request{}}
+	if s.Board != nil {
+		out.Requests = append(out.Requests, s.Board.Requests()...)
+	}
 	names := map[string]string{}
 	for _, p := range v.Players {
 		if p == nil || p.Guest {

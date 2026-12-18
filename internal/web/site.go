@@ -142,6 +142,8 @@ type Site struct {
 	// da API dele (CLIPPER_TOKEN). Sem token, a API /api/clipper some.
 	Codes        *clipper.Codes
 	ClipperToken string
+	// Board é o quadro do gravador (fila e pedidos). Pode ser nil.
+	Board *clipper.Board
 	// OnClip recebe o clipe que o gravador da BNF acabou de mandar (a bot manda no privado de
 	// quem fez o lance). Roda fora da requisição. Pode ser nil.
 	OnClip func(c subs.Clip)

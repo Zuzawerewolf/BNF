@@ -252,8 +252,10 @@ func run(ctx context.Context, cfg config.Config) error {
 	if cfg.Record.Mode == "movie" {
 		studioOf = newMovieStudio(cfg)
 	}
+	site := bnfapi.New(cfg.Site, token)
 	r := &runner.Runner{
-		Site:    bnfapi.New(cfg.Site, token),
+		Site:    site,
+		Report:  site.Status,
 		Steam:   steamapi.New(key),
 		GC:      res,
 		Fetch:   &demo.Downloader{Log: log.Printf},

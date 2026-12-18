@@ -204,6 +204,8 @@ func run(log *slog.Logger, listen string) error {
 		log.Warn("demos.json ilegível, gravador sem códigos novos", "err", err)
 	}
 	site.Codes = codes
+	board := clipper.OpenBoard(dataDir)
+	site.Board = board
 	site.ClipperToken = os.Getenv("CLIPPER_TOKEN")
 	if site.ClipperToken != "" && len(site.ClipperToken) < web.ClipperTokenMin {
 		log.Warn("CLIPPER_TOKEN curto demais, API do gravador desligada", "minimo", web.ClipperTokenMin)
@@ -234,6 +236,7 @@ func run(log *slog.Logger, listen string) error {
 		b.Joined, b.Base, b.Steam = joined, list, sc
 		if len(site.ClipperToken) >= web.ClipperTokenMin {
 			b.Codes = codes
+			b.Board = board
 		}
 		b.Init()
 		site.OnCase = b.NudgeCases

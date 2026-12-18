@@ -143,3 +143,29 @@ func TestClipperAPI(t *testing.T) {
 		t.Fatalf("token curto liga a API: %d", w.Code)
 	}
 }
+
+func TestClipperStatusAndRequests(t *testing.T) {
+	s, _, _ := clipperSite(t)
+	s.Board = clipper.OpenBoard(t.TempDir())
+	const code = "CSGO-abcde-fhijk-mnopq-rstuv-wxyz2"
+	if _, err := s.Board.Request(fake.ID(2), code, now); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Requests []clipper.Request `json:"requests"`
+	}
+	w := call(s, "GET", "/api/clipper/players", testToken, "", nil)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Requests) != 1 || got.Requests[0].Code != code {
+		t.Fatalf("pedidos: %d %s", w.Code, w.Body)
+	}
+	body, _ := json.Marshal(clipper.Status{AvgSecs: 240, Queue: []clipper.QueueJob{{Code: code, Steam64: fake.ID(2)}}})
+	if w := call(s, "POST", "/api/clipper/status", testToken, "application/json", body); w.Code != 200 {
+		t.Fatalf("status: %d %s", w.Code, w.Body)
+	}
+	if st, ok := s.Board.Status(); !ok || st.At.IsZero() || len(st.Queue) != 1 || len(s.Board.Requests()) != 0 {
+		t.Fatalf("quadro: %+v %v %+v", st, ok, s.Board.Requests())
+	}
+	if w := call(s, "POST", "/api/clipper/status", "token-errado-token-errado-token-errado", "application/json", body); w.Code != 401 {
+		t.Fatalf("sem token: %d", w.Code)
+	}
+}

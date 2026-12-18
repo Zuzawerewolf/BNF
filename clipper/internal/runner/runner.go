@@ -80,9 +80,37 @@ type Runner struct {
 	// Release é chamado quando o gravador larga a tela (fila vazia ou máquina em uso) depois de
 	// ter gravado, para fechar o jogo. Nil: o jogo fica aberto.
 	Release func()
+	// Report manda o quadro (fila, feitas, média) para o site, para o /fila da bot. Nil: não manda.
+	Report func(ctx context.Context, st bnfapi.Status) error
 
-	wasBusy bool
+	wasBusy  bool
+	busyWhy  string
+	current  string
+	uploaded int
+	reportOK bool
 }
+
+// report manda o quadro; avisa no log só quando passa a falhar.
+func (r *Runner) report(ctx context.Context) {
+	if r.Report == nil || ctx.Err() != nil {
+		return
+	}
+	busy := ""
+	if r.wasBusy {
+		busy = r.busyWhy
+		if busy == "" {
+			busy = "em uso"
+		}
+	}
+	err := r.Report(ctx, r.State.Board(r.current, busy))
+	if err != nil && r.reportOK {
+		r.logf("mandando a fila ao site: %v", err)
+	}
+	r.reportOK = err == nil
+}
+
+// shareCode é o formato do código de compartilhamento de partida.
+var shareCode = regexp.MustCompile(`^CSGO(-[A-Za-z0-9]{5}){5}$`)
 
 // ErrBusy: a máquina ficou em uso no meio da partida. Ela volta para a fila sem contar tentativa.
 var ErrBusy = errors.New("máquina em uso")
@@ -111,7 +139,10 @@ func (r *Runner) Run(ctx context.Context) error {
 		if err != nil {
 			r.logf("buscando partidas: %v", err)
 		}
+		r.busy(ctx)
+		r.report(ctx)
 		r.Drain(ctx, pack)
+		r.report(ctx)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -147,6 +178,7 @@ func (r *Runner) busy(ctx context.Context) bool {
 		return false
 	}
 	b, why := r.Busy(ctx)
+	r.busyWhy = why
 	if b && !r.wasBusy {
 		r.logf("máquina em uso (%s): gravação em espera, %d na fila", why, r.State.Len())
 	} else if !b && r.wasBusy {
@@ -167,9 +199,31 @@ func (r *Runner) Discover(ctx context.Context) (map[string]string, error) {
 	for _, p := range ps.Pack {
 		pack[p.Steam64] = p.Name
 	}
+	// Partidas pedidas pela bot (/gravar).
+	for _, q := range ps.Requests {
+		if _, ok := pack[q.Steam64]; !ok || !shareCode.MatchString(q.Code) {
+			continue
+		}
+		added, err := r.State.Enqueue(q.Code, q.Steam64, r.now())
+		if err != nil {
+			return pack, err
+		}
+		if added {
+			r.logf("%s: partida pedida %s", pack[q.Steam64], q.Code)
+		}
+	}
 	for _, p := range ps.Players {
 		pack[p.Steam64] = p.Name
 		known := p.Known
+		// A partida do código que a pessoa cadastrou também vira clipe: quem acabou de
+		// cadastrar recebe o da partida que acabou de jogar. Já feita, não entra de novo.
+		if shareCode.MatchString(known) {
+			if added, err := r.State.Enqueue(known, p.Steam64, r.now()); err != nil {
+				return pack, err
+			} else if added {
+				r.logf("%s: partida do cadastro %s", p.Name, known)
+			}
+		}
 		for range 30 { // a Steam dá um código por vez; quem jogou muito tem fila
 			code, err := r.Steam.Next(ctx, p.Steam64, p.Auth, known)
 			if errors.Is(err, steamapi.ErrNoNew) {
@@ -207,16 +261,24 @@ func (r *Runner) Discover(ctx context.Context) (map[string]string, error) {
 
 // Process grava uma partida da fila e devolve o erro (já tratado na fila).
 func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) error {
+	start := r.now()
+	r.current, r.uploaded = job.Code, 0
+	r.report(ctx)
 	err := r.process(ctx, job, pack)
+	r.current = ""
+	took := r.now().Sub(start)
+	defer r.report(ctx)
 	switch {
 	case err == nil:
 		r.State.Finish(job.Code, r.now())
+		r.State.Note(job.Code, job.Steam64, r.uploaded, false, took, r.now())
 	case ctx.Err() != nil:
 	case errors.Is(err, ErrBusy):
 		// Os lances já mandados ficam marcados; os outros saem quando a máquina ficar livre.
 	case errors.Is(err, gc.ErrNoDemo), errors.Is(err, demo.ErrGone) && job.Tries >= 2:
 		r.logf("%s: sem demo, pulando: %v", job.Code, err)
 		r.State.Finish(job.Code, r.now())
+		r.State.Note(job.Code, job.Steam64, 0, true, took, r.now())
 	default:
 		max := r.MaxTries
 		if max <= 0 {
@@ -224,6 +286,7 @@ func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) e
 		}
 		gaveUp, _ := r.State.Fail(job.Code, err, r.now(), max)
 		if gaveUp {
+			r.State.Note(job.Code, job.Steam64, r.uploaded, true, took, r.now())
 			r.logf("%s: desisti depois de %d tentativas: %v", job.Code, max, err)
 		} else {
 			r.logf("%s: %v (tento de novo mais tarde)", job.Code, err)
@@ -360,6 +423,7 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 		}
 		os.Remove(out)
 		r.State.Clip(key, url)
+		r.uploaded++
 		if dup {
 			r.logf("%s: %s já estava no site", mo.Name, mo.Title)
 		} else {
