@@ -248,3 +248,26 @@ func TestPartsStartAtTheFight(t *testing.T) {
 		t.Errorf("abertura: %+v", ps)
 	}
 }
+
+func TestAnthemEnd(t *testing.T) {
+	o := Defaults()
+	kills := []Kill{{Tick: 10000}}
+	r := Round{WonAt: 10000, EndTick: 10000 + 7*64, MVP: "me", Music: 108}
+	if end, ok := anthemEnd(kills, "me", r, 64, o); !ok || end != 10000+6*64 {
+		t.Fatalf("hino: %d %v", end, ok)
+	}
+	for name, rr := range map[string]Round{
+		"música padrão":       {WonAt: 10000, EndTick: 10448, MVP: "me", Music: 1},
+		"outro MVP":           {WonAt: 10000, EndTick: 10448, MVP: "outro", Music: 108},
+		"round acabou depois": {WonAt: 10000 + 20*64, EndTick: 10000 + 27*64, MVP: "me", Music: 108},
+	} {
+		if _, ok := anthemEnd(kills, "me", rr, 64, o); ok {
+			t.Errorf("%s: esticou", name)
+		}
+	}
+	// Não passa do fim oficial do round.
+	r.EndTick = 10000 + 4*64
+	if end, _ := anthemEnd(kills, "me", r, 64, o); end != 10000+4*64-16 {
+		t.Fatalf("passou do fim: %d", end)
+	}
+}

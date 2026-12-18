@@ -480,7 +480,11 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 		moments = moments[:limit]
 	}
 	for _, mo := range moments {
-		log.Printf("lance: r%d %s nota %.1f, %.1fs: %s", mo.Round, m.Names[mo.Steam64], mo.Score, mo.CutSeconds(m.TickRate), mo.Title)
+		hino := ""
+		if mo.Anthem {
+			hino = fmt.Sprintf(" (com o hino do MVP, kit %d)", rounds(m)[mo.Round].Music)
+		}
+		log.Printf("lance: r%d %s nota %.1f, %.1fs: %s%s", mo.Round, m.Names[mo.Steam64], mo.Score, mo.CutSeconds(m.TickRate), mo.Title, hino)
 	}
 	out := filepath.Join(cfg.Work, "clips")
 	if err := os.MkdirAll(out, 0o755); err != nil {
@@ -571,4 +575,12 @@ type fakeEnc struct{}
 
 func (fakeEnc) Run(_ context.Context, _, out string, _, _ time.Duration) error {
 	return os.WriteFile(out, nil, 0o644)
+}
+
+func rounds(m highlight.Match) map[int]highlight.Round {
+	out := map[int]highlight.Round{}
+	for _, r := range m.Rounds {
+		out[r.Num] = r
+	}
+	return out
 }
