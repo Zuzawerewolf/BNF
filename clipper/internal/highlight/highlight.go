@@ -74,7 +74,16 @@ type Round struct {
 	ClutchBy   string // steam64 de quem ganhou o round sozinho
 	ClutchVs   int    // contra quantos estava quando ficou sozinho
 	ClutchSide string
+	// WonAt é o tick em que o round acabou (a última kill ou a bomba), quando o hino do MVP
+	// começa a tocar. MVP é o steam64 do MVP do round e Music o kit de música dele (0, 1 e 2
+	// são a música padrão do jogo).
+	WonAt int
+	MVP   string
+	Music int
 }
+
+// Anthem diz se o round termina com a música própria do MVP tocando (kit de música comprado).
+func (r Round) Anthem(steam64 string) bool { return r.MVP == steam64 && r.Music > 2 }
 
 // Sample é a posição de alguém num tick, para a câmera cinematográfica seguir a pessoa.
 type Sample struct {
@@ -118,6 +127,8 @@ type Moment struct {
 	Clutch int // 1vN ganho, 0 se não foi clutch
 	Title  string
 	Tags   []string
+	// Anthem diz que o fim do lance foi esticado para o hino do MVP tocar.
+	Anthem bool
 }
 
 // Key identifica o lance para o site não guardar duas vezes: partida, jogador e ticks.
@@ -163,11 +174,15 @@ type Options struct {
 	MinPre float64 `json:"min_pre"`
 	// Intro é o tempo a mais no começo do lance, para a abertura em terceira pessoa.
 	Intro float64 `json:"intro"`
+	// Anthem é quanto do hino do MVP fica no fim, contado do fim do round, quando quem fez o
+	// lance foi o MVP com música própria e o lance fechou o round (última kill a até Gap
+	// segundos do fim). 0 desliga.
+	Anthem float64 `json:"anthem"`
 }
 
 // Defaults são os ajustes de produção.
 func Defaults() Options {
-	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5, Lead: 1, MinPre: 1.5, Intro: 1.5}
+	return Options{PreRoll: 3, PostRoll: 2, MaxSeconds: 30, MinScore: 5, PerMatch: 4, PerPlayer: 2, Gap: 5, Lead: 1, MinPre: 1.5, Intro: 1.5, Anthem: 6}
 }
 
 // Pontos de cada detalhe. Um 3k simples dá 3 + 2 = 5, o mínimo para virar clipe.
@@ -328,6 +343,12 @@ func Find(m Match, pack map[string]bool, o Options) []Moment {
 		if mo.EndTick <= mo.StartTick || len(mo.Parts) == 0 {
 			continue // kill fora do round que ela diz ser (demo com restart estranho)
 		}
+		if end, ok := anthemEnd(kills, g.player, r, rate, o); ok {
+			last := &mo.Parts[len(mo.Parts)-1]
+			last.EndTick = max(last.EndTick, end)
+			mo.EndTick = max(mo.EndTick, end)
+			mo.Anthem = true
+		}
 		mo.Title, mo.Tags = Title(m.Map, kills, clutch)
 		out = append(out, mo)
 	}
@@ -410,6 +431,23 @@ func parts(kills []Kill, shots []int, r Round, rate float64, o Options) []Part {
 		}
 	}
 	return ps
+}
+
+// anthemEnd é onde o lance acaba para o hino do MVP tocar: Anthem segundos depois do fim do
+// round, sem passar do fim oficial dele.
+func anthemEnd(kills []Kill, player string, r Round, rate float64, o Options) (int, bool) {
+	if o.Anthem <= 0 || !r.Anthem(player) || r.WonAt <= 0 || len(kills) == 0 {
+		return 0, false
+	}
+	last := kills[len(kills)-1].Tick
+	if r.WonAt < last || float64(r.WonAt-last) > max(o.Gap, 3)*rate {
+		return 0, false // o round acabou bem depois (bomba, tempo): o hino não é desse lance
+	}
+	end := r.WonAt + int(o.Anthem*rate)
+	if r.EndTick > 0 {
+		end = min(end, r.EndTick-int(rate/4))
+	}
+	return end, end > last
 }
 
 // engage acha o começo do trecho pela troca de tiro: Lead antes do primeiro tiro dado nos

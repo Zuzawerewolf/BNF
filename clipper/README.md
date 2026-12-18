@@ -30,6 +30,7 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 1. **Cortar o tempo morto.** Kills a mais de 5 s uma da outra (`moments.gap`; 0 desliga) viram trechos separados, emendados no vídeo, que terminam 2 s depois da kill. O lance tem no máximo 30 s.
    - Cada trecho começa na troca de tiro: 1 s antes do primeiro tiro dado nos 3 s antes da kill (`moments.lead`), e nunca menos que 1,5 s antes da kill (`moments.min_pre`). Sem tiro (faca), começa 3 s antes. Assim o one tap não arrasta 3 s de corrida, e o spray aparece inteiro.
    - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para a abertura em terceira pessoa.
+3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a câmera em terceira pessoa e a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
 2. **Câmera lenta** na kill que fecha e nas especiais do meio (noscope, parede, smoke, no pulo, flick de 60° ou mais, tiro de longe), até 3 por lance.
 3. **Variar a câmera** entre primeira e terceira pessoa.
 

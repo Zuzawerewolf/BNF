@@ -122,19 +122,35 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 		}
 		m.Shots[id] = append(m.Shots[id], gs.IngameTick())
 	})
+	mvps := map[string]int{}
 	p.RegisterEventHandler(func(e events.RoundEnd) {
 		if cur == nil || !live() {
 			return
 		}
 		cur.Winner = sideOf(e.Winner)
+		cur.WonAt = gs.IngameTick()
 		cur.EndTick = gs.IngameTick() + int(5*rate(p))
 		if clutch != nil && clutch.side == cur.Winner {
 			cur.ClutchBy, cur.ClutchVs, cur.ClutchSide = clutch.player, clutch.vs, clutch.side
 		}
 	})
 	p.RegisterEventHandler(func(events.RoundEndOfficial) {
-		if cur != nil {
-			cur.EndTick = gs.IngameTick()
+		if cur == nil {
+			return
+		}
+		cur.EndTick = gs.IngameTick()
+		// A demo do CS2 não traz o evento de MVP: quem teve o contador de MVPs subido no round
+		// foi o MVP dele.
+		for _, pl := range gs.Participants().Playing() {
+			id := steamOf(pl)
+			if id == "" || pl.Entity == nil {
+				continue
+			}
+			n := pl.MVPs()
+			if n > mvps[id] && cur.WonAt > 0 {
+				cur.MVP, cur.Music = id, musicKit(pl)
+			}
+			mvps[id] = n
 		}
 	})
 	p.RegisterEventHandler(func(events.FrameDone) {
@@ -271,4 +287,29 @@ func restart(m *Match, n int) {
 			delete(m.Side, num)
 		}
 	}
+}
+
+// musicKit é o kit de música que a pessoa usa (o hino do MVP); 0 se a demo não diz.
+func musicKit(pl *common.Player) int {
+	for _, prop := range []string{"m_iMusicKitID", "m_pInventoryServices.m_unMusicID"} {
+		v, ok := pl.Entity.PropertyValue(prop)
+		if !ok {
+			continue
+		}
+		var n int
+		switch x := v.Any.(type) {
+		case int32:
+			n = int(x)
+		case uint32:
+			n = int(x)
+		case uint64:
+			n = int(x)
+		case int64:
+			n = int(x)
+		}
+		if n > 0 {
+			return n
+		}
+	}
+	return 0
 }
