@@ -32,7 +32,8 @@ const maxEventsPerMessage = 6
 type Bot struct {
 	TG *Telegram
 	// dc é a conexão com o Discord (RunDiscord), com b.mu.
-	dc *discordConn
+	dc    *discordConn
+	dcCtx context.Context
 	// DiscordTokenFile é onde fica o token do bot do Discord, se não vier em DISCORD_BOT_TOKEN.
 	DiscordTokenFile string
 	StatePath        string
