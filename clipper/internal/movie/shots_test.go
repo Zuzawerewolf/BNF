@@ -39,8 +39,16 @@ func TestDirectCine(t *testing.T) {
 	if a.Start != 9808 || a.End != 10300-32 || slow.Start != 10268 || slow.End != 10332 || slow.Slow != 2 || end.Start != 10332 || end.End != 10428 {
 		t.Fatalf("cortes: %+v %+v %+v", a, slow, end)
 	}
-	if !has(end.Cams, "spec_mode 3") {
-		t.Fatalf("fim sem terceira pessoa: %+v", end.Cams)
+	// 2 s depois da última kill: fica 1 s na mira e só então vai para a terceira pessoa.
+	if len(end.Cams) != 2 || end.Cams[0] != (Action{10300 + 64, "spec_mode 3"}) {
+		t.Fatalf("fim: %+v", end.Cams)
+	}
+	// Com pouca sobra depois da kill, o fim fica todo na mira.
+	short := mo
+	short.Parts = append([]highlight.Part{}, mo.Parts...)
+	short.Parts[len(short.Parts)-1].EndTick = 10300 + 80
+	if sh := Direct(m, short, true); has(sh[len(sh)-1].Cams, "spec_mode 3") {
+		t.Fatalf("fim curto foi para a terceira pessoa: %+v", sh[len(sh)-1])
 	}
 	// Com 1,2 s antes da primeira kill não cabe a abertura (precisa de 1 s e acabar 0,8 s antes).
 	mo.Parts[0].StartTick = 10000 - 77
@@ -51,10 +59,10 @@ func TestDirectCine(t *testing.T) {
 
 func TestDirectCineIntro(t *testing.T) {
 	m, mo := cineMatch()
-	mo.Parts[0].StartTick = 10000 - 64*3 - 64 // 4 s antes: dá 2 s de abertura
+	mo.Parts[0].StartTick = 10000 - 64*3 - 64 // 4 s antes: dá 1 s de abertura (o máximo)
 	shots := Direct(m, mo, true)
 	c := shots[0].Cams
-	if len(c) != 4 || c[0] != (Action{shots[0].Start, "spec_mode 3"}) || c[2] != (Action{shots[0].Start + 128, "spec_mode 1"}) {
+	if len(c) != 4 || c[0] != (Action{shots[0].Start, "spec_mode 3"}) || c[2] != (Action{shots[0].Start + 64, "spec_mode 1"}) {
 		t.Fatalf("abertura: %+v", c)
 	}
 	seqs := Actions([]Take{{Name: "a", Slot: 7, Shots: shots}}, 60, 64, nil)

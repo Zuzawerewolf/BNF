@@ -18,8 +18,14 @@ type Shot struct {
 
 // Tempos da câmera do quadro a quadro, em segundos.
 const (
-	introSecs = 2.0  // terceira pessoa no começo
-	introGap  = 0.8  // a abertura termina pelo menos isso antes da primeira kill
+	// A mira de quem jogou é a protagonista, como nos replays das transmissões: a terceira pessoa
+	// só abre (curta e longe da primeira kill, para a mira chegando no inimigo aparecer) e
+	// fecha quando sobra tempo (o hino do MVP).
+	introSecs = 1.0  // terceira pessoa no começo
+	introMin  = 0.6  // abertura mais curta que isso não entra
+	introGap  = 1.5  // a abertura termina pelo menos isso antes da primeira kill
+	outroPOV  = 1.0  // depois da última kill fica na mira por isso antes da terceira pessoa
+	outroMin  = 2.0  // e só vai para a terceira pessoa se sobrar pelo menos isso
 	slowPre   = 0.5  // câmera lenta: antes da última kill
 	slowPost  = 0.5  // e depois
 	minShot   = 0.25 // pedaço menor que isso é engolido pela tomada vizinha
@@ -38,11 +44,12 @@ var povCmds = []string{"spec_mode 1", "spec_player {slot}"}
 
 // Direct monta as tomadas de um lance. Sem cine, é um trecho por tomada, em primeira pessoa.
 // Com cine:
-//   - a primeira tomada abre em terceira pessoa, se der pelo menos 1 s antes da primeira kill.
+//   - a primeira tomada abre em terceira pessoa por até 1 s, se der antes da primeira kill.
 //     A câmera livre girando em volta (como no director) ficava atrás de parede nos mapas
 //     apertados; a terceira pessoa do jogo desvia das paredes sozinha;
 //   - a última kill sai em câmera lenta;
-//   - o que sobra depois dela é em terceira pessoa, para ver quem fez.
+//   - o que sobra depois dela fica na mira; só com bastante sobra (o hino do MVP) passa para
+//     a terceira pessoa, 1 s depois da kill.
 func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 	rate := m.TickRate
 	if rate <= 0 {
@@ -86,7 +93,7 @@ func Direct(m highlight.Match, mo highlight.Moment, cine bool) []Shot {
 	// Abertura em terceira pessoa.
 	first := &shots[0]
 	end := min(first.Start+ticks(introSecs), mo.Kills[0].Tick-ticks(introGap), first.End)
-	if end-first.Start >= ticks(1) {
+	if end-first.Start >= ticks(introMin) {
 		cams := append([]Action{}, chase(first.Start)...)
 		for _, c := range povCmds {
 			cams = append(cams, Action{end, c})
@@ -117,8 +124,10 @@ func slowDown(sh Shot, at int, ticks func(float64) int, after []Action) []Shot {
 	out = append(out, slow)
 	if to < sh.End {
 		rest := Shot{Start: to, End: sh.End}
-		for _, a := range after {
-			rest.Cams = append(rest.Cams, Action{to, a.Cmd})
+		if at := at + ticks(outroPOV); len(after) > 0 && sh.End-at >= ticks(outroMin-outroPOV) && at > to {
+			for _, a := range after {
+				rest.Cams = append(rest.Cams, Action{at, a.Cmd})
+			}
 		}
 		out = append(out, rest)
 	}

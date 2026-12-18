@@ -104,9 +104,10 @@ Um update do CS2 pode quebrar o plugin. O gravador avisa quando o `csdm.log` nã
 
 Cada trecho vira uma ou mais tomadas, e cada tomada é uma sequência do plugin e um vídeo; o lance é a emenda delas. Com `record.movie.style: "cine"` (o padrão):
 
-- **Abertura:** até 2 s em terceira pessoa (`spec_mode 3`), se der pelo menos 1 s antes da primeira kill, e depois primeira pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
+- **A mira é a protagonista**, como nos replays das transmissões. A terceira pessoa entra pouco, só para dar contexto.
+- **Abertura:** até 1 s em terceira pessoa (`spec_mode 3`), terminando pelo menos 1,5 s antes da primeira kill (para a mira chegando no inimigo aparecer), e depois primeira pessoa. A câmera livre girando em volta, como no `internal/director`, foi testada e ficava atrás de parede no Anubis. A terceira pessoa do jogo desvia das paredes sozinha.
 - **Câmera lenta:** de 0,5 s antes a 0,5 s depois da última kill e das kills especiais, a meia velocidade. O jogo renderiza com `host_framerate` dobrado, e o som é esticado com `atempo`.
-- **Fim:** em terceira pessoa (`spec_mode 3`).
+- **Fim:** continua na mira. Só passa para a terceira pessoa se sobrarem pelo menos 2 s depois da última kill (o hino do MVP), e mesmo assim 1 s depois dela.
 
 Com `"pov"` é só a primeira pessoa. O vídeo sai em 1920x1080 (16:9), 120 fps: a câmera lenta renderiza 240 quadros por segundo de jogo e fica lisa.
 
@@ -197,6 +198,13 @@ Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa n
   - um jogo da Steam aberto;
   - a conta do CS2 (`cs2.account`) já estar no CS2 em outro PC, pela Web API da Steam. Abrir aqui derrubaria a partida da pessoa.
 - A cada 15 s o gravador confere a máquina. Em uso, fecha o CS2 na hora, mesmo no meio de uma gravação, que volta para a fila sem gastar tentativa. Também fecha se o jogo avisar que a conta entrou em outro PC. Quando a máquina fica livre, o jogo abre de novo.
+
+### Depois de reiniciar
+
+O XFCE não ativa o `graphical-session.target`, então a unidade do systemd não sobe sozinha no boot. Com o login automático (lightdm `autologin-user`), dois atalhos em `~/.config/autostart` cuidam disso:
+
+- `deploy/steam-silencioso.desktop` abre a Steam minimizada na bandeja. O CS2 precisa dela, e ela não tampa o Frigate.
+- `deploy/bnf-clipper.desktop` liga o gravador 1 min depois, para a Steam ter tempo de logar. O gravador abre o CS2 de fundo e retoma a fila, que fica salva em `state.json`.
 
 ## Instalação
 

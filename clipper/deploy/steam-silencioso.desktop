@@ -1,0 +1,8 @@
+# Autostart da sessão XFCE: ~/.config/autostart/steam-silencioso.desktop
+# A Steam abre minimizada na bandeja (o CS2 do gravador precisa dela), sem tampar o Frigate.
+[Desktop Entry]
+Type=Application
+Name=Steam (bandeja)
+Exec=steam -silent
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
