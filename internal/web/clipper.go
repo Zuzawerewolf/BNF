@@ -45,6 +45,9 @@ type ClipMeta struct {
 	Title    string    `json:"title"`
 	Map      string    `json:"map"`
 	PlayedAt time.Time `json:"played_at"`
+	// Replace troca o vídeo do lance que já está no site (regravado), sem duplicar nem avisar
+	// de novo no privado.
+	Replace bool `json:"replace,omitempty"`
 }
 
 func (s *Site) clipperOn() bool { return len(s.ClipperToken) >= ClipperTokenMin }
@@ -218,7 +221,14 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 				jsonError(w, http.StatusBadRequest, "o meta vem antes do vídeo")
 				return
 			}
-			c, err := s.Subs.Add(subs.Clip{Title: meta.Title, SteamID: meta.Steam64, Source: subs.SourceBNF, Key: meta.Key,
+			key := meta.Key
+			old, had := subs.Clip{}, false
+			if meta.Replace {
+				if old, had = s.Subs.ByKey(meta.Key); had {
+					key = meta.Key + ":novo"
+				}
+			}
+			c, err := s.Subs.Add(subs.Clip{Title: meta.Title, SteamID: meta.Steam64, Source: subs.SourceBNF, Key: key,
 				Map: meta.Map, PlayedAt: meta.PlayedAt.UTC(), ByName: "Gravador BNF"}, part, subs.MaxVideo, time.Now())
 			part.Close()
 			switch {
@@ -234,9 +244,16 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 				}
 				jsonError(w, status, err.Error())
 			default:
-				s.Log.Info("clipe do gravador", "id", c.ID, "steam64", c.SteamID, "titulo", c.Title)
+				if had {
+					// O novo entra no lugar do velho: mesma chave e mesma data.
+					s.Subs.Delete(old.ID)
+					if nc, err := s.Subs.Update(c.ID, func(x *subs.Clip) { x.Key, x.CreatedAt = meta.Key, old.CreatedAt }); err == nil {
+						c = nc
+					}
+				}
+				s.Log.Info("clipe do gravador", "id", c.ID, "steam64", c.SteamID, "titulo", c.Title, "substituiu", old.ID)
 				s.Refresh()
-				if s.OnClip != nil {
+				if s.OnClip != nil && !had {
 					go s.OnClip(c)
 				}
 				w.WriteHeader(http.StatusCreated)

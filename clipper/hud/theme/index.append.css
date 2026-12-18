@@ -6,3 +6,13 @@
 	animation-duration: 0s !important;
 	animation-delay: 0s !important;
 }
+
+/* HUD menor que a de transmissão: no clipe o lance é o principal. O fennec mede tudo em rem a
+   partir de --base-scale-factor (uns 10 px em 1080p); aqui fica em uns 7 px, e a barra de cima,
+   o painel de quem está sendo visto e o radar ficam mais estreitos. */
+:root {
+	--base-scale-factor: 0.65vh;
+	--top-bar-width: 40%;
+	--focused-player-width: 38%;
+	--radar-width: 15%;
+}

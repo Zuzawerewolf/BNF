@@ -1,6 +1,7 @@
 package movie
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Zuzawerewolf/BNF/clipper/internal/highlight"
@@ -85,5 +86,45 @@ func TestDirectSlowsSpecialKills(t *testing.T) {
 	}
 	if shots[0].Start != 9700 || shots[len(shots)-1].End != 10428 || !has(shots[len(shots)-1].Cams, "spec_mode 3") {
 		t.Fatalf("pontas: %+v", shots)
+	}
+}
+
+func TestActionsOneModeAtStart(t *testing.T) {
+	sh := Shot{Start: 5000, End: 5300, Cams: append(chase(5000), Action{5128, "spec_mode 1"}, Action{5128, "spec_player {slot}"})}
+	seq := Actions([]Take{{Name: "a", Slot: 8, Shots: []Shot{sh}}}, 120, 64, nil)[0]
+	var atStart, before []string
+	for _, a := range seq.Actions {
+		switch {
+		case a.Tick == 5000:
+			atStart = append(atStart, a.Cmd)
+		case a.Tick == 5000-8:
+			before = append(before, a.Cmd)
+		}
+	}
+	if strings.Join(atStart, "|") != "spec_mode 3|spec_player 8|startmovie a_p00_ jpg wav" {
+		t.Fatalf("começo: %v", atStart)
+	}
+	if strings.Join(before, "|") != "spec_mode 3|spec_player 8" {
+		t.Fatalf("antes de gravar: %v", before)
+	}
+	if !has(seq.Actions, "spec_mode 1") {
+		t.Fatal("a troca para a primeira pessoa no meio sumiu")
+	}
+}
+
+func TestChaseWindows(t *testing.T) {
+	// Abre em terceira pessoa por 2 s (128 ticks) e passa para a primeira.
+	sh := Shot{Start: 1000, End: 1640, Cams: append(chase(1000), Action{1128, "spec_mode 1"})}
+	if got := enableExpr(chaseWindows(sh, 64)); got != "between(t,0.0000,2.0000)" {
+		t.Fatalf("abertura: %s", got)
+	}
+	// Lenta em primeira pessoa: sem HUD inteira.
+	if got := enableExpr(chaseWindows(Shot{Start: 1000, End: 1064, Slow: 2}, 64)); got != "0" {
+		t.Fatalf("lenta: %s", got)
+	}
+	// Fim em terceira pessoa até o fim da tomada.
+	end := Shot{Start: 2000, End: 2320, Cams: chase(2000)}
+	if w := chaseWindows(end, 64); len(w) != 1 || w[0][0] != 0 || w[0][1] < 5 {
+		t.Fatalf("fim: %v", w)
 	}
 }

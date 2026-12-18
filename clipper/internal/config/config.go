@@ -90,6 +90,7 @@ type Config struct {
 				Listen string `json:"listen"` // onde o CS2 manda o GSI (padrão 127.0.0.1:31982)
 				Port   int    `json:"port"`   // porta do cs-hud enquanto renderiza (padrão 31983)
 				Every  int    `json:"every"`  // a HUD troca no máximo a cada N quadros (padrão 6)
+				Top    int    `json:"top"`    // altura da faixa de cima (placar e radar) na primeira pessoa; -1 mostra tudo sempre
 			} `json:"hud"`
 		} `json:"movie"`
 	} `json:"record"`

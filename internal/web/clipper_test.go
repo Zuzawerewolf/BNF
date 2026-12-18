@@ -169,3 +169,28 @@ func TestClipperStatusAndRequests(t *testing.T) {
 		t.Fatalf("sem token: %d", w.Code)
 	}
 }
+
+func TestClipperReplace(t *testing.T) {
+	s, st, _ := clipperSite(t)
+	meta := ClipMeta{Key: "match1:" + fake.ID(2) + ":r4-6", Steam64: fake.ID(2), Title: "Mirage 4K AK-47", Map: "de_mirage"}
+	ct, body := clipBody(t, meta, mp4Bytes())
+	if w := call(s, "POST", "/api/clipper/clips", testToken, ct, body); w.Code != http.StatusCreated {
+		t.Fatalf("upload: %d %s", w.Code, w.Body)
+	}
+	first := st.List()[0]
+	sent := 0
+	s.OnClip = func(subs.Clip) { sent++ }
+	meta.Replace = true
+	ct, body = clipBody(t, meta, append(mp4Bytes(), 9))
+	if w := call(s, "POST", "/api/clipper/clips", testToken, ct, body); w.Code != http.StatusCreated {
+		t.Fatalf("substituir: %d %s", w.Code, w.Body)
+	}
+	list := st.List()
+	if len(list) != 1 || list[0].ID == first.ID || list[0].Key != meta.Key || !list[0].CreatedAt.Equal(first.CreatedAt) {
+		t.Fatalf("depois de substituir: %+v (antes %+v)", list, first)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if sent != 0 {
+		t.Fatal("substituir não avisa de novo no privado")
+	}
+}

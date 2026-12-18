@@ -141,6 +141,12 @@ sed -i "s|import { dirname } from 'path'|import { dirname, resolve } from 'path'
 
 Na config: `"hud": {"dir": "/home/gravador/.local/share/bnf-clipper/hud/cs-hud"}` dentro de `record.movie`. O `render.mjs` é procurado em `render/` ao lado do `dir` (ou em `script`). O Chrome do Puppeteer precisa do sandbox dele, que usa user namespaces: rode o gravador fora de contêiner que os bloqueie.
 
+### Tamanho e camadas
+
+- A HUD sai menor que a de transmissão: o tema da BNF baixa o `--base-scale-factor` do fennec para uns 7 px e estreita a barra de cima, o painel de quem está sendo visto e o radar.
+- Na primeira pessoa, com a arma na tela, só a faixa de cima da HUD aparece (placar e radar: os `top` pixels de cima, padrão 330). A HUD inteira fica para a terceira pessoa (abertura e fim). Os trechos saem das trocas de câmera de cada tomada e viram o `enable` do overlay no ffmpeg. Com `top: -1`, a HUD aparece inteira sempre.
+- O vídeo sai sempre em 1920x1080 (16:9, pixel quadrado). Se o jogo estiver em outra resolução, a imagem é ajustada sem esticar, com borda preta se precisar.
+
 ## Máquina
 
 - **Usuário e tela.** Linux com X11 (Xorg) e o driver da NVIDIA. Crie um usuário `gravador` com login automático numa sessão gráfica leve, como Openbox ou XFCE. A Steam e o CS2 rodam nessa sessão.

@@ -34,6 +34,9 @@ import (
 	"github.com/Zuzawerewolf/BNF/clipper/internal/hud"
 )
 
+// OutW e OutH são o tamanho do vídeo: 1080p em 16:9.
+const OutW, OutH = 1920, 1080
+
 // setupTick é o primeiro tick em que o plugin roda ações depois de um pulo para o tick 0.
 const setupTick = 96
 
@@ -111,14 +114,13 @@ func Actions(takes []Take, fps, tickRate int, extra []string) []Sequence {
 		add(setupTick, extra...)
 		add(setupTick, fmt.Sprintf("demo_gototick %d", setup-1))
 		add(setup, "spec_show_xray 0", "mp_display_kill_assists 1", fmt.Sprintf("host_framerate %d", fps*max(sh.Slow, 1)))
+		// A câmera do começo vai uns ticks antes de gravar e de novo no tick do começo, com um
+		// modo só: trocar de modo duas vezes no mesmo tick (1 e logo 3) às vezes fica no
+		// primeiro, e o primeiro quadro sai na câmera errada.
+		cam := startCams(sh, j.slot)
+		add(max(setup+1, sh.Start-8), cam...)
 		add(max(setup+1, sh.Start-4), "pause_playback")
-		// O alvo vem antes da câmera da tomada (que pode trocar o modo), e o startmovie por último.
-		add(sh.Start, "spec_mode 1", fmt.Sprintf("spec_player %d", j.slot))
-		for _, c := range sh.Cams {
-			if c.Tick <= sh.Start {
-				add(sh.Start, c.Cmd)
-			}
-		}
+		add(sh.Start, cam...)
 		add(sh.Start, fmt.Sprintf("startmovie %s jpg wav", j.name))
 		for _, c := range sh.Cams {
 			if c.Tick > sh.Start && c.Tick < sh.End {
@@ -158,7 +160,13 @@ type Movie struct {
 	HUD       *hud.Renderer
 	HUDListen string
 	HUDEvery  int
-	Log       func(format string, args ...any)
+	// HUDTop é a altura, em pixels, da faixa de cima da HUD (placar e radar). Na primeira
+	// pessoa, com a arma na tela, só ela aparece; a HUD inteira fica para a terceira pessoa.
+	// 0 usa 330; negativo mostra a HUD inteira sempre.
+	HUDTop int
+
+	tickRate int
+	Log      func(format string, args ...any)
 }
 
 func (mv *Movie) logf(format string, args ...any) {
@@ -214,6 +222,7 @@ func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate
 		return err
 	}
 	defer os.Remove(local)
+	mv.tickRate = tickRate
 	seqs := Actions(takes, mv.fps(), tickRate, mv.Extra)
 	js, _ := json.MarshalIndent(seqs, "", " ")
 	if err := os.WriteFile(local+".json", js, 0o644); err != nil {
@@ -527,24 +536,31 @@ func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, o
 	} else {
 		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
 	}
-	vf := "[0:v]format=yuv420p[v]"
+	// O vídeo sai sempre em 1920x1080 (16:9, pixel quadrado), qualquer que seja a resolução do
+	// jogo: menor ou de outro formato ganha borda preta, sem esticar.
+	base := "[0:v]"
 	if mv.SwapRB {
-		vf = "[0:v]colorchannelmixer=rr=0:rb=1:br=1:bb=0,format=yuv420p[v]"
+		base += "colorchannelmixer=rr=0:rb=1:br=1:bb=0,"
 	}
+	base += fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p", OutW, OutH, OutW, OutH)
+	vf := base + "[v]"
 	if len(overlay) == len(jpgs) {
 		hl, err := hudList(frames, name, hudDir, overlay, fps)
 		if err != nil {
 			return 0, err
 		}
 		args = append(args, "-f", "concat", "-safe", "0", "-i", hl)
-		swap := ""
-		if mv.SwapRB {
-			swap = "colorchannelmixer=rr=0:rb=1:br=1:bb=0,"
+		hud := fmt.Sprintf("[2:v]scale=%d:%d,format=rgba", OutW, OutH)
+		vf = base + "[b];" + hud + "[h];[b][h]overlay=0:0:eof_action=repeat,format=yuv420p[v]"
+		if top := mv.hudTop(); top > 0 {
+			full := enableExpr(chaseWindows(sh, mv.tickRate))
+			vf = base + "[b];" + hud + ",split[h][hh];[hh]crop=iw:" + strconv.Itoa(top) + ":0:0[ht];" +
+				"[b][h]overlay=0:0:eof_action=repeat:enable='" + full + "'[x];" +
+				"[x][ht]overlay=0:0:eof_action=repeat:enable='not(" + full + ")',format=yuv420p[v]"
 		}
-		vf = "[0:v]" + swap + "format=yuv420p[b];[2:v]format=rgba[h];[b][h]overlay=0:0:eof_action=repeat,format=yuv420p[v]"
 	}
 	args = append(args, "-filter_complex", vf, "-map", "[v]", "-map", "1:a", "-af", af, "-r", strconv.Itoa(fps), "-t", length,
-		"-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
+		"-aspect", "16:9", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
 		"-c:a", "aac", "-b:a", "192k", "-ac", "2", out)
 	return len(jpgs), mv.ffmpeg(ctx, args...)
 }
@@ -673,4 +689,76 @@ func Takes(m highlight.Match, moments []highlight.Moment, outs []string, cine bo
 		idx = append(idx, i)
 	}
 	return takes, idx
+}
+
+// startCams são os comandos de câmera do começo da tomada: o modo (primeira pessoa, se a tomada
+// não diz outro), a pessoa e o resto dos comandos do começo.
+func startCams(sh Shot, slot int) []string {
+	mode := "spec_mode 1"
+	var rest []string
+	for _, c := range sh.Cams {
+		if c.Tick > sh.Start {
+			continue
+		}
+		cmd := strings.ReplaceAll(c.Cmd, "{slot}", strconv.Itoa(slot))
+		switch {
+		case strings.HasPrefix(cmd, "spec_mode "):
+			mode = cmd
+		case strings.HasPrefix(cmd, "spec_player "):
+		default:
+			rest = append(rest, cmd)
+		}
+	}
+	return append([]string{mode, fmt.Sprintf("spec_player %d", slot)}, rest...)
+}
+
+func (mv *Movie) hudTop() int {
+	if mv.HUDTop == 0 {
+		return 330
+	}
+	return mv.HUDTop
+}
+
+// chaseWindows são os trechos da tomada, em segundos do vídeo dela, com a câmera em terceira
+// pessoa (ou livre): sem arma na tela, a HUD aparece inteira.
+func chaseWindows(sh Shot, tickRate int) [][2]float64 {
+	if tickRate <= 0 {
+		tickRate = 64
+	}
+	slow := float64(max(sh.Slow, 1))
+	at := func(tick int) float64 { return float64(tick-sh.Start) / float64(tickRate) * slow }
+	pov := func(cmd string) bool { return cmd == "spec_mode 1" || cmd == "spec_mode 2" }
+	inPOV := true
+	for _, c := range sh.Cams {
+		if c.Tick <= sh.Start && strings.HasPrefix(c.Cmd, "spec_mode ") {
+			inPOV = pov(c.Cmd)
+		}
+	}
+	var out [][2]float64
+	from := 0.0
+	for _, c := range sh.Cams {
+		if c.Tick <= sh.Start || c.Tick >= sh.End || !strings.HasPrefix(c.Cmd, "spec_mode ") || pov(c.Cmd) == inPOV {
+			continue
+		}
+		if !inPOV {
+			out = append(out, [2]float64{from, at(c.Tick)})
+		}
+		inPOV, from = pov(c.Cmd), at(c.Tick)
+	}
+	if !inPOV {
+		out = append(out, [2]float64{from, at(sh.End) + 1})
+	}
+	return out
+}
+
+// enableExpr vira os trechos numa expressão do enable do ffmpeg.
+func enableExpr(ws [][2]float64) string {
+	if len(ws) == 0 {
+		return "0"
+	}
+	var parts []string
+	for _, w := range ws {
+		parts = append(parts, fmt.Sprintf("between(t,%.4f,%.4f)", w[0], w[1]))
+	}
+	return strings.Join(parts, "+")
 }
