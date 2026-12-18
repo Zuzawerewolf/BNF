@@ -191,6 +191,7 @@ Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa n
 
 - O jogo fica aberto o tempo todo, com o plugin carregado, e cada partida só faz `playdemo` nele. Não abre e fecha o CS2 a cada partida, e a demo também é pedida nele (`csgo_download_match`).
 - A janela vai para trás de todas (`wmctrl ... below`), e a janela do Frigate (`cs2.front`, padrão "Frigate", pelo nome) vai para a frente com o foco. Por isso o `launch` usa `-windowed -noborder` em vez de `-fullscreen`.
+- Com o CS2 aberto, o Chromium do Frigate às vezes para de desenhar e a tela fica no último quadro do jogo (a logo da Valve). Com `cs2.front_fix`, o gravador olha a tela a cada 15 s: duas fotos iguais com 2 s de intervalo (as câmeras têm relógio) duas vezes seguidas, e ele roda o comando, no máximo uma vez a cada 5 min. `deploy/reabrir-frente.sh` fecha o Chromium do Frigate e abre de novo pelo `frigate-ao-vivo.sh`, via `systemd-run`, fora do serviço do gravador.
 - Esperando, o jogo roda a 20 quadros por segundo e dorme sem foco. Gravando, roda a 90 quadros por segundo de verdade e sem dormir, para o Frigate e o stream do Sunshine não perderem fps. O vídeo não muda, porque é quadro a quadro: 90 por segundo só define quanto tempo leva.
 - O roteiro da demo termina com um eco (`bnf_fim_da_demo`) em vez de `quit`.
 - Com ele, o `ocupado.sh` recebe `BNF_FUNDO=1`. O Sunshine conectado (a área de trabalho) e alguém mexendo no PC deixam de segurar a gravação. Continuam segurando:

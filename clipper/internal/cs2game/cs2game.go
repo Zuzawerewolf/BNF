@@ -8,6 +8,7 @@
 package cs2game
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -337,4 +338,34 @@ func x(display, name string, args ...string) *exec.Cmd {
 		cmd.Env = append(os.Environ(), "DISPLAY="+display)
 	}
 	return cmd
+}
+
+// ScreenStill diz se a tela não mudou em 2 s. Com o CS2 aberto, o Chromium do Frigate às
+// vezes para de desenhar e a tela fica no último quadro do jogo; as câmeras têm relógio, então
+// duas fotos iguais quer dizer tela travada. As fotos são pequenas e em cinza: qualquer
+// mudança de pixel nas câmeras ao vivo aparece.
+func ScreenStill(ctx context.Context, display string) (bool, error) {
+	if display == "" {
+		display = ":0"
+	}
+	shot := func() ([]byte, error) {
+		out, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "x11grab", "-i", display,
+			"-frames:v", "1", "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-").Output()
+		if err == nil && len(out) == 0 {
+			err = errors.New("x11grab sem imagem")
+		}
+		return out, err
+	}
+	a, err := shot()
+	if err != nil {
+		return false, err
+	}
+	if err := Sleep(ctx, 2*time.Second); err != nil {
+		return false, err
+	}
+	b, err := shot()
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(a, b), nil
 }
