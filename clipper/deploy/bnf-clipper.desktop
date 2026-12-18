@@ -1,0 +1,10 @@
+# Autostart da sessão XFCE: ~/.config/autostart/bnf-clipper.desktop
+# O XFCE não ativa o graphical-session.target, então a unidade do systemd não sobe sozinha no
+# boot. Isto liga o gravador depois do login automático, com 1 min para a Steam logar antes.
+[Desktop Entry]
+Type=Application
+Name=Gravador BNF
+Comment=Liga o gravador de clipes da BNF (CS2 de fundo)
+Exec=sh -c "sleep 60; systemctl --user start bnf-clipper.service"
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
