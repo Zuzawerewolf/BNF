@@ -67,6 +67,8 @@ type Meta struct {
 	Title    string    `json:"title"`
 	Map      string    `json:"map,omitempty"`
 	PlayedAt time.Time `json:"played_at,omitzero"`
+	// Replace troca o vídeo do lance que já está no site.
+	Replace bool `json:"replace,omitempty"`
 }
 
 type Client struct {

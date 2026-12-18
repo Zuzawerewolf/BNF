@@ -61,6 +61,7 @@ func main() {
 	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
 	pack := fs.Bool("matilha", false, "record: só lances de quem é da matilha (pergunta ao site)")
 	perMatch := fs.Int("por-partida", 0, "record: máximo de lances da partida (0 usa o da config)")
+	replace := fs.Bool("substituir", false, "record -enviar: troca o vídeo do lance que já está no site")
 	send := fs.Bool("enviar", false, "record: manda os clipes para o site; o nome da demo (sem .dem) é o id da partida")
 	recorder := fs.String("recorder", "gsr", "example: gravador de tela, gsr (gpu-screen-recorder) ou ffmpeg (x11grab + NVENC)")
 	fs.Parse(os.Args[2:])
@@ -108,7 +109,7 @@ func main() {
 		if *perMatch > 0 {
 			cfg.Moments.PerMatch = *perMatch
 		}
-		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack, *send)
+		err = recordLocal(ctx, cfg, fs.Arg(0), *limit, *dry, *pack, *send, *replace)
 	default:
 		usage()
 	}
@@ -197,7 +198,7 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 		CSGODir: cfg.CS2.CSGODir, Plugin: plugin, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
 		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB,
 		Extra: cfg.Record.Hide, Log: log.Printf,
-		HUD: newHUD(cfg), HUDListen: cfg.Record.Movie.HUD.Listen, HUDEvery: cfg.Record.Movie.HUD.Every,
+		HUD: newHUD(cfg), HUDListen: cfg.Record.Movie.HUD.Listen, HUDEvery: cfg.Record.Movie.HUD.Every, HUDTop: cfg.Record.Movie.HUD.Top,
 	}}
 }
 
@@ -438,7 +439,7 @@ func showDemo(cfg config.Config, path string, script bool) error {
 	return nil
 }
 
-func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack, send bool) error {
+func recordLocal(ctx context.Context, cfg config.Config, path string, limit int, dry, onlyPack, send, replace bool) error {
 	_, all, err := parseLocal(path)
 	if err != nil {
 		return err
@@ -523,7 +524,7 @@ func recordLocal(ctx context.Context, cfg config.Config, path string, limit int,
 			if site == nil {
 				continue
 			}
-			_, url, dup, e := site.Upload(ctx, bnfapi.Meta{Key: mo.Key(matchID), Steam64: mo.Steam64, Title: mo.Title, Map: m.Map}, outs[i])
+			_, url, dup, e := site.Upload(ctx, bnfapi.Meta{Key: mo.Key(matchID), Steam64: mo.Steam64, Title: mo.Title, Map: m.Map, Replace: replace}, outs[i])
 			switch {
 			case e != nil:
 				err = errors.Join(err, fmt.Errorf("mandando %s: %w", mo.Title, e))
