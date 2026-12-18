@@ -165,6 +165,31 @@ func (s *State) Fail(code string, err error, now time.Time, max int) (gaveUp boo
 	return false, nil
 }
 
+// Wait adia o trabalho por wait sem contar tentativa (a demo ainda não saiu). Se a partida
+// está na fila há maxAge ou mais, desiste.
+func (s *State) Wait(code string, err error, now time.Time, wait, maxAge time.Duration) (gaveUp bool, _ error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.Queue {
+		j := &s.Queue[i]
+		if j.Code != code {
+			continue
+		}
+		j.LastErr = err.Error()
+		if j.Found.IsZero() {
+			j.Found = now
+		}
+		if now.Sub(j.Found) >= maxAge {
+			s.drop(code)
+			s.Done[code] = now
+			return true, s.save()
+		}
+		j.Next = now.Add(wait)
+		return false, s.save()
+	}
+	return false, nil
+}
+
 // Clip lembra que um lance já foi para o site.
 func (s *State) Clip(key, url string) error {
 	s.mu.Lock()

@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -69,6 +70,11 @@ type Runner struct {
 	Poll time.Duration
 	// MaxTries é quantas vezes tentar uma partida antes de desistir (padrão 6).
 	MaxTries int
+	// Demo que não chegou (gc.ErrNotYet) volta para a fila e tenta de novo a cada NotYetWait
+	// (padrão 10 min), sem contar tentativa, até MaxAge depois de a partida entrar na fila
+	// (padrão 3 h). Aí desiste.
+	NotYetWait time.Duration
+	MaxAge     time.Duration
 	// KeepDemos é quantas demos guardar no disco (padrão 3).
 	KeepDemos int
 	// Parse lê a demo (troca nos testes).
@@ -286,6 +292,14 @@ func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) e
 		r.logf("%s: sem demo, pulando: %v", job.Code, err)
 		r.State.Finish(job.Code, r.now())
 		r.State.Note(job.Code, job.Steam64, 0, true, took, r.now())
+	case errors.Is(err, gc.ErrNotYet):
+		wait, age := cmp.Or(r.NotYetWait, 10*time.Minute), cmp.Or(r.MaxAge, 3*time.Hour)
+		if gaveUp, _ := r.State.Wait(job.Code, err, r.now(), wait, age); gaveUp {
+			r.State.Note(job.Code, job.Steam64, 0, true, took, r.now())
+			r.logf("%s: desisti, a demo não saiu em %s: %v", job.Code, age, err)
+		} else {
+			r.logf("%s: %v (volta para a fila, tento de novo em %s)", job.Code, err, wait)
+		}
 	default:
 		max := r.MaxTries
 		if max <= 0 {

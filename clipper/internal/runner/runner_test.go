@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -203,6 +204,34 @@ func TestStateGivesUp(t *testing.T) {
 	}
 	if st.Len() != 0 {
 		t.Fatal("não desistiu")
+	}
+}
+
+// Demo que não chegou volta para a fila a cada 10 min, sem gastar tentativa, e só desiste
+// com 3 h na fila.
+func TestStateWaitsForLateDemo(t *testing.T) {
+	st, _ := OpenState(filepath.Join(t.TempDir(), "s.json"))
+	t0 := time.Date(2026, 12, 18, 11, 0, 0, 0, time.UTC)
+	st.Enqueue("c", lobo, t0)
+	st.Enqueue("d", lobo, t0)
+	late := fmt.Errorf("%w: não chegou em 10m", gc.ErrNotYet)
+	for at := t0.Add(10 * time.Minute); at.Before(t0.Add(3 * time.Hour)); at = at.Add(20 * time.Minute) {
+		if gave, _ := st.Wait("c", late, at, 10*time.Minute, 3*time.Hour); gave {
+			t.Fatalf("desistiu às %s", at.Sub(t0))
+		}
+		// Enquanto espera, a outra partida da fila passa na frente.
+		if j, ok := st.Ready(at.Add(time.Minute)); !ok || j.Code != "d" {
+			t.Fatalf("às %s a fila deu %+v", at.Sub(t0), j)
+		}
+		if j, ok := st.Ready(at.Add(10 * time.Minute)); !ok || j.Code != "c" {
+			t.Fatalf("não voltou em 10 min: %+v", j)
+		}
+	}
+	if gave, _ := st.Wait("c", late, t0.Add(3*time.Hour), 10*time.Minute, 3*time.Hour); !gave {
+		t.Fatal("não desistiu com 3 h")
+	}
+	if st.Len() != 1 {
+		t.Fatal("tirou a partida errada")
 	}
 }
 

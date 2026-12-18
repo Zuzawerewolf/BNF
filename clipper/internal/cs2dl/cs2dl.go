@@ -172,7 +172,7 @@ func (d *Downloader) Get(ctx context.Context, code, dst string) error {
 		}
 		last = size
 	}
-	return fmt.Errorf("a demo de %s não chegou em %s (partida velha demais ou sem demo?)", code, timeout)
+	return fmt.Errorf("%w: a demo de %s não chegou em %s", gc.ErrNotYet, code, timeout)
 }
 
 // validCode confere o formato CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx, que vai para o console.

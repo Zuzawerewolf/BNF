@@ -27,6 +27,10 @@ type Result struct {
 // ErrNoDemo é a partida sem demo (velha demais ou não gravada). Não adianta tentar de novo.
 var ErrNoDemo = errors.New("a partida não tem demo")
 
+// ErrNotYet é a demo que não chegou a tempo. A Valve às vezes demora para soltar a demo: a
+// partida volta para a fila e tenta de novo.
+var ErrNotYet = errors.New("a demo ainda não chegou")
+
 type Resolver struct {
 	// Cmd é o comando que sobe o resolvedor, por exemplo ["node", "/opt/bnf-clipper/gc/resolve.js"].
 	Cmd []string
