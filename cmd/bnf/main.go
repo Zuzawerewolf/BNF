@@ -239,6 +239,7 @@ func run(log *slog.Logger, listen string) error {
 			b.Codes = codes
 			b.Board = board
 		}
+		b.DiscordTokenFile = filepath.Join(dataDir, "discord.token")
 		b.Init()
 		site.OnCase = b.NudgeCases
 		site.OnClip = func(c subs.Clip) {
@@ -247,6 +248,7 @@ func run(log *slog.Logger, listen string) error {
 			}
 			b.ReviewClip(context.Background(), c)
 			b.PostFeature(context.Background(), c)
+			b.DiscordClip(context.Background(), c)
 		}
 		site.OnPost = func(c subs.Clip) { b.PostClip(context.Background(), c) }
 	}
@@ -478,6 +480,8 @@ func run(log *slog.Logger, listen string) error {
 func lead(ctx context.Context, log *slog.Logger, ref *store.Refresher, publish func(*store.Snapshot) *stats.View, b *bot.Bot, interval time.Duration, kick <-chan struct{}) {
 	if b != nil {
 		go b.Run(ctx)
+		// O Discord liga quando o token aparece (DISCORD_BOT_TOKEN ou discord.token no estado).
+		go b.RunDiscord(ctx)
 		b.SendTeamInvite(ctx)
 	}
 	if ref.ClipsDue(interval) {

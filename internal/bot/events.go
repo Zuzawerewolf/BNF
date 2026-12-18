@@ -44,6 +44,16 @@ type State struct {
 	Abalo *Dest `json:"abalo,omitempty"`
 	// Held são os avisos do geral guardados durante a madrugada.
 	Held []heldOut `json:"held,omitempty"`
+	// Discord é o canal do servidor do Discord que recebe os clipes e os avisos, e quem lá
+	// disse quem é na matilha.
+	Discord *DiscordState `json:"discord,omitempty"`
+}
+
+// DiscordState é o que a bot guarda do Discord.
+type DiscordState struct {
+	Channel string `json:"channel,omitempty"`
+	// Links liga o id do Discord ao steam64 de quem mandou /eusou lá.
+	Links map[string]string `json:"links,omitempty"`
 }
 
 // jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.

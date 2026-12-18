@@ -59,6 +59,7 @@ LISTEN=127.0.0.1:8080 DATA_DIR=./data-local go run ./cmd/bnf
 | `FACEIT_API_KEY` | | chave de servidor da FACEIT Data API; liga nível, Elo e carreira da FACEIT |
 | `TELEGRAM_BOT_TOKEN` | | liga a bot; sem ele, só o site |
 | `TELEGRAM_BOT_USERNAME` | | link da bot no site (botão de mandar clipe) |
+| `DISCORD_BOT_TOKEN` | | liga a bot no Discord; sem ele, a bot procura `DATA_DIR/discord.token` a cada minuto |
 | `OVERWATCH_MAX_MB` | `95` | tamanho máximo de uma demo do Overwatch (abaixo dos 100 MB da Cloudflare) |
 | `TELEGRAM_ADMINS` | | ids do Telegram, separados por vírgula, que podem apagar qualquer clipe mandado e trocar vínculo do `/eusou` |
 | `LISTEN` | `:8080` | endereço e porta |
@@ -164,6 +165,16 @@ A matilha julga demos suspeitas. A demo sobe pelo site e o veredito é votado no
 - As demos não vão para a réplica (`deploy/bnf-replica.sh` exclui `overwatch/`); lá a lista e o resultado aparecem, mas o download e o envio esperam a líder.
 - O padrão de `OVERWATCH_MAX_MB` é 95, para caber nos 100 MB que a Cloudflare Free e Pro deixam passar num envio; demo maior vai compactada. Subir o valor só adianta se o proxy e a CDN aceitarem o corpo maior.
 - A página pública mostra quem enviou pelo nome na matilha (`friends.json` ou `/eusou`), nunca o @ do Telegram; sem nome, "um membro da matilha". O id do Telegram fica só no `overwatch.json`.
+
+### Discord
+
+A mesma bot roda num servidor do Discord, junto com a do Telegram, na instância líder.
+
+- **Comandos com /:** `/menu`, `/clips`, `/clip`, `/top`, `/rank`, `/jogador`, `/partidas`, `/mapas`, `/dupla`, `/fato`, `/fila`, `/eusou` e `/ajuda`. Eles respondem com os mesmos textos do Telegram, convertidos para o Markdown do Discord, e os botões navegam do mesmo jeito. Ficam registrados em cada servidor em que a bot entra, então aparecem na hora.
+- **`/canal`** (só para quem pode gerenciar o servidor) escolhe o canal que recebe os clipes gravados pela BNF, a jogada da partida, o MVP da matilha, o clip da semana e os avisos do grupo.
+- **Vídeo:** o upload de bot no Discord tem limite de poucos MB, e os clipes têm 30–50 MB. Por isso o vídeo vai como link de `/clipe/<id>`, uma página do site com `og:video`, e o Discord mostra o player na conversa.
+- **`/eusou`** no Discord liga o id de lá ao steam64, em `bot.json` (`discord.links`), para o `/fila`.
+- **Para ligar:** crie o app em discord.com/developers, gere o token na aba Bot e convide com os escopos `bot` e `applications.commands` (permissões: enviar mensagens, inserir links, anexar arquivos e usar comandos). Ponha o token em `DATA_DIR/discord.token`, com permissão 0600. A bot liga em até 1 min, sem reiniciar. Ela não precisa de intent privilegiada: só usa a de servidores.
 
 ## Partidas com cheater
 
