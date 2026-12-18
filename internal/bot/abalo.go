@@ -35,6 +35,14 @@ func WithThread(ctx context.Context, id int64) context.Context {
 	return context.WithValue(ctx, threadKey{}, id)
 }
 
+// topicCtx põe no contexto o tópico de onde veio a mensagem, para a resposta sair nele.
+func topicCtx(ctx context.Context, m *Message) context.Context {
+	if m == nil || m.Chat.ID >= 0 || !m.IsTopic || m.ThreadID == 0 {
+		return ctx
+	}
+	return WithThread(ctx, m.ThreadID)
+}
+
 func threadOf(ctx context.Context) int64 {
 	id, _ := ctx.Value(threadKey{}).(int64)
 	return id

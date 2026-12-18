@@ -95,3 +95,21 @@ func TestPartyRule(t *testing.T) {
 		}
 	}
 }
+
+// Comando mandado na Central do Abalo responde lá, mesmo os que não citam a mensagem (/fila).
+func TestRespondeNoTopico(t *testing.T) {
+	ft := &fakeTelegram{}
+	b, _, _ := subBot(t, ft)
+	grupo := Chat{ID: -100, Type: "supergroup", Title: "Bad News Furs"}
+	b.handle(context.Background(), Update{Message: &Message{MessageID: 9, Chat: grupo, From: &User{ID: 7}, Text: "/fila", ThreadID: 86810, IsTopic: true}})
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if len(ft.sent) == 0 {
+		t.Fatal("não respondeu")
+	}
+	for _, m := range ft.sent {
+		if num(m["message_thread_id"]) != 86810 {
+			t.Fatalf("resposta fora do tópico: %v", m)
+		}
+	}
+}
