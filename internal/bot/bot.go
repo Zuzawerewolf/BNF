@@ -666,6 +666,10 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	if m == nil || (m.From != nil && m.From.IsBot) {
 		return
 	}
+	// Mensagem num tópico do fórum (a Central do Abalo): toda resposta sai no mesmo tópico.
+	// Sem isso, resposta que não cita a mensagem cai no tópico geral, e para quem mandou
+	// parece que a bot não respondeu.
+	ctx = topicCtx(ctx, m)
 	b.noteUser(m)
 	text := strings.TrimSpace(m.Text)
 	if text == "" && m.VideoFile() != nil {
@@ -862,6 +866,7 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	if q.Message == nil {
 		return
 	}
+	ctx = topicCtx(ctx, q.Message)
 	kind, arg, _ := strings.Cut(q.Data, ":")
 	if kind == "mk" || kind == "um" || kind == "nx" {
 		b.cheaterCallback(ctx, q, kind, arg)
