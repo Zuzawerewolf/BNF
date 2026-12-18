@@ -11,7 +11,7 @@ import (
 )
 
 // avatarPNG é o logo da BNF (a raposa lendo o Bad News) no formato de avatar: o logo inteiro
-// dentro do círculo, com fundo escuro.
+// dentro do círculo, sobre fundo preto (o rabo e as orelhas são brancos e somem no claro).
 //
 //go:embed avatar.png
 var avatarPNG []byte
