@@ -226,6 +226,7 @@ func run(log *slog.Logger, listen string) error {
 	var b *bot.Bot
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
 		tg := bot.NewTelegram(tok)
+		tg.Probe = true
 		if u := os.Getenv("TELEGRAM_BASE_URL"); u != "" {
 			tg.BaseURL = u
 		}

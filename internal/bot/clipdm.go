@@ -18,7 +18,7 @@ import (
 
 // SendVideoFile sobe um vídeo do disco (até 50 MB, o limite do Telegram para bot) com legenda
 // em HTML e devolve o file_id, para reenviar depois sem subir de novo.
-func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string, video io.Reader, caption string) (string, error) {
+func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string, video io.Reader, caption string, dims vidInfo) (string, error) {
 	pr, pw := io.Pipe()
 	w := multipart.NewWriter(pw)
 	go func() {
@@ -26,6 +26,7 @@ func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string,
 		w.WriteField("caption", caption)
 		w.WriteField("parse_mode", "HTML")
 		w.WriteField("supports_streaming", "true")
+		dims.put(func(k, v string) { w.WriteField(k, v) })
 		part, err := w.CreateFormFile("video", name)
 		if err == nil {
 			_, err = io.Copy(part, video)
@@ -92,12 +93,17 @@ func (b *Bot) SendClip(ctx context.Context, c subs.Clip) error {
 		return err
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err == nil && st.Size() > clipDMMax {
+	st, err := f.Stat()
+	if err == nil && st.Size() > clipDMMax {
 		return b.TG.Send(ctx, chat, caption, 0)
+	}
+	var dims vidInfo
+	if err == nil {
+		dims, _ = mp4Info(f, st.Size())
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	id, err := b.TG.SendVideoFile(ctx, chat, filepath.Base(c.File), f, caption)
+	id, err := b.TG.SendVideoFile(ctx, chat, filepath.Base(c.File), f, caption, dims)
 	if err != nil {
 		return err
 	}

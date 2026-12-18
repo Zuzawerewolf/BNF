@@ -18,6 +18,9 @@ type Telegram struct {
 	Token   string
 	BaseURL string
 	HTTP    *http.Client
+	// Probe lê o tamanho dos vídeos mandados por link (mp4info.go). O main liga; nos testes
+	// fica desligado, para não ir à rede.
+	Probe bool
 }
 
 func NewTelegram(token string) *Telegram {
@@ -238,9 +241,14 @@ func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int
 		err := t.call(ctx, method, p, &msg)
 		return msg.MessageID, err
 	}
+	var dims vidInfo
+	if o.Video != "" && t.Probe && len([]rune(o.Text)) <= captionMax {
+		dims = t.videoInfo(ctx, o.Video)
+	}
 	if o.VideoFile != "" && len([]rune(o.Text)) <= captionMax {
 		p := clone(base)
 		p["video"], p["caption"] = o.VideoFile, o.Text
+		dims.put(func(k, v string) { p[k] = v })
 		id, err := send("sendVideo", p)
 		var ae *APIError
 		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
@@ -251,6 +259,7 @@ func (t *Telegram) SendOut(ctx context.Context, chatID int64, o Out, replyTo int
 		p := clone(base)
 		p["video"], p["caption"] = o.Video, o.Text
 		p["supports_streaming"] = true
+		dims.put(func(k, v string) { p[k] = v })
 		id, err := send("sendVideo", p)
 		var ae *APIError
 		if err == nil || (errors.As(err, &ae) && ae.Code != 400) {
