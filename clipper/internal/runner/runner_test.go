@@ -23,6 +23,8 @@ const (
 )
 
 type site struct {
+	known    string // código cadastrado do Lobo; vazio usa um que nem é código
+	requests []bnfapi.Request
 	advanced [][3]string
 	broken   map[string]string
 	uploads  []bnfapi.Meta
@@ -30,9 +32,14 @@ type site struct {
 }
 
 func (s *site) Players(context.Context) (bnfapi.Players, error) {
+	known := s.known
+	if known == "" {
+		known = "CSGO-0"
+	}
 	return bnfapi.Players{
-		Players: []bnfapi.Player{{Steam64: lobo, Name: "Lobo", Auth: "AAAA-AAAAA-AAAA", Known: "CSGO-0"}, {Steam64: gata, Name: "Gata", Auth: "BBBB-BBBBB-BBBB", Known: "CSGO-x"}},
-		Pack:    []bnfapi.Player{{Steam64: lobo, Name: "Lobo"}, {Steam64: gata, Name: "Gata"}},
+		Requests: s.requests,
+		Players:  []bnfapi.Player{{Steam64: lobo, Name: "Lobo", Auth: "AAAA-AAAAA-AAAA", Known: known}, {Steam64: gata, Name: "Gata", Auth: "BBBB-BBBBB-BBBB", Known: "CSGO-x"}},
+		Pack:     []bnfapi.Player{{Steam64: lobo, Name: "Lobo"}, {Steam64: gata, Name: "Gata"}},
 	}, nil
 }
 func (s *site) Advance(_ context.Context, id, from, to string) error {
@@ -64,7 +71,7 @@ func (steam) Next(_ context.Context, id, auth, known string) (string, error) {
 		return "", steamapi.ErrAuth
 	}
 	switch known {
-	case "CSGO-0":
+	case "CSGO-0", "CSGO-sssss-sssss-sssss-sssss-sssss":
 		return codeA, nil
 	case codeA:
 		return codeB, nil
@@ -289,5 +296,58 @@ func TestRunnerGetsDemoDirectly(t *testing.T) {
 	}
 	if k := s.uploads[0].Key; !strings.HasPrefix(k, got[0]+":") && !strings.HasPrefix(k, got[1]+":") {
 		t.Fatalf("a chave do lance tinha que usar o código da partida: %s", k)
+	}
+}
+
+func TestRunnerQueuesSignupAndRequestsAndReports(t *testing.T) {
+	dir := t.TempDir()
+	st, err := OpenState(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const signup, old = "CSGO-sssss-sssss-sssss-sssss-sssss", "CSGO-ooooo-ooooo-ooooo-ooooo-ooooo"
+	s := &site{known: signup, requests: []bnfapi.Request{{Steam64: gata, Code: old}, {Steam64: "76561198999999999", Code: codeB}}}
+	var boards []bnfapi.Status
+	var got []string
+	get := func(_ context.Context, code, dst string) error {
+		got = append(got, code)
+		return os.WriteFile(dst, []byte("demo"), 0o644)
+	}
+	r := &Runner{Site: s, Steam: steam{}, Get: get, Studio: &studio{}, State: st, Work: dir, Parse: parse,
+		Report: func(_ context.Context, b bnfapi.Status) error { boards = append(boards, b); return nil }}
+	ctx := context.Background()
+	pack, err := r.Discover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// O pedido da Gata, a partida do cadastro do Lobo e as duas novas dele; o pedido de quem
+	// não é da matilha fica de fora.
+	var codes []string
+	for _, j := range st.Queue {
+		codes = append(codes, j.Code)
+	}
+	if strings.Join(codes, " ") != old+" "+signup+" "+codeA+" "+codeB {
+		t.Fatalf("fila: %v", codes)
+	}
+	r.Drain(ctx, pack)
+	if len(got) != 4 || st.Len() != 0 {
+		t.Fatalf("baixou %v, sobrou %d", got, st.Len())
+	}
+	if len(st.History) != 4 || st.History[0].Code != codeB || st.AvgSecs <= 0 && st.History[0].Clips > 0 {
+		t.Fatalf("histórico: %+v média %v", st.History, st.AvgSecs)
+	}
+	// Antes de cada partida o quadro sai com ela gravando e na frente.
+	var sawCurrent bool
+	for _, b := range boards {
+		if b.Current == signup && len(b.Queue) > 0 && b.Queue[0].Code == signup {
+			sawCurrent = true
+		}
+	}
+	if !sawCurrent {
+		t.Fatalf("quadro sem a partida gravando: %+v", boards)
+	}
+	// Já feita, não entra de novo.
+	if _, err := r.Discover(ctx); err != nil || st.Len() != 0 {
+		t.Fatalf("voltou para a fila: %d %v", st.Len(), err)
 	}
 }

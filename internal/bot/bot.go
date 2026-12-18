@@ -38,6 +38,8 @@ type Bot struct {
 	Log       *slog.Logger
 	// Subs guarda os clipes mandados à mão. Sem ele o envio fica desligado.
 	Subs *subs.Store
+	// Board é o quadro do gravador: a fila e os pedidos de partida (/fila, /gravar).
+	Board *clipper.Board
 	// OnSubs é chamado quando um clipe manual entra, muda ou sai, para o site se refazer.
 	OnSubs func()
 	// Admins podem mexer em qualquer clipe e trocar vínculos do /eusou.
@@ -170,6 +172,8 @@ var commands = []Command{
 	{"eusou", "Dizer quem você é na matilha: /eusou nick"},
 	{"matilha", "Entrar na matilha: /matilha link-da-steam"},
 	{"configurar", "Ligar os clipes automáticos das suas partidas (no privado)"},
+	{"fila", "Seus clipes automáticos: fila, tempo e últimos clipes"},
+	{"gravar", "Pedir o clipe de uma partida: /gravar CSGO-..."},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -704,7 +708,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.cheaterCmd(ctx, m, arg)
 		return
 	}
-	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == "demos" || arg == "configurar" || arg == owStart) {
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == "demos" || arg == "configurar" || arg == "fila" || arg == owStart) {
 		cmd, arg = arg, ""
 	}
 	b.mu.Lock()
@@ -737,6 +741,12 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	case "configurar", "configura", "cadastrar":
 		b.cmdConfigurar(ctx, m, v)
+		return
+	case "fila", "meusclipes":
+		b.cmdFila(ctx, m, v)
+		return
+	case "gravar":
+		b.cmdGravar(ctx, m, arg, v)
 		return
 	case "matilha", "entrar":
 		b.cmdMatilha(ctx, m, arg, v)

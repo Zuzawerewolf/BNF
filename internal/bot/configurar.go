@@ -124,9 +124,17 @@ func (b *Bot) setupText(ctx context.Context, m *Message, v *stats.View) bool {
 		b.setups[m.From.ID] = setup{auth: auth, until: time.Now().Add(setupTTL)}
 		b.mu.Unlock()
 		b.send(ctx, m.Chat.ID, setupAskShare, 0)
+	case !pending && b.Board != nil && b.hasCodes(steam):
+		// Já está ligado e colou um código de partida: é pedido de partida.
+		b.requestMatch(ctx, m, steam, share)
 	default:
 		b.startSetup(m.From.ID)
 		b.send(ctx, m.Chat.ID, "Apaguei sua mensagem. Esse é o código da partida; antes dele preciso do <b>código de autenticação</b> (<code>AAAA-AAAAA-AAAA</code>), da mesma <a href=\""+steamCodesURL+"\">página da Steam</a>. Cola ele aqui e depois o da partida de novo.", 0)
 	}
 	return true
+}
+
+func (b *Bot) hasCodes(steam string) bool {
+	c, ok := b.Codes.Get(steam)
+	return ok && c.Broken == ""
 }

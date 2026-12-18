@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/Zuzawerewolf/BNF/clipper/internal/bnfapi"
 )
 
 // Job é uma partida esperando gravação.
@@ -25,6 +27,10 @@ type State struct {
 	Queue []Job                `json:"queue"`
 	Done  map[string]time.Time `json:"done"`  // código -> quando terminou (gravou ou desistiu)
 	Clips map[string]string    `json:"clips"` // chave do lance -> link no site
+	// History são as últimas partidas feitas, para o /fila da bot; AvgSecs é quanto uma
+	// partida leva em média (baixar, gravar e mandar).
+	History []bnfapi.DoneJob `json:"history,omitempty"`
+	AvgSecs float64          `json:"avg_secs,omitempty"`
 
 	path string
 	mu   sync.Mutex
@@ -178,4 +184,46 @@ func (s *State) Len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.Queue)
+}
+
+// historyMax é quantas partidas feitas o quadro mostra.
+const historyMax = 40
+
+// Note anota uma partida terminada no histórico e, se gravou, entra na média de tempo.
+func (s *State) Note(code, steam64 string, clips int, failed bool, took time.Duration, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.History = append([]bnfapi.DoneJob{{Code: code, Steam64: steam64, At: now, Clips: clips, Failed: failed}}, s.History...)
+	if len(s.History) > historyMax {
+		s.History = s.History[:historyMax]
+	}
+	if !failed && clips > 0 && took > 0 {
+		secs := took.Seconds()
+		if s.AvgSecs <= 0 {
+			s.AvgSecs = secs
+		} else {
+			s.AvgSecs = 0.7*s.AvgSecs + 0.3*secs
+		}
+	}
+	return s.save()
+}
+
+// Board monta o quadro para o site.
+func (s *State) Board(current, busy string) bnfapi.Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := bnfapi.Status{Busy: busy, AvgSecs: s.AvgSecs, Current: current, Queue: []bnfapi.QueueJob{}, History: append([]bnfapi.DoneJob{}, s.History...)}
+	if current != "" {
+		for _, j := range s.Queue {
+			if j.Code == current {
+				st.Queue = append(st.Queue, bnfapi.QueueJob{Code: j.Code, Steam64: j.Steam64, Found: j.Found, Tries: j.Tries, LastErr: j.LastErr})
+			}
+		}
+	}
+	for _, j := range s.Queue {
+		if j.Code != current {
+			st.Queue = append(st.Queue, bnfapi.QueueJob{Code: j.Code, Steam64: j.Steam64, Found: j.Found, Tries: j.Tries, LastErr: j.LastErr})
+		}
+	}
+	return st
 }

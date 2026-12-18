@@ -23,8 +23,41 @@ type Player struct {
 }
 
 type Players struct {
-	Players []Player `json:"players"`
-	Pack    []Player `json:"pack"`
+	Players  []Player  `json:"players"`
+	Pack     []Player  `json:"pack"`
+	Requests []Request `json:"requests"`
+}
+
+// Request é uma partida que alguém pediu pela bot (/gravar).
+type Request struct {
+	Steam64 string `json:"steam64"`
+	Code    string `json:"code"`
+}
+
+// Status é o quadro do gravador que vai para o site (o mesmo formato do clipper.Status de lá):
+// a fila, as últimas feitas e a média por partida, para o /fila da bot.
+type Status struct {
+	Busy    string     `json:"busy,omitempty"`
+	AvgSecs float64    `json:"avg_secs,omitempty"`
+	Current string     `json:"current,omitempty"`
+	Queue   []QueueJob `json:"queue"`
+	History []DoneJob  `json:"history"`
+}
+
+type QueueJob struct {
+	Code    string    `json:"code"`
+	Steam64 string    `json:"steam64"`
+	Found   time.Time `json:"found"`
+	Tries   int       `json:"tries,omitempty"`
+	LastErr string    `json:"last_err,omitempty"`
+}
+
+type DoneJob struct {
+	Code    string    `json:"code"`
+	Steam64 string    `json:"steam64"`
+	At      time.Time `json:"at"`
+	Clips   int       `json:"clips"`
+	Failed  bool      `json:"failed,omitempty"`
 }
 
 // Meta acompanha o vídeo no envio (o mesmo formato do web.ClipMeta do site).
@@ -106,6 +139,11 @@ func (c *Client) Players(ctx context.Context) (Players, error) {
 // Advance anota que a partida "to" (a seguinte a "from") já foi tratada.
 func (c *Client) Advance(ctx context.Context, steam64, from, to string) error {
 	return c.post(ctx, "/api/clipper/advance", map[string]string{"steam64": steam64, "from": from, "to": to}, nil)
+}
+
+// Status manda o quadro do gravador.
+func (c *Client) Status(ctx context.Context, st Status) error {
+	return c.post(ctx, "/api/clipper/status", st, nil)
 }
 
 // Broken avisa que a Steam recusou o código de alguém; o site para de mandar esse código.

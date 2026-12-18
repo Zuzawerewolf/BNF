@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
@@ -116,5 +117,52 @@ func TestConfigurarPedeUmCodigoDeCadaVez(t *testing.T) {
 	codes.Delete(fake.ID(3))
 	if got := say("meus códigos: " + code + " e " + auth); !strings.Contains(got, "Fechado") {
 		t.Fatalf("juntos: %q", got)
+	}
+}
+
+func TestFilaEGravar(t *testing.T) {
+	ft := &fakeTelegram{}
+	b, _, _ := subBot(t, ft)
+	codes, err := clipper.Open(filepath.Join(t.TempDir(), "demos.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Codes = codes
+	b.Board = clipper.OpenBoard(t.TempDir())
+	ctx := context.Background()
+	say := func(text string) string {
+		before := len(ft.sentTo(7))
+		b.handle(ctx, Update{Message: &Message{MessageID: 50, Chat: Chat{ID: 7, Type: "private"}, From: &User{ID: 7}, Text: text}})
+		got := ft.sentTo(7)
+		if len(got) == before {
+			t.Fatalf("%q: sem resposta", text)
+		}
+		return got[len(got)-1]
+	}
+	const code = "CSGO-abcde-fhijk-mnopq-rstuv-wxyz2"
+	say("/eusou " + b.view.ByID[fake.ID(3)].Name)
+	me := fake.ID(3)
+
+	if got := say("/gravar"); !strings.Contains(got, "/gravar CSGO-") {
+		t.Fatalf("sem código: %q", got)
+	}
+	if got := say("/gravar " + code); !strings.Contains(got, "Anotei") {
+		t.Fatalf("pedido: %q", got)
+	}
+	if got := say("/fila"); !strings.Contains(got, "pedida") || !strings.Contains(got, "/configurar") {
+		t.Fatalf("fila com pedido: %q", got)
+	}
+	// O gravador pegou: aparece com a posição e o tempo.
+	b.Board.SetStatus(clipper.Status{At: time.Now(), AvgSecs: 300, Current: "CSGO-other",
+		Queue:   []clipper.QueueJob{{Code: "CSGO-other"}, {Code: code, Steam64: me}},
+		History: []clipper.DoneJob{{Code: "CSGO-velha", Steam64: me, At: time.Now(), Clips: 1}}})
+	got := say("/fila")
+	if !strings.Contains(got, "2ª da fila") || !strings.Contains(got, "uns 8 minutos") || !strings.Contains(got, "1 clipe") || strings.Contains(got, "pedida") {
+		t.Fatalf("fila: %q", got)
+	}
+	// Com o automático ligado, colar um código de partida é pedido.
+	codes.Set(me, "ABCD-EFGH2-JKLM", code, 7, time.Now())
+	if got := say("CSGO-abcde-fhijk-mnopq-rstuv-wxyz3"); !strings.Contains(got, "Anotei") {
+		t.Fatalf("código colado: %q", got)
 	}
 }
