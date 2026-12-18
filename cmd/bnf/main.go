@@ -245,6 +245,8 @@ func run(log *slog.Logger, listen string) error {
 			if err := b.SendClip(context.Background(), c); err != nil {
 				log.Warn("clipe do gravador não chegou no privado", "id", c.ID, "err", err)
 			}
+			b.ReviewClip(context.Background(), c)
+			b.PostFeature(context.Background(), c)
 		}
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {

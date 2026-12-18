@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,9 @@ func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string,
 	w := multipart.NewWriter(pw)
 	go func() {
 		w.WriteField("chat_id", strconv.FormatInt(chatID, 10))
+		if th := threadOf(ctx); th != 0 && chatID < 0 {
+			w.WriteField("message_thread_id", strconv.FormatInt(th, 10))
+		}
 		w.WriteField("caption", caption)
 		w.WriteField("parse_mode", "HTML")
 		w.WriteField("supports_streaming", "true")
@@ -76,7 +80,7 @@ const clipDMMax = 50 << 20
 
 // SendClip manda o clipe do gravador da BNF no privado de quem fez o lance, se a pessoa se
 // ligou à bot pelo /eusou. Vídeo grande demais vai só com o link do site. Guarda o file_id no
-// clipe, para o /clips da bot reenviar sem subir de novo.
+// clipe, para os outros envios (revisão, Central) e o /clips não subirem de novo.
 func (b *Bot) SendClip(ctx context.Context, c subs.Clip) error {
 	if b.TG == nil || b.Subs == nil || !c.Video() {
 		return nil
@@ -85,9 +89,27 @@ func (b *Bot) SendClip(ctx context.Context, c subs.Clip) error {
 	if !ok {
 		return nil
 	}
-	link := strings.TrimRight(b.Site, "/") + "/clips#m-" + c.ID
 	caption := "🎬 <b>Clipe novo da sua partida</b>\n" + html.EscapeString(c.Title) +
-		"\n\nFeito pelo gravador da BNF, direto da demo. Também está no <a href=\"" + link + "\">site</a>."
+		"\n\nFeito pelo gravador da BNF, direto da demo. Também está no <a href=\"" + b.clipLink(c) + "\">site</a>."
+	return b.sendClipVideo(ctx, chat, c, caption)
+}
+
+func (b *Bot) clipLink(c subs.Clip) string {
+	return strings.TrimRight(b.Site, "/") + "/clips#m-" + c.ID
+}
+
+// sendClipVideo manda o vídeo do clipe com a legenda no chat (no tópico do contexto, se for
+// grupo). Reusa o file_id guardado; sem ele, sobe o arquivo com largura e altura e guarda o
+// file_id. Vídeo acima do limite do Telegram vai só com a legenda (que tem o link).
+func (b *Bot) sendClipVideo(ctx context.Context, chat int64, c subs.Clip, caption string) error {
+	if cur, ok := b.Subs.Get(c.ID); ok {
+		c = cur
+	}
+	if c.TGFile != "" {
+		if _, err := b.TG.SendOut(ctx, chat, Out{Text: caption, VideoFile: c.TGFile}, 0); err == nil {
+			return nil
+		}
+	}
 	f, _, err := b.Subs.OpenVideo(c.File)
 	if err != nil {
 		return err
@@ -111,4 +133,87 @@ func (b *Bot) SendClip(ctx context.Context, c subs.Clip) error {
 		b.Subs.Update(c.ID, func(x *subs.Clip) { x.TGFile = id })
 	}
 	return nil
+}
+
+// featureLines são as linhas de jogada da partida e de MVP da matilha do clipe, no estilo
+// das transmissões de campeonato: o selo, quem, e os números.
+func (b *Bot) featureLines(c subs.Clip) []string {
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	who := "alguém da matilha"
+	if v != nil && v.ByID[c.SteamID] != nil && v.ByID[c.SteamID].Name != "" {
+		who = v.ByID[c.SteamID].Name
+	}
+	var out []string
+	for _, f := range c.Feature {
+		switch f {
+		case "jogada":
+			out = append(out, "🏆 <b>JOGADA DA PARTIDA</b>\n<b>"+html.EscapeString(who)+"</b> · "+html.EscapeString(c.Title))
+		case "mvp":
+			line := "⭐ <b>MVP DA MATILHA</b>\n<b>" + html.EscapeString(who) + "</b>"
+			if c.Stats != "" {
+				line += " · " + html.EscapeString(c.Stats)
+			}
+			if !slices.Contains(c.Feature, "jogada") {
+				line += "\nMelhor lance: " + html.EscapeString(c.Title)
+			}
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// PostFeature posta na Central do Abalo o clipe que é a jogada da partida ou o melhor lance
+// do MVP da matilha, marcado como beta. Sem tópico da Central escolhido, não posta.
+func (b *Bot) PostFeature(ctx context.Context, c subs.Clip) {
+	if b.TG == nil || b.Subs == nil || !c.Video() || len(c.Feature) == 0 {
+		return
+	}
+	b.mu.Lock()
+	a := b.state.Abalo
+	b.mu.Unlock()
+	if a == nil {
+		return
+	}
+	lines := b.featureLines(c)
+	if len(lines) == 0 {
+		return
+	}
+	when := ""
+	if !c.PlayedAt.IsZero() {
+		when = " · " + c.PlayedAt.In(brt).Format("02/01 15:04")
+	}
+	caption := "🧪 <b>BETA</b> · gravador automático da BNF\n\n" + strings.Join(lines, "\n\n") +
+		"\n\n🗺️ " + html.EscapeString(c.Map) + when +
+		"\n\nDireto da demo, sem ninguém editar, e ainda em teste: fala aqui o que achou. <a href=\"" + b.clipLink(c) + "\">No site</a>."
+	if err := b.sendClipVideo(WithThread(ctx, a.Thread), a.Chat, c, caption); err != nil {
+		b.Log.Warn("clipe destaque não foi para a Central", "id", c.ID, "err", err)
+	}
+}
+
+// ReviewClip manda todo clipe do gravador também no privado dos admins, para conferir
+// enquanto o gravador está em teste. Quem fez o lance já recebe pelo SendClip.
+func (b *Bot) ReviewClip(ctx context.Context, c subs.Clip) {
+	if b.TG == nil || b.Subs == nil || !c.Video() {
+		return
+	}
+	owner, _ := b.PrivateChat(c.SteamID)
+	caption := "🔎 <b>Revisão do gravador</b>\n" + html.EscapeString(c.Title)
+	if lines := b.featureLines(c); len(lines) > 0 {
+		caption += "\n\n" + strings.Join(lines, "\n\n") + "\n(vai para a Central do Abalo)"
+	}
+	caption += "\n\n<a href=\"" + b.clipLink(c) + "\">No site</a>"
+	ids := make([]int64, 0, len(b.Admins))
+	for id, ok := range b.Admins {
+		if ok && id > 0 && id != owner {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if err := b.sendClipVideo(ctx, id, c, caption); err != nil {
+			b.Log.Warn("clipe não foi para a revisão", "id", c.ID, "admin", id, "err", err)
+		}
+	}
 }

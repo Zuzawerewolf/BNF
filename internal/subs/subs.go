@@ -80,6 +80,10 @@ type Clip struct {
 	// Map e PlayedAt vêm da demo, no clipe do gravador.
 	Map      string    `json:"map,omitempty"`
 	PlayedAt time.Time `json:"played_at,omitzero"`
+	// Feature marca o clipe do gravador que é a jogada da partida ("jogada") ou o melhor
+	// lance do MVP da matilha ("mvp"), e Stats é a linha de números do MVP.
+	Feature []string `json:"feature,omitempty"`
+	Stats   string   `json:"stats,omitempty"`
 }
 
 // Auto diz se o clipe foi gravado pelo gravador da BNF.

@@ -11,8 +11,8 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 )
 
-// O /fila mostra, para quem pergunta, as partidas dele na fila do gravador com o tempo
-// estimado, as últimas feitas e os últimos clipes. O /gravar pede uma partida antiga pelo
+// O /fila mostra a fila inteira do gravador, de todo mundo, com o tempo estimado (as partidas
+// de quem pergunta ficam marcadas), e as últimas feitas e os últimos clipes de quem pergunta. O /gravar pede uma partida antiga pelo
 // código dela.
 
 // boardStale é quanto tempo sem notícia do gravador até a bot avisar que ele pode estar fora.
@@ -36,8 +36,10 @@ func minutes(d time.Duration) string {
 // queueText monta o /fila de uma pessoa.
 func (b *Bot) queueText(steam string, v *stats.View, now time.Time) string {
 	var sb strings.Builder
-	sb.WriteString("🎬 <b>Seus clipes automáticos</b>\n")
-	if b.Codes != nil {
+	sb.WriteString("🎬 <b>Fila do gravador</b>\n")
+	if steam == "" {
+		sb.WriteString("Pra ver os seus e ligar o automático: <code>/eusou seu nick</code>.\n")
+	} else if b.Codes != nil {
 		if c, ok := b.Codes.Get(steam); !ok {
 			sb.WriteString("Você ainda não ligou: manda /configurar.\n")
 		} else if c.Broken != "" {
@@ -58,19 +60,27 @@ func (b *Bot) queueText(steam string, v *stats.View, now time.Time) string {
 		sb.WriteString("\n🟢 Gravador livre.\n")
 	}
 
+	// A fila inteira, de todo mundo, na ordem; as partidas de quem perguntou ficam marcadas.
+	who := func(id string) string {
+		if v != nil && v.ByID[id] != nil && v.ByID[id].Name != "" {
+			return v.ByID[id].Name
+		}
+		return "alguém da matilha"
+	}
 	var mine []string
 	for i, j := range st.Queue {
-		if j.Steam64 != steam {
-			continue
-		}
 		_, eta, _ := st.Wait(j.Code)
 		where := fmt.Sprintf("%dª da fila", i+1)
 		if i == 0 && st.Current == j.Code {
 			where = "gravando agora"
 		}
-		line := fmt.Sprintf("• Partida %s: %s, pronta em %s", short(j.Code), where, minutes(eta))
+		owner := esc(who(j.Steam64))
+		if j.Steam64 == steam {
+			owner = "<b>sua</b>"
+		}
+		line := fmt.Sprintf("• Partida %s (%s): %s, pronta em %s", short(j.Code), owner, where, minutes(eta))
 		if st.Busy != "" {
-			line = fmt.Sprintf("• Partida %s: %s, esperando a máquina", short(j.Code), where)
+			line = fmt.Sprintf("• Partida %s (%s): %s, esperando a máquina", short(j.Code), owner, where)
 		}
 		if j.Tries > 0 {
 			line += fmt.Sprintf(" (tentativa %d)", j.Tries+1)
@@ -78,19 +88,21 @@ func (b *Bot) queueText(steam string, v *stats.View, now time.Time) string {
 		mine = append(mine, line)
 	}
 	for _, r := range b.Board.Requests() {
+		owner := esc(who(r.Steam64))
 		if r.Steam64 == steam {
-			mine = append(mine, fmt.Sprintf("• Partida %s: pedida, entra na fila em até 2 minutos", short(r.Code)))
+			owner = "<b>sua</b>"
 		}
+		mine = append(mine, fmt.Sprintf("• Partida %s (%s): pedida, entra na fila em até 2 minutos", short(r.Code), owner))
 	}
 	if len(mine) > 0 {
-		sb.WriteString("\n<b>Na fila</b>\n" + strings.Join(mine, "\n") + "\n")
+		sb.WriteString(fmt.Sprintf("\n<b>Na fila (%d)</b>\n", len(mine)) + strings.Join(mine, "\n") + "\n")
 	} else if ok {
-		sb.WriteString(fmt.Sprintf("\nNenhuma partida sua na fila (%d na fila no total).\n", len(st.Queue)))
+		sb.WriteString("\nA fila está vazia.\n")
 	}
 
 	var done []string
 	for _, j := range st.History {
-		if j.Steam64 != steam || len(done) >= 5 {
+		if steam == "" || j.Steam64 != steam || len(done) >= 5 {
 			continue
 		}
 		what := fmt.Sprintf("%d %s", j.Clips, map[bool]string{true: "clipe", false: "clipes"}[j.Clips == 1])
@@ -109,7 +121,7 @@ func (b *Bot) queueText(steam string, v *stats.View, now time.Time) string {
 	if b.Subs != nil {
 		var clips []string
 		for _, c := range b.Subs.List() {
-			if !c.Auto() || c.SteamID != steam || len(clips) >= 5 {
+			if steam == "" || !c.Auto() || c.SteamID != steam || len(clips) >= 5 {
 				continue
 			}
 			link := strings.TrimRight(b.Site, "/") + "/clips#m-" + c.ID
@@ -128,11 +140,8 @@ func (b *Bot) cmdFila(ctx context.Context, m *Message, v *stats.View) {
 		b.send(ctx, m.Chat.ID, "O gravador de clipes ainda não está ligado.", 0)
 		return
 	}
+	// Sem /eusou ainda mostra a fila de todo mundo; só os dados pessoais ficam de fora.
 	steam := b.linkedSteam(m.From, v)
-	if steam == "" {
-		b.send(ctx, m.Chat.ID, "Primeiro preciso saber quem você é na matilha: manda <code>/eusou seu nick</code>.", 0)
-		return
-	}
 	b.send(ctx, m.Chat.ID, b.queueText(steam, v, time.Now()), 0)
 }
 

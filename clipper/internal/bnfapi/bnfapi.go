@@ -69,6 +69,10 @@ type Meta struct {
 	PlayedAt time.Time `json:"played_at,omitzero"`
 	// Replace troca o vídeo do lance que já está no site.
 	Replace bool `json:"replace,omitempty"`
+	// Feature marca a jogada da partida ("jogada") e o melhor lance do MVP da matilha
+	// ("mvp"); Stats é a linha de números do MVP. A bot posta esses na Central do Abalo.
+	Feature []string `json:"feature,omitempty"`
+	Stats   string   `json:"stats,omitempty"`
 }
 
 type Client struct {

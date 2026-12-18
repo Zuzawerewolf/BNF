@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,10 @@ func TestRunnerEndToEnd(t *testing.T) {
 	up := s.uploads[0]
 	if up.Key != "3001:"+lobo+":r3:1000" || up.Map != "de_mirage" || up.Title == "" || up.PlayedAt.Unix() != 1734400000 {
 		t.Fatalf("%+v", up)
+	}
+	// O único lance é a jogada da partida e o do MVP da matilha, com a linha de números.
+	if !slices.Equal(up.Feature, []string{"jogada", "mvp"}) || up.Stats == "" {
+		t.Fatalf("destaque: %+v", up)
 	}
 
 	// A mesma partida de novo não entra (já feita), mesmo depois de reabrir o estado.
