@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/Zuzawerewolf/BNF/internal/stats"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
+	"github.com/Zuzawerewolf/BNF/internal/web"
 )
 
 // O Discord é a segunda casa da bot: os comandos com / respondem com os mesmos textos do
@@ -94,7 +96,9 @@ func (b *Bot) RunDiscord(ctx context.Context) {
 	b.Log.Info("discord: conectada", "bot", s.State.User.Username)
 	b.mu.Lock()
 	b.dc = &discordConn{s: s}
+	b.dcCtx = ctx
 	b.mu.Unlock()
+	go b.discordBackfill(ctx)
 	<-ctx.Done()
 	b.mu.Lock()
 	b.dc = nil
@@ -154,6 +158,7 @@ func (b *Bot) discordCommand(cmd, arg, user, channel string, v *stats.View) Out 
 		b.discordState().Channel = channel
 		b.saveState()
 		b.mu.Unlock()
+		go b.discordBackfill(b.discordCtx())
 		return Out{Text: "Pronto. Os clipes gravados pela BNF e os avisos da matilha vão sair neste canal."}
 	}
 	if v == nil {
@@ -277,7 +282,7 @@ func (b *Bot) discordMessage(o Out) *discordgo.MessageSend {
 	m := &discordgo.MessageSend{AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}}
 	video := b.discordVideo(o.Video)
 	if text := strings.TrimSpace(discordMarkdown(o.Text)); text != "" {
-		e := &discordgo.MessageEmbed{Description: cut(text, 4000), Color: discordColor}
+		e := &discordgo.MessageEmbed{Description: cut(text, 4000), Color: discordColor, Footer: b.discordFooter("Bad News Furs · números do Leetify")}
 		if o.Photo != "" && video == "" && strings.HasPrefix(o.Photo, "http") {
 			e.Image = &discordgo.MessageEmbedImage{URL: o.Photo}
 		}
@@ -412,19 +417,7 @@ func discordMarkdown(s string) string {
 // DiscordPost manda no canal do Discord (o escolhido com /canal). Sem conexão ou sem canal,
 // não faz nada.
 func (b *Bot) DiscordPost(ctx context.Context, o Out) {
-	b.mu.Lock()
-	dc := b.dc
-	ch := ""
-	if b.state.Discord != nil {
-		ch = b.state.Discord.Channel
-	}
-	b.mu.Unlock()
-	if dc == nil || ch == "" {
-		return
-	}
-	if _, err := dc.s.ChannelMessageSendComplex(ch, b.discordMessage(o), discordgo.WithContext(ctx)); err != nil {
-		b.Log.Warn("discord: aviso não saiu", "err", err)
-	}
+	b.discordSend(ctx, b.discordMessage(o))
 }
 
 // DiscordClip posta no canal do Discord o clipe que o gravador da BNF acabou de mandar, com a
@@ -433,17 +426,122 @@ func (b *Bot) DiscordClip(ctx context.Context, c subs.Clip) {
 	if !c.Video() {
 		return
 	}
-	lines := b.featureLines(c)
-	if len(lines) == 0 {
-		lines = []string{"🎬 <b>" + esc(b.clipWho(c)) + "</b> · " + esc(c.Title)}
+	b.discordSend(ctx, b.discordClipMessage(c))
+}
+
+// discordClipMessage é o cartão do clipe no jeito do Discord: quem fez (nome, foto e link da
+// ficha), o lance como título clicável, os destaques, o mapa e a data, e o link da página do
+// clipe no conteúdo, que o Discord mostra com player.
+func (b *Bot) discordClipMessage(c subs.Clip) *discordgo.MessageSend {
+	b.mu.Lock()
+	v := b.view
+	b.mu.Unlock()
+	page := b.Site + "/clipe/" + c.ID
+	e := &discordgo.MessageEmbed{Title: cut(cmp.Or(c.Title, "Clipe da matilha"), 256), URL: page, Color: discordColor,
+		Footer: b.discordFooter("Gravado pela BNF, direto pelo nosso bot oficial · beta")}
+	author := &discordgo.MessageEmbedAuthor{Name: b.clipWho(c)}
+	var p *stats.Player
+	if v != nil {
+		p = v.ByID[c.SteamID]
 	}
-	text := strings.Join(lines, "\n\n")
+	if p != nil {
+		author.IconURL, author.URL = p.AvatarFull, b.Site+"/player/"+p.ID
+	}
+	e.Author = author
+	if lines := b.featureLines(c); len(lines) > 0 {
+		e.Description = cut(discordMarkdown(strings.Join(lines, "\n\n")), 4000)
+	}
 	if c.Map != "" {
-		text += "\n\n🗺️ " + esc(c.Map)
-		if !c.PlayedAt.IsZero() {
-			text += " · " + c.PlayedAt.In(brt).Format("02/01 15:04")
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Mapa", Value: web.MapName(c.Map), Inline: true})
+	}
+	at := c.CreatedAt
+	if !c.PlayedAt.IsZero() {
+		at = c.PlayedAt
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Partida", Value: at.In(brt).Format("02/01 15:04"), Inline: true})
+	}
+	if !at.IsZero() {
+		e.Timestamp = at.UTC().Format(time.RFC3339)
+	}
+	kb := Keyboard{{{Text: "Ver no site", URL: page}}}
+	if p != nil {
+		kb[0] = append(kb[0], Button{Text: "Ficha de " + clipName(v, p.ID), Data: "p:" + p.ID})
+	}
+	kb[0] = append(kb[0], Button{Text: "Mais clipes", Data: "c:clips"})
+	return &discordgo.MessageSend{Content: page, Embeds: []*discordgo.MessageEmbed{e}, Components: discordRows(kb),
+		AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}}
+}
+
+func (b *Bot) discordFooter(text string) *discordgo.MessageEmbedFooter {
+	return &discordgo.MessageEmbedFooter{Text: text, IconURL: b.Site + "/s/apple-touch-icon.png?v=azul"}
+}
+
+// discordSend manda uma mensagem pronta no canal escolhido com /canal.
+func (b *Bot) discordSend(ctx context.Context, m *discordgo.MessageSend) bool {
+	b.mu.Lock()
+	dc := b.dc
+	ch := ""
+	if b.state.Discord != nil {
+		ch = b.state.Discord.Channel
+	}
+	b.mu.Unlock()
+	if dc == nil || ch == "" {
+		return false
+	}
+	if _, err := dc.s.ChannelMessageSendComplex(ch, m, discordgo.WithContext(ctx)); err != nil {
+		b.Log.Warn("discord: mensagem não saiu", "err", err)
+		return false
+	}
+	return true
+}
+
+// discordCtx é o contexto da conexão com o Discord (para o que roda depois de um comando).
+func (b *Bot) discordCtx() context.Context {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.dcCtx != nil {
+		return b.dcCtx
+	}
+	return context.Background()
+}
+
+// backfillClips é quantos clipes do gravador a leva de estreia do canal reposta.
+const backfillClips = 5
+
+// discordBackfill manda a estreia no canal, uma vez: as boas-vindas com o menu, os últimos
+// clipes gravados pela BNF (do mais velho para o mais novo) e o clip da semana.
+func (b *Bot) discordBackfill(ctx context.Context) {
+	b.mu.Lock()
+	ds := b.state.Discord
+	ready := b.dc != nil && ds != nil && ds.Channel != "" && !ds.Backfill
+	if ready {
+		ds.Backfill = true
+		b.saveState()
+	}
+	v := b.view
+	b.mu.Unlock()
+	if !ready {
+		return
+	}
+	b.Log.Info("discord: mandando a estreia no canal")
+	b.discordSend(ctx, b.discordMessage(Out{Text: "<b>A Bad News Furs chegou no Discord</b>\nOs clipes gravados pela BNF, a jogada da partida, o MVP da matilha, o clip da semana e os avisos da matilha saem aqui, como no Telegram. Os comandos com / funcionam em qualquer canal: começa pelo /menu.\n\nOs últimos clipes do gravador:",
+		KB: b.discordMenuKB()}))
+	if b.Subs != nil {
+		var auto []subs.Clip
+		for _, c := range b.Subs.List() {
+			if c.Auto() && c.Video() {
+				auto = append(auto, c)
+			}
+		}
+		slices.SortFunc(auto, func(x, y subs.Clip) int { return x.CreatedAt.Compare(y.CreatedAt) })
+		for _, c := range auto[max(0, len(auto)-backfillClips):] {
+			if !sleep(ctx, 2*time.Second) {
+				return
+			}
+			b.discordSend(ctx, b.discordClipMessage(c))
 		}
 	}
-	text += "\n<i>Gravado pela BNF, direto pelo nosso bot oficial (beta)</i>"
-	b.DiscordPost(ctx, Out{Text: text, Video: b.Site + c.Path()})
+	if v != nil && v.Week != nil && v.Week.Clip.ID != "" {
+		sleep(ctx, 2*time.Second)
+		b.DiscordPost(ctx, b.Answer("clip", "", Chat{}, v))
+	}
 }

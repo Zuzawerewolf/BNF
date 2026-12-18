@@ -11,6 +11,7 @@ import (
 	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/fake"
 	"github.com/Zuzawerewolf/BNF/internal/stats"
+	"github.com/Zuzawerewolf/BNF/internal/subs"
 )
 
 func TestDiscordMarkdown(t *testing.T) {
@@ -101,5 +102,32 @@ func TestDiscordCommands(t *testing.T) {
 	}
 	if !strings.Contains(b.discordHelp(), "/canal") {
 		t.Fatal("ajuda sem /canal")
+	}
+}
+
+// O clipe do gravador vira o cartão do Discord: quem fez com foto e ficha, o lance como
+// título clicável, os destaques, mapa e data, e a página do clipe (com player) no conteúdo.
+func TestDiscordClipCard(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	v := stats.Build(fake.New(t0).Snapshot(t0), t0)
+	p := v.Players[0]
+	b := &Bot{Site: "https://bnf.test", Log: slog.New(slog.DiscardHandler), state: NewState()}
+	b.view = v
+	c := subs.Clip{ID: "abc123", File: "abc123.mp4", SteamID: p.ID, Title: "Inferno AK-47 3K", Map: "de_inferno",
+		PlayedAt: t0, Source: subs.SourceBNF, Feature: []string{"jogada"}}
+	m := b.discordClipMessage(c)
+	if m.Content != "https://bnf.test/clipe/abc123" {
+		t.Fatalf("conteúdo %q", m.Content)
+	}
+	e := m.Embeds[0]
+	if e.Title != "Inferno AK-47 3K" || e.URL != m.Content || e.Author == nil || e.Author.Name != p.Name || e.Author.URL != "https://bnf.test/player/"+p.ID {
+		t.Fatalf("cartão %+v autor %+v", e, e.Author)
+	}
+	if !strings.Contains(e.Description, "JOGADA DA PARTIDA") || len(e.Fields) != 2 || e.Fields[0].Value != "Inferno" || e.Timestamp == "" {
+		t.Fatalf("destaques %q campos %+v", e.Description, e.Fields)
+	}
+	row := m.Components[0].(discordgo.ActionsRow).Components
+	if len(row) != 3 || row[1].(discordgo.Button).CustomID != "p:"+p.ID || row[2].(discordgo.Button).CustomID != "c:clips" {
+		t.Fatalf("botões %+v", row)
 	}
 }

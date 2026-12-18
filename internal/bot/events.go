@@ -54,6 +54,9 @@ type DiscordState struct {
 	Channel string `json:"channel,omitempty"`
 	// Links liga o id do Discord ao steam64 de quem mandou /eusou lá.
 	Links map[string]string `json:"links,omitempty"`
+	// Backfill diz que o canal já recebeu a leva de estreia (os últimos clipes do gravador e o
+	// clip da semana).
+	Backfill bool `json:"backfill,omitempty"`
 }
 
 // jogadaPost é o aviso de uma partida e o clipe que já foi respondido nele.
