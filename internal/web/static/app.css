@@ -177,10 +177,10 @@ svg use {
   font-size: 1.15rem;
   letter-spacing: -0.01em;
 }
-.brand svg {
-  width: 30px;
-  height: 30px;
-  transform: rotate(-14deg);
+.brand img {
+  width: 44px;
+  height: auto;
+  flex: none;
 }
 .brand small {
   display: block;

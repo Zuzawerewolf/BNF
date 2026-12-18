@@ -121,6 +121,7 @@ func (b *Bot) RunDiscord(ctx context.Context) {
 	b.dcCtx = ctx
 	b.mu.Unlock()
 	go func() {
+		b.discordAvatar(ctx, s)
 		b.discordBackfill(ctx)
 		b.discordWarm(ctx, b.dcRecentVideos(10), b.discordLimit("", b.dcMainChannel()))
 	}()
@@ -253,7 +254,7 @@ func (b *Bot) discordCommand(ctx context.Context, i *discordgo.InteractionCreate
 	case "ajuda":
 		return Out{Text: b.discordHelp(), KB: b.discordMenuKB()}
 	case "menu":
-		return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=azul", KB: b.discordMenuKB()}
+		return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
 	case "canal":
 		b.mu.Lock()
 		b.discordState().Channel = channel
@@ -335,7 +336,7 @@ func (b *Bot) discordButton(data string, v *stats.View) Out {
 	case "c":
 		switch arg {
 		case "menu":
-			return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=azul", KB: b.discordMenuKB()}
+			return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=raposa", KB: b.discordMenuKB()}
 		case "clips":
 			if v == nil {
 				return Out{Text: loadingText}
@@ -621,7 +622,7 @@ func (b *Bot) discordClipMessage(c subs.Clip) *discordgo.MessageSend {
 }
 
 func (b *Bot) discordFooter(text string) *discordgo.MessageEmbedFooter {
-	return &discordgo.MessageEmbedFooter{Text: text, IconURL: b.Site + "/s/apple-touch-icon.png?v=azul"}
+	return &discordgo.MessageEmbedFooter{Text: text, IconURL: b.Site + "/s/icon-192.png?v=raposa"}
 }
 
 // discordSendAll manda a mensagem em todos os canais de aviso, com o vídeo anexado.

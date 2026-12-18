@@ -75,7 +75,7 @@ func (s *Site) serveClipPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Site) clipPageData(c subs.Clip) clipPageData {
 	who := ""
-	image := s.BaseURL + "/s/og.png?v=azul"
+	image := s.BaseURL + "/s/og.png?v=raposa"
 	if v := withLatest(s.view.Load()); v != nil && c.SteamID != "" {
 		if p := v.ByID[c.SteamID]; p != nil {
 			who = p.Name

@@ -203,7 +203,7 @@ func (b *Bot) handleInline(ctx context.Context, q *InlineQuery) {
 			res["video_file_id"] = r.videoFile
 		case r.video != "":
 			res["video_url"], res["mime_type"] = r.video, "video/mp4"
-			res["thumbnail_url"] = cmp.Or(r.thumb, b.Site+"/s/og.png")
+			res["thumbnail_url"] = cmp.Or(r.thumb, b.Site+"/s/og.png?v=raposa")
 		default:
 			continue
 		}
