@@ -39,6 +39,9 @@ func (b *Bot) linkedSteam(u *User, v *stats.View) string {
 	if u == nil {
 		return ""
 	}
+	if isDCUser(u.ID) {
+		return b.dcLinked(u.ID)
+	}
 	b.mu.Lock()
 	id := b.state.Links[strconv.FormatInt(u.ID, 10)]
 	b.mu.Unlock()

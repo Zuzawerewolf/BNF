@@ -20,8 +20,8 @@ import (
 
 // O Discord é a segunda casa da bot: os comandos com / respondem com os mesmos textos do
 // Telegram (b.Answer), os botões navegam do mesmo jeito, e os clipes e avisos do grupo saem
-// também num canal escolhido com /canal. O vídeo vai como link da página do clipe no site,
-// que o Discord mostra com player: o upload de bot tem limite de poucos MB.
+// também no canal escolhido com /canal (e nos do /assinar). O vídeo vai anexado, que é o que
+// o Discord toca (dcvideo.go); a fase 2 (mix, Overwatch, envio...) fica em discord2.go.
 
 const discordColor = 0xff8a2a
 
@@ -31,6 +31,14 @@ var discordCommands = []*discordgo.ApplicationCommand{
 	{Name: "clips", Description: "Passar os clipes da matilha", Options: []*discordgo.ApplicationCommandOption{
 		{Type: discordgo.ApplicationCommandOptionString, Name: "nome", Description: "Só os clipes dessa pessoa"}}},
 	{Name: "clip", Description: "O clip da semana"},
+	{Name: "enviar", Description: "Mandar um clipe pro site (vídeo ou link)", Options: []*discordgo.ApplicationCommandOption{
+		{Type: discordgo.ApplicationCommandOptionAttachment, Name: "video", Description: "O vídeo (até 90 MB)"},
+		{Type: discordgo.ApplicationCommandOptionString, Name: "link", Description: "Ou o link do clipe"},
+		{Type: discordgo.ApplicationCommandOptionString, Name: "titulo", Description: "Título do clipe"}}},
+	{Name: "mix", Description: "Marcar um mix: hoje 22h mirage", Options: []*discordgo.ApplicationCommandOption{
+		{Type: discordgo.ApplicationCommandOptionString, Name: "texto", Description: "Quando e onde (vazio mostra o mix aberto); add/tira nome"}}},
+	{Name: "placar", Description: "Placar do jogo do mix: 13 9", Options: []*discordgo.ApplicationCommandOption{
+		{Type: discordgo.ApplicationCommandOptionString, Name: "placar", Description: "13 9, ou o nome do time que ganhou", Required: true}}},
 	{Name: "top", Description: "Top 5 da Nota do Grupo"},
 	{Name: "rank", Description: "Um rank: aim, premier, flash_friend...", Options: []*discordgo.ApplicationCommandOption{
 		{Type: discordgo.ApplicationCommandOptionString, Name: "rank", Description: "Qual rank (vazio mostra a lista)"}}},
@@ -40,13 +48,27 @@ var discordCommands = []*discordgo.ApplicationCommand{
 	{Name: "mapas", Description: "Onde a matilha ganha e onde apanha"},
 	{Name: "dupla", Description: "As duplas que mais ganham juntas"},
 	{Name: "fato", Description: "Um fun fact da matilha"},
-	{Name: "fila", Description: "Seus clipes automáticos: fila e últimos clipes"},
 	{Name: "eusou", Description: "Dizer quem você é na matilha", Options: []*discordgo.ApplicationCommandOption{
 		{Type: discordgo.ApplicationCommandOptionString, Name: "nick", Description: "Seu nick na matilha", Required: true}}},
-	{Name: "canal", Description: "Mandar os clipes e os avisos da matilha neste canal",
+	{Name: "configurar", Description: "Ligar os clipes automáticos das suas partidas"},
+	{Name: "fila", Description: "Seus clipes automáticos: fila e últimos clipes"},
+	{Name: "gravar", Description: "Pedir o clipe de uma partida", Options: []*discordgo.ApplicationCommandOption{
+		{Type: discordgo.ApplicationCommandOptionString, Name: "codigo", Description: "CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx", Required: true}}},
+	{Name: "overwatch", Description: "Mandar a demo de um suspeito pra matilha julgar"},
+	{Name: "cheater", Description: "Só da matilha: lista e desmarca partidas com cheater", Options: []*discordgo.ApplicationCommandOption{
+		{Type: discordgo.ApplicationCommandOptionString, Name: "partida", Description: "Id ou link da partida para marcar"}}},
+	{Name: "canal", Description: "Mandar os clipes, o mix e os avisos da matilha neste canal",
+		DefaultMemberPermissions: ptr(int64(discordgo.PermissionManageGuild))},
+	{Name: "assinar", Description: "Receber os avisos da matilha também neste canal",
+		DefaultMemberPermissions: ptr(int64(discordgo.PermissionManageGuild))},
+	{Name: "parar", Description: "Parar os avisos neste canal",
 		DefaultMemberPermissions: ptr(int64(discordgo.PermissionManageGuild))},
 	{Name: "ajuda", Description: "O que eu sei fazer"},
 }
+
+// dcEphemeral são os comandos que respondem só para quem pediu.
+var dcEphemeral = map[string]bool{"eusou": true, "fila": true, "canal": true, "assinar": true, "parar": true,
+	"configurar": true, "gravar": true, "overwatch": true, "cheater": true, "mix": true, "placar": true}
 
 func ptr[T any](v T) *T { return &v }
 
@@ -98,7 +120,10 @@ func (b *Bot) RunDiscord(ctx context.Context) {
 	b.dc = &discordConn{s: s}
 	b.dcCtx = ctx
 	b.mu.Unlock()
-	go b.discordBackfill(ctx)
+	go func() {
+		b.discordBackfill(ctx)
+		b.discordWarm(ctx, b.dcRecentVideos(10), b.discordLimit("", b.dcMainChannel()))
+	}()
 	<-ctx.Done()
 	b.mu.Lock()
 	b.dc = nil
@@ -110,44 +135,120 @@ func (b *Bot) discordInteraction(ctx context.Context, s *discordgo.Session, i *d
 	b.mu.Lock()
 	v := b.view
 	b.mu.Unlock()
-	user := ""
-	if i.Member != nil && i.Member.User != nil {
-		user = i.Member.User.ID
-	} else if i.User != nil {
-		user = i.User.ID
+	u := dcFrom(i)
+	if u == nil {
+		return
 	}
-	var o Out
-	kind := discordgo.InteractionResponseChannelMessageWithSource
 	switch i.Type {
 	case discordgo.InteractionApplicationCommand:
 		d := i.ApplicationCommandData()
-		arg := ""
+		args := map[string]string{}
+		var att *discordgo.MessageAttachment
 		for _, opt := range d.Options {
-			if opt.Type == discordgo.ApplicationCommandOptionString {
-				arg = strings.TrimSpace(opt.StringValue())
+			switch opt.Type {
+			case discordgo.ApplicationCommandOptionString:
+				args[opt.Name] = strings.TrimSpace(opt.StringValue())
+			case discordgo.ApplicationCommandOptionAttachment:
+				if id, ok := opt.Value.(string); ok && d.Resolved != nil {
+					att = d.Resolved.Attachments[id]
+				}
 			}
 		}
-		o = b.discordCommand(d.Name, arg, user, i.ChannelID, v)
+		// Responde "pensando" na hora: o vídeo pode levar uns segundos para ficar pronto.
+		b.dcDefer(ctx, s, i, dcEphemeral[d.Name], false)
+		b.dcReply(ctx, s, i, b.discordCommand(ctx, i, d.Name, args, att, u, v))
 	case discordgo.InteractionMessageComponent:
-		o = b.discordButton(i.MessageComponentData().CustomID, v)
-		kind = discordgo.InteractionResponseUpdateMessage
-	default:
-		return
+		data := i.MessageComponentData().CustomID
+		if data == "cfg" {
+			b.dcCodesModal(ctx, s, i)
+			return
+		}
+		kind, arg, _ := strings.Cut(data, ":")
+		switch kind {
+		case "m", "ow", "od", "mk", "um", "nx":
+			b.dcDefer(ctx, s, i, true, false)
+			b.dcReply(ctx, s, i, b.dcAction(ctx, kind, arg, u, v))
+			return
+		}
+		// Na resposta de um comando, a navegação troca a mensagem no lugar; num post do canal,
+		// abre uma resposta só para quem clicou, sem mexer no post de todo mundo.
+		inPlace := i.Message != nil && (i.Message.Interaction != nil || i.Message.InteractionMetadata != nil)
+		b.dcDefer(ctx, s, i, !inPlace, inPlace)
+		b.dcReply(ctx, s, i, b.discordButton(data, v))
+	case discordgo.InteractionModalSubmit:
+		b.dcDefer(ctx, s, i, true, false)
+		b.dcReply(ctx, s, i, b.dcCodesSubmit(ctx, i, u, v))
 	}
-	if o.Text == "" && o.Video == "" {
-		o.Text = "Não entendi esse."
+}
+
+// dcDefer responde na hora que a resposta vem: nova (só para quem pediu, se ephemeral) ou no
+// lugar da mensagem do botão (update).
+func (b *Bot) dcDefer(ctx context.Context, s *discordgo.Session, i *discordgo.InteractionCreate, ephemeral, update bool) {
+	r := &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredChannelMessageWithSource}
+	switch {
+	case update:
+		r.Type = discordgo.InteractionResponseDeferredMessageUpdate
+	case ephemeral:
+		r.Data = &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral}
 	}
-	msg := b.discordMessage(o)
-	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{Type: kind, Data: &discordgo.InteractionResponseData{
-		Content: msg.Content, Embeds: msg.Embeds, Components: msg.Components, AllowedMentions: msg.AllowedMentions,
-	}}, discordgo.WithContext(ctx))
-	if err != nil {
+	if err := s.InteractionRespond(i.Interaction, r, discordgo.WithContext(ctx)); err != nil {
 		b.Log.Warn("discord: resposta falhou", "err", err)
 	}
 }
 
+// dcReply põe a resposta no lugar do "pensando", com o vídeo anexado quando tem.
+func (b *Bot) dcReply(ctx context.Context, s *discordgo.Session, i *discordgo.InteractionCreate, o Out) {
+	if o.Text == "" && o.Video == "" {
+		o.Text = "Não entendi esse."
+	}
+	msg := b.discordMessage(o)
+	embeds, comps := msg.Embeds, msg.Components
+	if embeds == nil {
+		embeds = []*discordgo.MessageEmbed{}
+	}
+	if comps == nil {
+		comps = []discordgo.MessageComponent{}
+	}
+	e := &discordgo.WebhookEdit{Content: &msg.Content, Embeds: &embeds, Components: &comps, AllowedMentions: msg.AllowedMentions,
+		Attachments: &[]*discordgo.MessageAttachment{}}
+	if f, done, ok := b.discordFile(ctx, o.Video, b.discordLimit(i.GuildID, i.ChannelID)); ok {
+		defer done()
+		e.Files = []*discordgo.File{f}
+		empty := ""
+		e.Content = &empty
+	}
+	if _, err := s.InteractionResponseEdit(i.Interaction, e, discordgo.WithContext(ctx)); err != nil {
+		b.Log.Warn("discord: resposta falhou", "err", err)
+	}
+}
+
+// dcAction é o clique nos botões que fazem algo (mix, voto do Overwatch, cheater): a resposta
+// sai só para quem clicou, e os cartões se atualizam sozinhos.
+func (b *Bot) dcAction(ctx context.Context, kind, arg string, u *User, v *stats.View) Out {
+	q := &CallbackQuery{From: u}
+	switch kind {
+	case "m":
+		toast, _ := b.mixClick(ctx, q, arg, v)
+		return Out{Text: cmp.Or(toast, "Feito.")}
+	case "ow":
+		return Out{Text: cmp.Or(b.caseVote(ctx, q, arg), "Não deu para votar agora.")}
+	case "od":
+		return b.dcCaseDemo(u, arg, v)
+	default:
+		if b.Marks == nil {
+			return Out{Text: "As marcas de cheater estão desligadas agora."}
+		}
+		return b.cheaterAct(u, kind, arg)
+	}
+}
+
 // discordCommand responde um comando com /.
-func (b *Bot) discordCommand(cmd, arg, user, channel string, v *stats.View) Out {
+func (b *Bot) discordCommand(ctx context.Context, i *discordgo.InteractionCreate, cmd string, args map[string]string, att *discordgo.MessageAttachment, u *User, v *stats.View) Out {
+	arg := ""
+	for _, k := range []string{"nome", "rank", "nick", "texto", "placar", "codigo", "partida"} {
+		arg = cmp.Or(arg, args[k])
+	}
+	channel := i.ChannelID
 	switch cmd {
 	case "ajuda":
 		return Out{Text: b.discordHelp(), KB: b.discordMenuKB()}
@@ -159,7 +260,31 @@ func (b *Bot) discordCommand(cmd, arg, user, channel string, v *stats.View) Out 
 		b.saveState()
 		b.mu.Unlock()
 		go b.discordBackfill(b.discordCtx())
-		return Out{Text: "Pronto. Os clipes gravados pela BNF e os avisos da matilha vão sair neste canal."}
+		return Out{Text: "Pronto. Os clipes gravados pela BNF, o mix e os avisos da matilha vão sair neste canal."}
+	case "assinar":
+		return Out{Text: b.dcSubscribe(channel, true)}
+	case "parar":
+		return Out{Text: b.dcSubscribe(channel, false)}
+	case "mix":
+		return b.discordMixCmd(ctx, channel, arg, u, v)
+	case "placar":
+		if b.Mixes == nil || b.dcMixChat() == 0 {
+			return Out{Text: "Não tem mix ligado aqui."}
+		}
+		if text := b.placar(ctx, b.dcMixChat(), arg); text != "" {
+			return Out{Text: text}
+		}
+		return Out{Text: "Placar anotado. O cartão do mix já mostra."}
+	case "enviar":
+		return b.dcEnviar(ctx, u, args["link"], args["titulo"], att, v)
+	case "configurar":
+		return b.dcConfigurar(u, v)
+	case "gravar":
+		return b.dcGravar(u, arg, v)
+	case "overwatch":
+		return b.dcOverwatch(u, v)
+	case "cheater":
+		return b.dcCheater(u, arg)
 	}
 	if v == nil {
 		return Out{Text: "Ainda tô buscando os dados no Leetify. Tenta de novo em um minuto."}
@@ -185,17 +310,15 @@ func (b *Bot) discordCommand(cmd, arg, user, channel string, v *stats.View) Out 
 		if ds.Links == nil {
 			ds.Links = map[string]string{}
 		}
-		ds.Links[user] = p.ID
+		ds.Links[dcID(u.ID)] = p.ID
 		b.saveState()
 		b.mu.Unlock()
-		return Out{Text: "Fechou, aqui no Discord você é <b>" + esc(p.Name) + "</b>. Agora o /fila mostra os seus clipes."}
+		return Out{Text: "Fechou, aqui no Discord você é <b>" + esc(p.Name) + "</b>. Agora o /fila mostra os seus clipes, e o mix e o /configurar já te reconhecem."}
 	case "fila":
 		if b.Board == nil {
 			return Out{Text: "O gravador da BNF não está ligado aqui."}
 		}
-		b.mu.Lock()
-		steam := b.discordState().Links[user]
-		b.mu.Unlock()
+		steam := b.dcLinked(u.ID)
 		text := b.queueText(steam, v, time.Now())
 		if steam == "" {
 			text += "\n\nPra ver os seus clipes, manda /eusou com o seu nick."
@@ -205,18 +328,23 @@ func (b *Bot) discordCommand(cmd, arg, user, channel string, v *stats.View) Out 
 	return b.Answer(cmd, arg, Chat{}, v)
 }
 
-// discordButton responde o clique num botão: o mesmo dado dos botões do Telegram.
+// discordButton responde o clique num botão de navegação: o mesmo dado dos botões do Telegram.
 func (b *Bot) discordButton(data string, v *stats.View) Out {
 	kind, arg, _ := strings.Cut(data, ":")
 	switch kind {
 	case "c":
 		switch arg {
 		case "menu":
-			return b.discordCommand("menu", "", "", "", v)
+			return Out{Text: menuText(), Photo: b.Site + "/s/og.png?v=azul", KB: b.discordMenuKB()}
 		case "clips":
-			return b.discordCommand("clips", "", "", "", v)
+			if v == nil {
+				return Out{Text: loadingText}
+			}
+			return b.browse(v, "", 0)
 		case "ranks":
 			return b.Answer("rank", "", Chat{}, v)
+		case "mix":
+			return Out{Text: mixHelp()}
 		}
 		return b.Answer(arg, "", Chat{}, v)
 	case "r":
@@ -229,14 +357,19 @@ func (b *Bot) discordButton(data string, v *stats.View) Out {
 	return Out{}
 }
 
-// discordButtonOK diz se o botão funciona no Discord (os de mix, envio e votação ainda não).
+// discordButtonOK diz se o botão funciona no Discord.
 func discordButtonOK(data string) bool {
+	if data == "cfg" {
+		return true
+	}
 	kind, arg, _ := strings.Cut(data, ":")
 	switch kind {
-	case "r", "p", "n":
+	case "r", "p", "n", "ow", "od", "mk", "um", "nx":
 		return true
+	case "m":
+		return !strings.HasSuffix(arg, ":hr")
 	case "c":
-		return slices.Contains([]string{"menu", "clips", "clip", "top", "ranks", "partidas", "mapas", "dupla", "fato", "ajuda"}, arg)
+		return slices.Contains([]string{"menu", "clips", "clip", "top", "ranks", "partidas", "mapas", "dupla", "fato", "ajuda", "mix"}, arg)
 	}
 	return false
 }
@@ -263,7 +396,7 @@ func (b *Bot) discordHelp() string {
 	for _, c := range discordCommands {
 		fmt.Fprintf(&sb, "/%s · %s\n", c.Name, esc(c.Description))
 	}
-	sb.WriteString("\nOs clipes gravados pela BNF e os avisos saem no canal escolhido com /canal. Site: " + b.Site)
+	sb.WriteString("\nOs clipes gravados pela BNF (com o vídeo aqui mesmo), o mix e os avisos saem no canal escolhido com /canal. O mix é o mesmo do grupo do Telegram: quem entra por lá ou por aqui cai na mesma lista. Site: " + b.Site)
 	return sb.String()
 }
 
@@ -385,9 +518,18 @@ func discordMarkdown(s string) string {
 			sb.WriteString("__")
 		case "s", "del", "strike":
 			sb.WriteString("~~")
-		case "code", "pre":
-			sb.WriteString("`")
+		case "pre":
+			if closing {
+				sb.WriteString("\n```")
+			} else {
+				sb.WriteString("```\n")
+			}
 			code = !closing
+		case "code":
+			if !code || closing {
+				sb.WriteString("`")
+				code = !closing
+			}
 		case "tg", "span", "blockquote":
 			// spoiler e citação: fica o texto
 		case "a":
@@ -414,19 +556,26 @@ func discordMarkdown(s string) string {
 	return sb.String()
 }
 
-// DiscordPost manda no canal do Discord (o escolhido com /canal). Sem conexão ou sem canal,
-// não faz nada.
+// DiscordPost manda nos canais do Discord (o do /canal e os do /assinar). Com vídeo, roda à
+// parte: a cópia que cabe no Discord pode levar uns segundos, e o Telegram não espera.
 func (b *Bot) DiscordPost(ctx context.Context, o Out) {
-	b.discordSend(ctx, b.discordMessage(o))
+	if b.dcConn() == nil {
+		return
+	}
+	if strings.HasPrefix(o.Video, "http") {
+		go b.discordSendAll(context.WithoutCancel(ctx), b.discordMessage(o), o.Video)
+		return
+	}
+	b.discordSendAll(ctx, b.discordMessage(o), "")
 }
 
 // DiscordClip posta no canal do Discord o clipe que o gravador da BNF acabou de mandar, com a
 // jogada da partida e o MVP da matilha quando for o caso.
 func (b *Bot) DiscordClip(ctx context.Context, c subs.Clip) {
-	if !c.Video() {
+	if !c.Video() || b.dcConn() == nil {
 		return
 	}
-	b.discordSend(ctx, b.discordClipMessage(c))
+	go b.discordSendAll(context.WithoutCancel(ctx), b.discordClipMessage(c), b.Site+c.Path())
 }
 
 // discordClipMessage é o cartão do clipe no jeito do Discord: quem fez (nome, foto e link da
@@ -475,23 +624,64 @@ func (b *Bot) discordFooter(text string) *discordgo.MessageEmbedFooter {
 	return &discordgo.MessageEmbedFooter{Text: text, IconURL: b.Site + "/s/apple-touch-icon.png?v=azul"}
 }
 
-// discordSend manda uma mensagem pronta no canal escolhido com /canal.
-func (b *Bot) discordSend(ctx context.Context, m *discordgo.MessageSend) bool {
-	b.mu.Lock()
-	dc := b.dc
-	ch := ""
-	if b.state.Discord != nil {
-		ch = b.state.Discord.Channel
+// discordSendAll manda a mensagem em todos os canais de aviso, com o vídeo anexado.
+func (b *Bot) discordSendAll(ctx context.Context, m *discordgo.MessageSend, video string) {
+	for _, ch := range b.discordChannels() {
+		b.discordSendTo(ctx, ch, m, video)
 	}
-	b.mu.Unlock()
+}
+
+// discordSendTo manda num canal. Com vídeo, anexa o arquivo (que é o que o Discord toca) e tira
+// o link do conteúdo; se não der, fica o link.
+func (b *Bot) discordSendTo(ctx context.Context, ch string, m *discordgo.MessageSend, video string) bool {
+	dc := b.dcConn()
 	if dc == nil || ch == "" {
 		return false
 	}
-	if _, err := dc.s.ChannelMessageSendComplex(ch, m, discordgo.WithContext(ctx)); err != nil {
+	send := *m
+	if f, done, ok := b.discordFile(ctx, video, b.discordLimit("", ch)); ok {
+		defer done()
+		send.Files = []*discordgo.File{f}
+		send.Content = ""
+	}
+	if _, err := dc.s.ChannelMessageSendComplex(ch, &send, discordgo.WithContext(ctx)); err != nil {
 		b.Log.Warn("discord: mensagem não saiu", "err", err)
 		return false
 	}
 	return true
+}
+
+// dcMainChannel é o canal do /canal.
+func (b *Bot) dcMainChannel() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.state.Discord == nil {
+		return ""
+	}
+	return b.state.Discord.Channel
+}
+
+// dcRecentVideos são os vídeos dos últimos n clipes do gravador, do mais velho para o mais novo.
+func (b *Bot) dcRecentVideos(n int) []string {
+	var out []string
+	for _, c := range b.dcRecentClips(n) {
+		out = append(out, b.Site+c.Path())
+	}
+	return out
+}
+
+func (b *Bot) dcRecentClips(n int) []subs.Clip {
+	if b.Subs == nil {
+		return nil
+	}
+	var auto []subs.Clip
+	for _, c := range b.Subs.List() {
+		if c.Auto() && c.Video() {
+			auto = append(auto, c)
+		}
+	}
+	slices.SortFunc(auto, func(x, y subs.Clip) int { return x.CreatedAt.Compare(y.CreatedAt) })
+	return auto[max(0, len(auto)-n):]
 }
 
 // discordCtx é o contexto da conexão com o Discord (para o que roda depois de um comando).
@@ -507,14 +697,19 @@ func (b *Bot) discordCtx() context.Context {
 // backfillClips é quantos clipes do gravador a leva de estreia do canal reposta.
 const backfillClips = 5
 
-// discordBackfill manda a estreia no canal, uma vez: as boas-vindas com o menu, os últimos
-// clipes gravados pela BNF (do mais velho para o mais novo) e o clip da semana.
+// backfillVersion sobe quando a estreia muda e vale mandar de novo (2: os vídeos anexados).
+const backfillVersion = 2
+
+// discordBackfill manda a estreia no canal, uma vez por versão: as boas-vindas com o menu, os
+// últimos clipes gravados pela BNF (do mais velho para o mais novo) e o clip da semana.
 func (b *Bot) discordBackfill(ctx context.Context) {
 	b.mu.Lock()
 	ds := b.state.Discord
-	ready := b.dc != nil && ds != nil && ds.Channel != "" && !ds.Backfill
+	ready := b.dc != nil && ds != nil && ds.Channel != "" && ds.BackfillV < backfillVersion
+	again, ch := false, ""
 	if ready {
-		ds.Backfill = true
+		again, ch = ds.Backfill, ds.Channel
+		ds.Backfill, ds.BackfillV = true, backfillVersion
 		b.saveState()
 	}
 	v := b.view
@@ -523,25 +718,19 @@ func (b *Bot) discordBackfill(ctx context.Context) {
 		return
 	}
 	b.Log.Info("discord: mandando a estreia no canal")
-	b.discordSend(ctx, b.discordMessage(Out{Text: "<b>A Bad News Furs chegou no Discord</b>\nOs clipes gravados pela BNF, a jogada da partida, o MVP da matilha, o clip da semana e os avisos da matilha saem aqui, como no Telegram. Os comandos com / funcionam em qualquer canal: começa pelo /menu.\n\nOs últimos clipes do gravador:",
-		KB: b.discordMenuKB()}))
-	if b.Subs != nil {
-		var auto []subs.Clip
-		for _, c := range b.Subs.List() {
-			if c.Auto() && c.Video() {
-				auto = append(auto, c)
-			}
+	hello := "<b>A Bad News Furs chegou no Discord</b>\nOs clipes gravados pela BNF, a jogada da partida, o MVP da matilha, o clip da semana, o mix e os avisos da matilha saem aqui, como no Telegram. Os comandos com / funcionam em qualquer canal: começa pelo /menu.\n\nOs últimos clipes do gravador:"
+	if again {
+		hello = "<b>Agora com os vídeos aqui mesmo</b>\nOs clipes gravados pela BNF saem com o vídeo no Discord, e chegaram o /mix (o mesmo lobby do grupo do Telegram), o /placar, o /enviar, o /configurar, o /gravar, o /overwatch e o /cheater. Tudo no /ajuda.\n\nOs últimos clipes do gravador, de novo, agora com o vídeo:"
+	}
+	b.discordSendTo(ctx, ch, b.discordMessage(Out{Text: hello, KB: b.discordMenuKB()}), "")
+	for _, c := range b.dcRecentClips(backfillClips) {
+		if ctx.Err() != nil {
+			return
 		}
-		slices.SortFunc(auto, func(x, y subs.Clip) int { return x.CreatedAt.Compare(y.CreatedAt) })
-		for _, c := range auto[max(0, len(auto)-backfillClips):] {
-			if !sleep(ctx, 2*time.Second) {
-				return
-			}
-			b.discordSend(ctx, b.discordClipMessage(c))
-		}
+		b.discordSendTo(ctx, ch, b.discordClipMessage(c), b.Site+c.Path())
 	}
 	if v != nil && v.Week != nil && v.Week.Clip.ID != "" {
-		sleep(ctx, 2*time.Second)
-		b.DiscordPost(ctx, b.Answer("clip", "", Chat{}, v))
+		o := b.Answer("clip", "", Chat{}, v)
+		b.discordSendTo(ctx, ch, b.discordMessage(o), o.Video)
 	}
 }

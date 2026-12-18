@@ -78,7 +78,7 @@ func (b *Bot) mixPhotos(m mix.Mix) {
 	}
 	var ids []int64
 	for _, p := range m.Players {
-		if p.TG != 0 && p.Guest() {
+		if p.TG > 0 && p.Guest() {
 			ids = append(ids, p.TG)
 		}
 	}

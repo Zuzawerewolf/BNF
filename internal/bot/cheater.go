@@ -43,6 +43,12 @@ func (b *Bot) markerFor(v *stats.View, u *User) *stats.Player {
 	if v == nil || u == nil {
 		return nil
 	}
+	if isDCUser(u.ID) {
+		if p := v.ByID[b.dcLinked(u.ID)]; p != nil && !p.Guest {
+			return p
+		}
+		return nil
+	}
 	if p := friendFor(v, u); p != nil {
 		return p
 	}
@@ -110,47 +116,45 @@ func (b *Bot) askCheater(ctx context.Context, m *Message, id string) {
 	if m.Chat.Type != "private" {
 		return
 	}
+	b.sendOut(ctx, m.Chat.ID, b.cheaterAsk(m.From, id), 0)
+}
+
+// cheaterAsk é a confirmação de marcar (ou desmarcar) a partida.
+func (b *Bot) cheaterAsk(u *User, id string) Out {
 	v := b.currentView()
 	if v == nil {
-		b.send(ctx, m.Chat.ID, loadingText, m.MessageID)
-		return
+		return Out{Text: loadingText}
 	}
-	who := b.markerFor(v, m.From)
-	if who == nil {
-		b.send(ctx, m.Chat.ID, refuseText, m.MessageID)
-		return
+	if b.markerFor(v, u) == nil {
+		return Out{Text: refuseText}
 	}
 	if !store.MatchIDPattern.MatchString(id) {
-		b.send(ctx, m.Chat.ID, "Esse link de partida não está certo. Abre de novo pelo botão no site.", m.MessageID)
-		return
+		return Out{Text: "Esse link de partida não está certo. Abre de novo pelo botão no site."}
 	}
 	marked := b.Marks.Has(id)
 	mi := v.Matches[id]
 	if mi == nil && !marked {
-		b.send(ctx, m.Chat.ID, "Não achei essa partida no histórico da matilha. Ela pode ter saído da janela do Leetify.", m.MessageID)
-		return
+		return Out{Text: "Não achei essa partida no histórico da matilha. Ela pode ter saído da janela do Leetify."}
 	}
 	if mi != nil && len(mi.Auto) > 0 {
 		// A detecção automática tirou a partida (com ou sem marca manual junto). Liberar devolve à conta.
-		b.sendOut(ctx, m.Chat.ID, Out{
+		return Out{
 			Text: matchLine(v, id, mi) + "\n\nA detecção automática tirou essa partida da conta: " + esc(mi.AutoText()) +
 				". Não era cheater? Liberando, ela volta para a contagem de " + namesOf(v, mi) + " e a Nota do Grupo é recalculada.",
 			KB: Keyboard{{{Text: "Liberar", Data: "um:" + id}, {Text: "Cancelar", Data: "nx:" + id}}},
-		}, 0)
-		return
+		}
 	}
 	if marked {
-		b.sendOut(ctx, m.Chat.ID, Out{
+		return Out{
 			Text: matchLine(v, id, mi) + "\n\nEssa partida está marcada como <b>tinha cheater</b> e fora da conta. Quer desmarcar? Ela volta para as estatísticas e a Nota do Grupo é recalculada.",
 			KB:   Keyboard{{{Text: "Desmarcar", Data: "um:" + id}, {Text: "Cancelar", Data: "nx:" + id}}},
-		}, 0)
-		return
+		}
 	}
-	b.sendOut(ctx, m.Chat.ID, Out{
+	return Out{
 		Text: matchLine(v, id, mi) + "\n\nMarcar como <b>partida com cheater</b>? Ela sai da contagem de " + namesOf(v, mi) +
 			" e a Nota do Grupo é recalculada. Dá para desfazer depois.",
 		KB: Keyboard{{{Text: "Marcar", Data: "mk:" + id}, {Text: "Cancelar", Data: "nx:" + id}}},
-	}, 0)
+	}
 }
 
 // cheaterCallback executa o clique em Marcar, Desmarcar ou Cancelar.
@@ -162,51 +166,48 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 	if q.Message.Chat.Type != "private" {
 		return
 	}
+	b.sendOut(ctx, chat, b.cheaterAct(q.From, kind, id), 0)
+}
+
+// cheaterAct marca, desmarca ou cancela, e devolve a resposta.
+func (b *Bot) cheaterAct(u *User, kind, id string) Out {
 	if kind == "nx" {
-		b.send(ctx, chat, "Beleza, deixei como estava.", 0)
-		return
+		return Out{Text: "Beleza, deixei como estava."}
 	}
 	v := b.currentView()
 	if v == nil {
-		b.send(ctx, chat, loadingText, 0)
-		return
+		return Out{Text: loadingText}
 	}
-	who := b.markerFor(v, q.From)
+	who := b.markerFor(v, u)
 	if who == nil {
-		b.send(ctx, chat, refuseText, 0)
-		return
+		return Out{Text: refuseText}
 	}
 	if !store.MatchIDPattern.MatchString(id) {
-		b.send(ctx, chat, "Esse link de partida não é válido.", 0)
-		return
+		return Out{Text: "Esse link de partida não é válido."}
 	}
-	if !b.allowMark(q.From.ID, time.Now()) {
-		b.send(ctx, chat, "Muita marcação de uma vez. Espera um pouco e tenta de novo.", 0)
-		return
+	if !b.allowMark(u.ID, time.Now()) {
+		return Out{Text: "Muita marcação de uma vez. Espera um pouco e tenta de novo."}
 	}
 	mi := v.Matches[id]
 	switch kind {
 	case "mk":
 		if mi == nil {
-			b.send(ctx, chat, "Não achei essa partida no histórico da matilha.", 0)
-			return
+			return Out{Text: "Não achei essa partida no histórico da matilha."}
 		}
 		changed, err := b.Marks.Set(id, who.Name, time.Now())
 		if err != nil {
 			b.Log.Error("não consegui gravar a marca de cheater", "err", err)
-			b.send(ctx, chat, writeFailText(err, "gravar a marca"), 0)
-			return
+			return Out{Text: writeFailText(err, "gravar a marca")}
 		}
 		if !changed {
-			b.send(ctx, chat, "Essa partida já estava marcada.", 0)
-			return
+			return Out{Text: "Essa partida já estava marcada."}
 		}
 		b.Log.Info("partida marcada com cheater", "partida", id, "por", who.Name)
 		b.refresh()
-		b.sendOut(ctx, chat, Out{
+		return Out{
 			Text: matchLine(b.currentView(), id, mi) + "\n\nMarcada. Ela saiu da conta de " + namesOf(v, mi) + " e a nota foi recalculada.",
 			KB:   Keyboard{{{Text: "Desfazer", Data: "um:" + id}, {Text: "Ver no site", URL: b.Site}}},
-		}, 0)
+		}
 	case "um":
 		// Partida que a detecção automática tirou não se desmarca: fica liberada, senão a detecção
 		// a tiraria de novo. Sem detecção, só some a marca manual (Has ignora liberação).
@@ -221,21 +222,19 @@ func (b *Bot) cheaterCallback(ctx context.Context, q *CallbackQuery, kind, id st
 		}
 		if err != nil {
 			b.Log.Error("não consegui tirar a marca de cheater", "err", err)
-			b.send(ctx, chat, writeFailText(err, "desfazer"), 0)
-			return
+			return Out{Text: writeFailText(err, "desfazer")}
 		}
 		if !changed {
-			b.send(ctx, chat, "Essa partida não estava marcada.", 0)
-			return
+			return Out{Text: "Essa partida não estava marcada."}
 		}
 		b.Log.Info("marca de cheater removida", "partida", id, "por", who.Name, "automatica", auto)
 		b.refresh()
 		if auto {
-			b.send(ctx, chat, "Liberada. A detecção automática não tira mais essa partida, ela voltou para as estatísticas e a nota foi recalculada.", 0)
-			return
+			return Out{Text: "Liberada. A detecção automática não tira mais essa partida, ela voltou para as estatísticas e a nota foi recalculada."}
 		}
-		b.send(ctx, chat, "Desmarcada. A partida voltou para as estatísticas e a nota foi recalculada.", 0)
+		return Out{Text: "Desmarcada. A partida voltou para as estatísticas e a nota foi recalculada."}
 	}
+	return Out{}
 }
 
 // cheaterCmd é o /cheater: lista as partidas marcadas com botão para desmarcar.
@@ -261,6 +260,11 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		b.askCheater(ctx, m, arg)
 		return
 	}
+	b.sendOut(ctx, m.Chat.ID, b.cheaterList(v), 0)
+}
+
+// cheaterList é a lista das partidas fora da conta por cheater, com botão para desmarcar.
+func (b *Bot) cheaterList(v *stats.View) Out {
 	// Entram as marcas manuais e as partidas que a detecção automática tirou. Liberação não entra.
 	type fora struct {
 		at   time.Time
@@ -287,8 +291,7 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		f.why = append(f.why, "detectada automaticamente: "+esc(mi.AutoText()))
 	}
 	if len(list) == 0 {
-		b.send(ctx, m.Chat.ID, "Nenhuma partida fora da conta por cheater. Para marcar, use o botão \"Tinha cheater?\" na partida, no site.", m.MessageID)
-		return
+		return Out{Text: "Nenhuma partida fora da conta por cheater. Para marcar, use o botão \"Tinha cheater?\" na partida, no site."}
 	}
 	ids := make([]string, 0, len(list))
 	for id := range list {
@@ -316,7 +319,7 @@ func (b *Bot) cheaterCmd(ctx context.Context, m *Message, arg string) {
 		}
 		kb = append(kb, []Button{{Text: fmt.Sprintf("%s %d", label, i+1), Data: "um:" + id}})
 	}
-	b.sendOut(ctx, m.Chat.ID, Out{Text: sb.String(), KB: kb}, 0)
+	return Out{Text: sb.String(), KB: kb}
 }
 
 func (b *Bot) refresh() {

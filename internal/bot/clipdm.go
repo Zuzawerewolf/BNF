@@ -20,6 +20,9 @@ import (
 // SendVideoFile sobe um vídeo do disco (até 50 MB, o limite do Telegram para bot) com legenda
 // em HTML e devolve o file_id, para reenviar depois sem subir de novo.
 func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string, video io.Reader, caption string, dims vidInfo) (string, error) {
+	if isDCUser(chatID) {
+		return "", errDiscordUser
+	}
 	pr, pw := io.Pipe()
 	w := multipart.NewWriter(pw)
 	go func() {

@@ -578,6 +578,12 @@ func (b *Bot) changedMix() {
 // postMix manda o cartão do mix como mensagem nova, apaga a anterior e guarda o id.
 func (b *Bot) postMix(ctx context.Context, m mix.Mix, reply int64) {
 	b.mixPhotos(m)
+	defer func() {
+		if cur, ok := b.Mixes.Get(m.ID); ok {
+			m = cur
+		}
+		b.discordMix(ctx, m)
+	}()
 	id, err := b.TG.SendMsg(ctx, m.Chat, b.mixCard(m, b.mixClips(m.ID)), reply)
 	if err != nil {
 		b.Log.Warn("não consegui mandar o mix", "err", err)
@@ -608,7 +614,11 @@ func (b *Bot) editMix(ctx context.Context, m mix.Mix) {
 // editMixLocked é o editMix com b.mixMu já travado. Se o lobby venceu entre o clique e aqui,
 // o cartão fica com o aviso de "Mix expirado".
 func (b *Bot) editMixLocked(ctx context.Context, m mix.Mix) {
-	if m.Msg == 0 || !b.mixAlive(m.ID) {
+	if !b.mixAlive(m.ID) {
+		return
+	}
+	b.discordMix(ctx, m)
+	if m.Msg == 0 {
 		return
 	}
 	if err := b.TG.Edit(ctx, m.Chat, m.Msg, b.mixCard(m, b.mixClips(m.ID))); err != nil {
@@ -747,10 +757,17 @@ func (b *Bot) cmdPlacar(ctx context.Context, m *Message, arg string) {
 	if b.Mixes == nil {
 		return
 	}
-	cur, ok := b.Mixes.Active(m.Chat.ID, time.Now().UTC())
+	if text := b.placar(ctx, m.Chat.ID, arg); text != "" {
+		b.send(ctx, m.Chat.ID, text, m.MessageID)
+	}
+}
+
+// placar põe o resultado no mix aberto do chat e posta o cartão. Devolve o recado de erro, ou
+// vazio quando deu certo.
+func (b *Bot) placar(ctx context.Context, chat int64, arg string) string {
+	cur, ok := b.Mixes.Active(chat, time.Now().UTC())
 	if !ok || cur.State != mix.StateClosed || cur.Next() < 0 {
-		b.send(ctx, m.Chat.ID, "Não tem jogo esperando placar aqui.", m.MessageID)
-		return
+		return "Não tem jogo esperando placar aqui."
 	}
 	gi := cur.Next()
 	g := cur.Games[gi]
@@ -774,18 +791,17 @@ func (b *Bot) cmdPlacar(ctx context.Context, m *Message, arg string) {
 		}
 	}
 	if side < 0 {
-		b.send(ctx, m.Chat.ID, fmt.Sprintf("Não entendi. Manda <code>/placar 13 9</code> na ordem %s × %s, ou só o nome do time que ganhou.", esc(cur.Teams[g.A].Name), esc(cur.Teams[g.B].Name)), m.MessageID)
-		return
+		return fmt.Sprintf("Não entendi. Manda <code>/placar 13 9</code> na ordem %s × %s, ou só o nome do time que ganhou.", esc(cur.Teams[g.A].Name), esc(cur.Teams[g.B].Name))
 	}
 	updated, err := b.Mixes.Update(cur.ID, func(x *mix.Mix) error {
 		return x.Result(gi, side, sa, sb, "", false, time.Now().UTC())
 	})
 	if err != nil {
-		b.send(ctx, m.Chat.ID, mixErr(err), m.MessageID)
-		return
+		return mixErr(err)
 	}
 	b.changedMix()
 	b.postMix(ctx, updated, 0)
+	return ""
 }
 
 var (
@@ -833,8 +849,15 @@ func mixErr(err error) string {
 
 // mixCallback trata "m:id:ação[:jogo:lado]". Qualquer um do grupo pode mexer.
 func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *stats.View) string {
+	toast, _ := b.mixClick(ctx, q, arg, v)
+	return toast
+}
+
+// mixClick é o mixCallback dizendo se deu certo. q.Message falta no clique do Discord, que
+// atualiza o cartão pelo espelho (discordMix).
+func (b *Bot) mixClick(ctx context.Context, q *CallbackQuery, arg string, v *stats.View) (string, bool) {
 	if b.Mixes == nil || q.From == nil {
-		return ""
+		return "", false
 	}
 	parts := strings.Split(arg, ":")
 	id, act := parts[0], ""
@@ -850,7 +873,10 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 		joiner = b.mixPlayer(q.From, v)
 	}
 	if act == "hr" {
-		return b.hourClick(ctx, q, v, now)
+		if q.Message == nil {
+			return "O Sugerir horário fica no Telegram por enquanto.", false
+		}
+		return b.hourClick(ctx, q, v, now), true
 	}
 	updated, err := b.Mixes.Update(id, func(x *mix.Mix) error {
 		switch act {
@@ -981,36 +1007,37 @@ func (b *Bot) mixCallback(ctx context.Context, q *CallbackQuery, arg string, v *
 		return mix.ErrState
 	})
 	if err != nil {
-		return mixErr(err)
+		return mixErr(err), false
 	}
-	if promoted != nil && promoted.TG != 0 {
+	if promoted != nil && promoted.TG > 0 {
 		b.send(ctx, promoted.TG, fmt.Sprintf("Abriu vaga no mix e você saiu da reserva. Tá no time agora. %s/mix/%s", b.Site, updated.ID), 0)
 	}
 	if act == "rematch" {
 		if cur, ok := b.Mixes.Active(updated.Chat, now); ok {
 			b.postMix(ctx, cur, 0)
-			return "Já tem mix valendo aqui"
+			return "Já tem mix valendo aqui", false
 		}
 		nm := mix.Rematch(updated, now)
 		nm.By, nm.ByName = q.From.ID, userName(q.From)
 		if err := b.Mixes.Add(nm); err != nil {
-			return "Não consegui abrir a revanche"
+			return "Não consegui abrir a revanche", false
 		}
 		b.changedMix()
 		b.postMix(ctx, nm, 0)
-		return "Revanche aberta"
+		return "Revanche aberta", true
 	}
 	b.changedMix()
 	if !b.mixAlive(updated.ID) {
-		return mixErr(mix.ErrNotFound)
+		return mixErr(mix.ErrNotFound), false
 	}
-	if updated.Msg != q.Message.MessageID {
+	if q.Message != nil && updated.Msg != q.Message.MessageID {
 		// Clique numa cópia antiga do cartão: troca a antiga pelo estado atual.
 		b.replace(ctx, q.Message, b.mixCard(updated, b.mixClips(updated.ID)))
-		return toast
+		b.discordMix(ctx, updated)
+		return toast, true
 	}
 	b.editMix(ctx, updated)
-	return toast
+	return toast, true
 }
 
 // checkMixes procura no Leetify o placar dos jogos que ainda esperam resultado.
@@ -1141,7 +1168,7 @@ func voteLine(m mix.Mix) string {
 
 // mixMention marca alguém do Telegram pelo id, sem precisar de @.
 func mixMention(p mix.Player) string {
-	if p.TG == 0 {
+	if p.TG <= 0 {
 		return esc(p.Name)
 	}
 	return fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, p.TG, esc(p.Name))
@@ -1251,6 +1278,7 @@ func (b *Bot) expireMixes(ctx context.Context, now time.Time) {
 		} else {
 			edited[m.ID] = true
 		}
+		b.discordMixOut(ctx, m, expiredCard(m), true)
 		drop = append(drop, m.ID)
 	}
 	if len(drop) == 0 {

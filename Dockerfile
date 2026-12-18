@@ -7,8 +7,10 @@ COPY . .
 RUN go vet ./... && go test -short ./...
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/bnf ./cmd/bnf
 
-FROM scratch
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+# Alpine em vez de scratch por causa do ffmpeg: o Discord só toca vídeo anexado, e o anexo de bot
+# tem limite de 10 MB; a bot faz a cópia que cabe (internal/bot/dcvideo.go).
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates ffmpeg
 COPY --from=build /out/bnf /bnf
 USER 1000:1000
 ENV DATA_DIR=/data LISTEN=:8080

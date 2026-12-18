@@ -167,20 +167,24 @@ func (b *Bot) cmdGravar(ctx context.Context, m *Message, arg string, v *stats.Vi
 }
 
 func (b *Bot) requestMatch(ctx context.Context, m *Message, steam, code string) {
-	reply := func(text string) { b.send(ctx, m.Chat.ID, text, 0) }
+	b.send(ctx, m.Chat.ID, b.requestText(steam, code), 0)
+}
+
+// requestText pede a partida ao gravador e devolve a resposta.
+func (b *Bot) requestText(steam, code string) string {
 	added, err := b.Board.Request(steam, code, time.Now())
 	switch {
 	case errors.Is(err, clipper.ErrDone):
-		reply("Essa partida já foi gravada. Manda /fila para ver os clipes.")
+		return "Essa partida já foi gravada. Manda /fila para ver os clipes."
 	case errors.Is(err, clipper.ErrTooMany):
-		reply(fmt.Sprintf("Você já tem %d partidas pedidas esperando. Espera essas saírem e pede de novo.", clipper.MaxRequests))
+		return fmt.Sprintf("Você já tem %d partidas pedidas esperando. Espera essas saírem e pede de novo.", clipper.MaxRequests)
 	case err != nil:
-		reply("Não consegui anotar agora. Tenta de novo daqui a pouco.")
+		return "Não consegui anotar agora. Tenta de novo daqui a pouco."
 	case !added:
-		reply("Essa partida já está na fila. Manda /fila para ver quanto falta.")
+		return "Essa partida já está na fila. Manda /fila para ver quanto falta."
 	default:
 		st, _ := b.Board.Status()
 		eta := time.Duration(len(st.Queue)+1) * st.Avg()
-		reply(fmt.Sprintf("📥 Anotei a partida %s. Ela entra na fila em até 2 minutos; com %d na frente, o clipe chega aqui em %s (se a demo ainda existir: a Valve apaga depois de umas semanas). Pra acompanhar: /fila", short(code), len(st.Queue), minutes(eta)))
+		return fmt.Sprintf("📥 Anotei a partida %s. Ela entra na fila em até 2 minutos; com %d na frente, o clipe chega aqui em %s (se a demo ainda existir: a Valve apaga depois de umas semanas). Pra acompanhar: /fila", short(code), len(st.Queue), minutes(eta))
 	}
 }

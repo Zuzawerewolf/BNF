@@ -34,6 +34,11 @@ type Bot struct {
 	// dc é a conexão com o Discord (RunDiscord), com b.mu.
 	dc    *discordConn
 	dcCtx context.Context
+	// dcEnc deixa um ffmpeg por vez; dcMixMu, um cartão de mix por vez no Discord.
+	dcEnc   sync.Mutex
+	dcMixMu sync.Mutex
+	// DiscordCacheDir guarda as cópias dos vídeos que cabem no limite de anexo do Discord.
+	DiscordCacheDir string
 	// DiscordTokenFile é onde fica o token do bot do Discord, se não vier em DISCORD_BOT_TOKEN.
 	DiscordTokenFile string
 	StatePath        string

@@ -240,6 +240,7 @@ func run(log *slog.Logger, listen string) error {
 			b.Board = board
 		}
 		b.DiscordTokenFile = filepath.Join(dataDir, "discord.token")
+		b.DiscordCacheDir = filepath.Join(dataDir, "discord-videos")
 		b.Init()
 		site.OnCase = b.NudgeCases
 		site.OnClip = func(c subs.Clip) {
