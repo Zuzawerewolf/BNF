@@ -1,8 +1,11 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	_ "image/png"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -307,5 +310,16 @@ func TestDiscordClipCard(t *testing.T) {
 	row := m.Components[0].(discordgo.ActionsRow).Components
 	if len(row) != 3 || row[1].(discordgo.Button).CustomID != "p:"+p.ID || row[2].(discordgo.Button).CustomID != "c:clips" {
 		t.Fatalf("botões %+v", row)
+	}
+}
+
+// O avatar embutido é um PNG quadrado (o Discord recorta em círculo).
+func TestDiscordAvatarPNG(t *testing.T) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(avatarPNG))
+	if err != nil || format != "png" || cfg.Width != cfg.Height || cfg.Width < 128 {
+		t.Fatalf("avatar %v %q %v", cfg, format, err)
+	}
+	if len(avatarKey()) != 16 {
+		t.Fatal(avatarKey())
 	}
 }
