@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Zuzawerewolf/BNF/internal/clipper"
 	"github.com/Zuzawerewolf/BNF/internal/subs"
@@ -48,6 +49,9 @@ type ClipMeta struct {
 	// Replace troca o vídeo do lance que já está no site (regravado), sem duplicar nem avisar
 	// de novo no privado.
 	Replace bool `json:"replace,omitempty"`
+	// Feature e Stats: jogada da partida e MVP da matilha (ver subs.Clip).
+	Feature []string `json:"feature,omitempty"`
+	Stats   string   `json:"stats,omitempty"`
 }
 
 func (s *Site) clipperOn() bool { return len(s.ClipperToken) >= ClipperTokenMin }
@@ -229,7 +233,7 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			c, err := s.Subs.Add(subs.Clip{Title: meta.Title, SteamID: meta.Steam64, Source: subs.SourceBNF, Key: key,
-				Map: meta.Map, PlayedAt: meta.PlayedAt.UTC(), ByName: "Gravador BNF"}, part, subs.MaxVideo, time.Now())
+				Map: meta.Map, PlayedAt: meta.PlayedAt.UTC(), ByName: "Gravador BNF", Feature: meta.Feature, Stats: meta.Stats}, part, subs.MaxVideo, time.Now())
 			part.Close()
 			switch {
 			case errors.Is(err, subs.ErrDuplicate):
@@ -272,6 +276,14 @@ func (s *Site) checkMeta(m *ClipMeta) string {
 	v := s.view.Load()
 	if !clipKey.MatchString(m.Key) {
 		return "key inválida"
+	}
+	for _, f := range m.Feature {
+		if f != "jogada" && f != "mvp" {
+			return "feature inválida"
+		}
+	}
+	if len(m.Feature) > 2 || utf8.RuneCountInString(m.Stats) > 200 {
+		return "feature ou stats grande demais"
 	}
 	p := v.ByID[m.Steam64]
 	if p == nil || p.Guest {

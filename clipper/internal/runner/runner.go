@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
@@ -352,6 +353,15 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 		opts = highlight.Defaults()
 	}
 	moments := highlight.Find(m, in, opts)
+	feature := map[string][]string{}
+	var mvpLine highlight.PlayerLine
+	if play, mvp, line := highlight.Features(m, in, moments); play >= 0 {
+		feature[moments[play].Key(matchID)] = append(feature[moments[play].Key(matchID)], "jogada")
+		if mvp >= 0 {
+			feature[moments[mvp].Key(matchID)] = append(feature[moments[mvp].Key(matchID)], "mvp")
+			mvpLine = line
+		}
+	}
 	var todo []highlight.Moment
 	for _, mo := range moments {
 		if !r.State.HasClip(mo.Key(matchID)) {
@@ -421,7 +431,10 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 			}
 			continue
 		}
-		meta := bnfapi.Meta{Key: key, Steam64: mo.Steam64, Title: mo.Title, Map: m.Map}
+		meta := bnfapi.Meta{Key: key, Steam64: mo.Steam64, Title: mo.Title, Map: m.Map, Feature: feature[key]}
+		if slices.Contains(meta.Feature, "mvp") {
+			meta.Stats = mvpLine.String()
+		}
 		if !res.MatchTime.IsZero() {
 			meta.PlayedAt = res.MatchTime
 		}

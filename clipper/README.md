@@ -32,6 +32,7 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
    - O primeiro trecho ganha 1,5 s a mais (`moments.intro`) para mostrar a mira chegando no lance.
 2. **Câmera lenta** na kill que fecha e nas especiais do meio (noscope, parede, smoke, no pulo, flick de 60° ou mais, tiro de longe), até 3 por lance.
 3. **Hino do MVP.** Se quem fez o lance foi o MVP do round, tem música própria (kit de música) e o lance fechou o round, o clipe segue 6 s depois do fim do round (`moments.anthem`; 0 desliga) com a música tocando. A demo do CS2 não traz o evento de MVP: o gravador vê o contador de MVPs de cada um subir e lê o kit de música (`m_iMusicKitID`).
+5. **Jogada da partida e MVP da matilha**, como nas transmissões. Em cada partida, o lance de maior nota é a jogada da partida. O MVP da matilha é quem da matilha mais matou (empate: quem morreu menos, depois mais tiro na cabeça), e o melhor lance dele vai com a linha do card: K-D, % de HS, rounds de 3K+, clutches e MVPs de round. O site guarda as marcas (`feature`, `stats`), e a bot posta esses clipes na Central do Abalo, marcados como beta. Enquanto o gravador está em teste, todo clipe também vai para o privado dos admins, para conferir.
 4. **A tela de quem jogou.** O clipe inteiro é na primeira pessoa, com a mira, como nos replays das transmissões. A terceira pessoa só aparece em volta das kills de granada e de faca.
 
 ## Cadastro, fila e pedidos (bot)
