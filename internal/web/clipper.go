@@ -213,6 +213,9 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 			default:
 				s.Log.Info("clipe do gravador", "id", c.ID, "steam64", c.SteamID, "titulo", c.Title)
 				s.Refresh()
+				if s.OnClip != nil {
+					go s.OnClip(c)
+				}
 				w.WriteHeader(http.StatusCreated)
 				json.NewEncoder(w).Encode(map[string]any{"id": c.ID, "url": s.BaseURL + c.Path()})
 			}

@@ -112,7 +112,7 @@ func TestClipsPageWithSubs(t *testing.T) {
 		`id="m-` + vid.ID + `"`, `src="/m/` + vid.File + `"`, `id="m-` + link.ID + `"`, "Abrir no YouTube",
 		`data-value="enviado"`, `<span class="t">Da galera</span><span class="n">2</span>`,
 		`data-copy="https://exemplo.test/clips#m-` + vid.ID + `"`, `data-copy="https://exemplo.test/m/` + vid.File + `"`,
-		`id="clip-q"`, `href="/enviar"`, ">da galera<", "mande a perfeitinha", "https://t.me/BadNewsFursapp",
+		`id="clip-q"`, ">da galera<",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a página de clips com clipes da galera perdeu %q", want)

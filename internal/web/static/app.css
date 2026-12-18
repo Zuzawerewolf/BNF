@@ -314,29 +314,6 @@ section + section,
   border-radius: var(--r);
   box-shadow: var(--shadow);
 }
-.call {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  margin-top: var(--s4);
-  padding: var(--s3) var(--s4);
-}
-.call p {
-  margin: 0;
-  color: var(--ink-2);
-}
-.call a {
-  font-weight: 800;
-  color: var(--accent-ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.call a:hover {
-  text-decoration: underline;
-}
-
 .tag {
   display: inline-flex;
   align-items: center;
@@ -3090,8 +3067,7 @@ td .mapcell img {
 .clips-ui,
 .spot,
 .clips,
-.clip,
-.call {
+.clip {
   --on-accent: #fff;
   --veil: rgba(10, 14, 28, 0.72);
 }
@@ -3099,8 +3075,7 @@ td .mapcell img {
   .clips-ui,
   .spot,
   .clips,
-  .clip,
-  .call {
+  .clip {
     --on-accent: #121722;
   }
 }
@@ -3118,22 +3093,6 @@ td .mapcell img {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-/* convite do time */
-.call a.join {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--s5);
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  text-decoration: none;
-}
-.call a.join:hover {
-  text-decoration: none;
-  filter: brightness(1.08);
 }
 
 /* clip da semana + últimos */
@@ -4466,11 +4425,6 @@ td .mapcell img {
 .act[disabled] {
   opacity: 0.6;
   cursor: progress;
-}
-.call.send .acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
 }
 .fsearch input[type="search"],
 .upload input[type="text"],

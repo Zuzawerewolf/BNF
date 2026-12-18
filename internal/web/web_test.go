@@ -146,8 +146,8 @@ func TestClipsOnlyFromRoster(t *testing.T) {
 	if !strings.Contains(body, `class="row"`) || !strings.Contains(body, `class="shot"`) || !strings.Contains(body, `href="#c-ok"`) {
 		t.Fatal("a lista de últimos não usa a linha com a capa")
 	}
-	if !strings.Contains(body, "https://allstar.gg/team/bad-news-furs/YaD-di2f?ref=609c909e92b92331538815c4") || !strings.Contains(body, "Entrar no time") {
-		t.Fatal("a página de clips não tem o convite do time")
+	if strings.Contains(body, "Entrar no time") || strings.Contains(body, "Mandar pelo site") {
+		t.Fatal("os avisos do time do Allstar e do envio saíram da página de clips")
 	}
 	home := get(s, "GET", "/").Body.String()
 	if !strings.Contains(home, "/clips#c-ok") || !strings.Contains(home, `data-reel="https://media2.allstar.gg/ok.mp4"`) || !strings.Contains(home, "poster=") {
