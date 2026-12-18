@@ -183,6 +183,21 @@ Se o PC também serve para jogar (Sunshine, Steam) ou para mostrar outra coisa n
 - `deploy/ocupado.sh` considera em uso quando o Sunshine tem cliente conectado, quando há um jogo da Steam aberto que não é o CS2 ou quando alguém mexeu no teclado ou mouse há menos de `BNF_IDLE_MIN` minutos (padrão 10). O CS2, como todo jogo com SDL, zera esse tempo enquanto está aberto. Por isso o gravador passa em `BNF_CS2_FECHADO` a hora em que fechou o jogo, e uma "mexida" até 1 min depois disso não conta.
 - Se o lance começar e alguém conectar no Sunshine, a pessoa vê o CS2 até o fim daquele lance, que leva uns 30 s.
 
+### CS2 aberto de fundo (`cs2.resident`)
+
+```json
+"cs2": { "resident": true, "account": "<steam64 da conta do CS2>", "launch": [..., "-windowed", "-noborder", ...] }
+```
+
+- O jogo fica aberto o tempo todo, com o plugin carregado, e cada partida só faz `playdemo` nele. Não abre e fecha o CS2 a cada partida, e a demo também é pedida nele (`csgo_download_match`).
+- A janela vai para trás de todas (`wmctrl ... below`) e o foco volta para a janela que estava na frente, o Frigate. Por isso o `launch` usa `-windowed -noborder` em vez de `-fullscreen`.
+- Esperando, o jogo roda a 20 quadros por segundo e dorme sem foco. Gravando, roda a 90 quadros por segundo de verdade e sem dormir, para o Frigate e o stream do Sunshine não perderem fps. O vídeo não muda, porque é quadro a quadro: 90 por segundo só define quanto tempo leva.
+- O roteiro da demo termina com um eco (`bnf_fim_da_demo`) em vez de `quit`.
+- Com ele, o `ocupado.sh` recebe `BNF_FUNDO=1`. O Sunshine conectado (a área de trabalho) e alguém mexendo no PC deixam de segurar a gravação. Continuam segurando:
+  - um jogo da Steam aberto;
+  - a conta do CS2 (`cs2.account`) já estar no CS2 em outro PC, pela Web API da Steam. Abrir aqui derrubaria a partida da pessoa.
+- A cada 15 s o gravador confere a máquina. Em uso, fecha o CS2 na hora, mesmo no meio de uma gravação, que volta para a fila sem gastar tentativa. Também fecha se o jogo avisar que a conta entrou em outro PC. Quando a máquina fica livre, o jogo abre de novo.
+
 ## Instalação
 
 Como o usuário `gravador`, na sessão gráfica:

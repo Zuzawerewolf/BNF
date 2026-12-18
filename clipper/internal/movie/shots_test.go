@@ -128,3 +128,21 @@ func TestChaseWindows(t *testing.T) {
 		t.Fatalf("fim: %v", w)
 	}
 }
+
+func TestResidentKeepsGameOpen(t *testing.T) {
+	seqs := Resident(Actions([]Take{{Name: "a", Slot: 3, Shots: []Shot{{Start: 1000, End: 1300}, {Start: 5000, End: 5300}}}}, 120, 64, nil))
+	var ends int
+	for _, s := range seqs {
+		for _, a := range s.Actions {
+			if a.Cmd == "quit" {
+				t.Fatalf("quit no roteiro do jogo aberto: %+v", a)
+			}
+			if a.Cmd == EndMark {
+				ends++
+			}
+		}
+	}
+	if ends != 1 {
+		t.Fatalf("o fim tem que ser marcado uma vez, veio %d", ends)
+	}
+}

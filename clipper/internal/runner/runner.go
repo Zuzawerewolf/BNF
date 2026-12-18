@@ -83,8 +83,11 @@ type Runner struct {
 	// Report manda o quadro (fila, feitas, média) para o site, para o /fila da bot. Nil: não manda.
 	Report func(ctx context.Context, st bnfapi.Status) error
 
-	wasBusy  bool
-	busyWhy  string
+	wasBusy bool
+	busyWhy string
+	// Keep, se não for nil, roda a cada volta com o estado da máquina: abre o CS2 de fundo
+	// quando ela está livre e fecha quando está em uso.
+	Keep     func(ctx context.Context, busy bool, why string)
 	current  string
 	uploaded int
 	reportOK bool
@@ -139,7 +142,10 @@ func (r *Runner) Run(ctx context.Context) error {
 		if err != nil {
 			r.logf("buscando partidas: %v", err)
 		}
-		r.busy(ctx)
+		b := r.busy(ctx)
+		if r.Keep != nil {
+			r.Keep(ctx, b, r.busyWhy)
+		}
 		r.report(ctx)
 		r.Drain(ctx, pack)
 		r.report(ctx)
@@ -385,6 +391,10 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 			r.logf("%v", failed)
 			if ctx.Err() != nil {
 				return failed
+			}
+			// O jogo fechou porque a máquina ficou em uso: volta para a fila sem contar tentativa.
+			if r.busy(ctx) {
+				return ErrBusy
 			}
 		}
 	}

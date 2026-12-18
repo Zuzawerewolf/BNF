@@ -4,13 +4,19 @@
 #
 #   - o Sunshine tem cliente conectado (o último CLIENT CONNECTED/DISCONNECTED do log dele);
 #   - um jogo da Steam que não é o CS2 está aberto (o CS2 é o próprio gravador);
+#   - a conta do CS2 (BNF_STEAM_CONTA) está jogando CS2 em outro PC;
 #   - alguém mexeu no teclado ou mouse do X há menos de BNF_IDLE_MIN minutos (padrão 10).
 #
 # SUNSHINE_LOG troca o caminho do log (padrão ~/.config/sunshine/sunshine.log).
 set -u
 
+# BNF_FUNDO=1: o CS2 fica aberto de fundo, atrás das outras janelas. Aí o Sunshine conectado (a
+# área de trabalho com o Frigate) e alguém mexendo no PC não seguram a gravação; jogo aberto e a
+# conta do CS2 em outro PC continuam segurando.
+fundo=${BNF_FUNDO:-}
+
 log=${SUNSHINE_LOG:-$HOME/.config/sunshine/sunshine.log}
-if pgrep -x sunshine >/dev/null && [ -r "$log" ]; then
+if [ -z "$fundo" ] && pgrep -x sunshine >/dev/null && [ -r "$log" ]; then
   last=$(grep -oE 'CLIENT (CONNECTED|DISCONNECTED)' "$log" | tail -n 1)
   if [ "$last" = "CLIENT CONNECTED" ]; then
     echo "Sunshine com cliente conectado"
@@ -22,6 +28,22 @@ game=$(pgrep -af 'SteamLaunch AppId=[0-9]+' | grep -oE 'AppId=[0-9]+' | grep -vx
 if [ -n "$game" ]; then
   echo "jogo da Steam aberto ($game)"
   exit 0
+fi
+
+# A conta que roda o CS2 (BNF_STEAM_CONTA, steam64) já está no CS2 em outro lugar: abrir aqui
+# derrubaria a partida da pessoa. Só vale com o CS2 daqui fechado (aberto, quem aparece é ele).
+if [ -n "${BNF_STEAM_CONTA:-}" ] && [ -n "${STEAM_API_KEY:-}" ] && ! pgrep -x cs2 >/dev/null; then
+  gid=$(curl -fsS --max-time 10 -G "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/" \
+    --data-urlencode "key=$STEAM_API_KEY" --data-urlencode "steamids=$BNF_STEAM_CONTA" 2>/dev/null |
+    python3 -c 'import json,sys; p=json.load(sys.stdin)["response"]["players"]; print(p[0].get("gameid","") if p else "")' 2>/dev/null)
+  if [ "$gid" = "730" ]; then
+    echo "a conta do CS2 está jogando em outro PC"
+    exit 0
+  fi
+fi
+
+if [ -n "$fundo" ]; then
+  exit 1
 fi
 
 # Tempo parado do X pela XScreenSaver (libXss), sem precisar do xprintidle.

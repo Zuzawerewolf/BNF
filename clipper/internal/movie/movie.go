@@ -165,8 +165,38 @@ type Movie struct {
 	// 0 usa 330; negativo mostra a HUD inteira sempre.
 	HUDTop int
 
+	// Game, se não for nil, é o CS2 que fica aberto de fundo: a demo toca nele em vez de abrir
+	// e fechar o jogo a cada partida (o plugin já foi instalado por Install quando ele abriu).
+	Game Player
+
 	tickRate int
 	Log      func(format string, args ...any)
+}
+
+// Player toca a demo num CS2 já aberto e espera o roteiro dela acabar (o eco EndMark).
+type Player interface {
+	Play(ctx context.Context, demo string, timeout time.Duration) error
+}
+
+// EndMark é o eco do fim do roteiro quando o jogo fica aberto (no lugar do quit).
+const EndMark = "echo bnf_fim_da_demo"
+
+// Resident troca o quit do fim do roteiro pelo EndMark: o jogo fica aberto para a próxima.
+func Resident(seqs []Sequence) []Sequence {
+	for i := range seqs {
+		for j := range seqs[i].Actions {
+			if seqs[i].Actions[j].Cmd == "quit" {
+				seqs[i].Actions[j].Cmd = EndMark
+			}
+		}
+	}
+	return seqs
+}
+
+// Install põe o plugin e as pastas de saída do startmovie no lugar para um jogo que vai ficar
+// aberto, com os quadros em <work>/frames (a mesma pasta que o Record usa).
+func (mv *Movie) Install(work string) (undo func(), err error) {
+	return mv.install(filepath.Join(work, "frames"))
 }
 
 func (mv *Movie) logf(format string, args ...any) {
@@ -180,6 +210,12 @@ func (mv *Movie) fps() int {
 		return 120
 	}
 	return mv.FPS
+}
+
+// Hooked diz se o plugin já carregou no jogo aberto.
+func (mv *Movie) Hooked() bool {
+	b, _ := os.ReadFile(mv.pluginLog())
+	return bytes.Contains(b, []byte("Hooked FrameStageNotify"))
 }
 
 func (mv *Movie) gameDir() string   { return filepath.Dir(mv.CSGODir) }
@@ -205,7 +241,7 @@ func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate
 	if strings.ContainsAny(work, " \t") {
 		return fmt.Errorf("a pasta de trabalho %q tem espaço; o +playdemo do CS2 quebra nele", work)
 	}
-	if running() {
+	if mv.Game == nil && running() {
 		return ErrRunning
 	}
 	if err := os.MkdirAll(work, 0o755); err != nil {
@@ -224,18 +260,24 @@ func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate
 	defer os.Remove(local)
 	mv.tickRate = tickRate
 	seqs := Actions(takes, mv.fps(), tickRate, mv.Extra)
+	if mv.Game != nil {
+		seqs = Resident(seqs)
+	}
 	js, _ := json.MarshalIndent(seqs, "", " ")
 	if err := os.WriteFile(local+".json", js, 0o644); err != nil {
 		return err
 	}
 	defer os.Remove(local + ".json")
 
-	undo, err := mv.install(frames)
-	if err != nil {
-		undo()
-		return err
+	if mv.Game == nil {
+		undo, err := mv.install(frames)
+		if err != nil {
+			undo()
+			return err
+		}
+		defer undo()
 	}
-	defer undo()
+	var err error
 
 	timeout := mv.Timeout
 	if timeout <= 0 {
@@ -251,7 +293,11 @@ func (mv *Movie) Record(ctx context.Context, demo string, takes []Take, tickRate
 			mv.logf("sem HUD: %v", err)
 		}
 	}
-	err = mv.play(ctx, local, timeout)
+	if mv.Game != nil {
+		err = mv.Game.Play(ctx, local, timeout)
+	} else {
+		err = mv.play(ctx, local, timeout)
+	}
 	var overlays map[string][]int
 	hudDir := filepath.Join(work, "hud")
 	if capture != nil {
