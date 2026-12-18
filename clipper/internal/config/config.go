@@ -69,6 +69,8 @@ type Config struct {
 		Resident bool `json:"resident"`
 		// Account é o steam64 da conta que roda o CS2: aberta em outro PC, o jogo não abre aqui.
 		Account string `json:"account"`
+		// Front é o nome da janela que fica na frente do CS2 de fundo (padrão "Frigate").
+		Front string `json:"front"`
 	} `json:"cs2"`
 
 	Record struct {

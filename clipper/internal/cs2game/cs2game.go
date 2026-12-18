@@ -37,6 +37,9 @@ type Game struct {
 	Boot       time.Duration // espera o menu ficar pronto depois do plugin (padrão 30 s)
 	Log        func(format string, args ...any)
 
+	// Front é o (pedaço do) nome da janela que tem que ficar na frente quando o jogo abre (o
+	// Frigate). Vazio devolve o foco para a janela que estava na frente antes.
+	Front string
 	// Plugin é o endereço do servidor WebSocket que o plugin procura (padrão 127.0.0.1:4574).
 	Plugin string
 
@@ -111,7 +114,7 @@ func (g *Game) Ensure(ctx context.Context) (*console.Netcon, error) {
 		return nil, fmt.Errorf("abrindo o CS2: %w", err)
 	}
 	go cmd.Wait()
-	go hide(g.Display, prev, 3*time.Minute)
+	go hide(g.Display, prev, g.Front, 3*time.Minute)
 
 	addr := g.Netcon
 	if addr == "" {
@@ -289,9 +292,16 @@ func activeWindow(display string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// hide espera a janela do CS2 aparecer, manda ela para trás de todas e devolve o foco para a
-// janela que estava na frente (o Frigate).
-func hide(display, prev string, wait time.Duration) {
+// hide espera a janela do CS2 aparecer, manda ela para trás de todas e põe na frente a janela
+// front (pelo nome) ou, sem ela, a que estava na frente antes.
+func hide(display, prev, front string, wait time.Duration) {
+	if front != "" {
+		if out, err := x(display, "xdotool", "search", "--name", front).Output(); err == nil {
+			if ids := strings.Fields(string(out)); len(ids) > 0 {
+				prev = ids[0]
+			}
+		}
+	}
 	end := time.Now().Add(wait)
 	for time.Now().Before(end) {
 		time.Sleep(2 * time.Second)
@@ -310,6 +320,7 @@ func hide(display, prev string, wait time.Duration) {
 			}
 			if prev != "" {
 				x(display, "xdotool", "windowactivate", prev).Run()
+				x(display, "xdotool", "windowraise", prev).Run()
 			}
 			time.Sleep(4 * time.Second)
 			if out, err := x(display, "xdotool", "search", "--class", "cs2").Output(); err == nil {
