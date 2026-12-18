@@ -19,8 +19,9 @@ const steamCodesURL = "https://help.steampowered.com/pt-br/wizard/HelpWithGameIs
 
 func demosHelp(status string) string {
 	return "<b>Clipes automáticos das suas partidas</b>\n" +
-		"Quando uma partida sua (Premier, Competitivo ou Braço Direito) acaba, o gravador da BNF baixa a demo, acha os seus melhores lances, grava no CS2 e põe o clipe no site, sem Allstar.\n\n" +
-		"<b>Passo a passo</b> (uns 2 minutos):\n" +
+		"Quando uma partida sua (Premier, Competitivo ou Braço Direito) acaba, o gravador da BNF baixa a demo, acha o seu melhor lance e grava no CS2, em 1080p e 120 fps, com HUD de campeonato e câmera lenta. Uns 10 minutos depois o clipe chega aqui no privado e aparece no site, sem Allstar.\n\n" +
+		"<b>Passo a passo</b> (uns 2 minutos, uma vez só):\n" +
+		"0. Se ainda não fez, diz quem você é na matilha: <code>/eusou seu nick</code>.\n" +
 		"1. Abre <a href=\"" + steamCodesURL + "\">essa página da Steam</a>, logado na sua conta. No celular, abre no navegador (não no app da Steam).\n" +
 		"2. Em <b>Acessar o histórico de partidas</b>, toca em <b>Criar código de autenticação</b>. Se já tiver criado, ele já aparece ali.\n" +
 		"3. Copia o <b>código de autenticação</b>. Ele tem esse formato: <code>AAAA-AAAAA-AAAA</code>.\n" +
@@ -54,7 +55,7 @@ func (b *Bot) cmdDemos(ctx context.Context, m *Message, arg string, v *stats.Vie
 	}
 	steam := b.linkedSteam(m.From, v)
 	if steam == "" || v == nil || v.ByID[steam] == nil || v.ByID[steam].Guest {
-		reply("Primeiro preciso saber quem você é na matilha: manda /eusou com seu nick (ou /matilha com o link da Steam).")
+		reply(demosHelp("\n\nAgora: primeiro faz o passo 0, o <code>/eusou</code> com seu nick (ou /matilha com o link da Steam), e depois manda os códigos."))
 		return
 	}
 	fields := strings.Fields(arg)

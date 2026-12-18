@@ -237,6 +237,11 @@ func run(log *slog.Logger, listen string) error {
 		}
 		b.Init()
 		site.OnCase = b.NudgeCases
+		site.OnClip = func(c subs.Clip) {
+			if err := b.SendClip(context.Background(), c); err != nil {
+				log.Warn("clipe do gravador não chegou no privado", "id", c.ID, "err", err)
+			}
+		}
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {
 		site.OnIdea = func(text string) {

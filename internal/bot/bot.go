@@ -702,7 +702,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.cheaterCmd(ctx, m, arg)
 		return
 	}
-	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == owStart) {
+	if cmd == "start" && (arg == "enviar" || arg == "clips" || arg == "eusou" || arg == "mix" || arg == "demos" || arg == owStart) {
 		cmd, arg = arg, ""
 	}
 	b.mu.Lock()
