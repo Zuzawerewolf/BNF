@@ -58,10 +58,11 @@ func (d *Downloader) logf(format string, args ...any) {
 
 // Get baixa a partida do código e deixa a demo em dst.
 func (d *Downloader) Get(ctx context.Context, code, dst string) error {
-	if running() {
+	// Com o jogo aberto de fundo, ele mesmo baixa; sem ele, um CS2 aberto é de outra pessoa.
+	if d.Game == nil && running() {
 		return ErrRunning
 	}
-	if len(d.Launch) == 0 {
+	if d.Game == nil && len(d.Launch) == 0 {
 		return errors.New("cs2.launch vazio")
 	}
 	_, outcome, _, err := Decode(code)
