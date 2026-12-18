@@ -76,6 +76,11 @@ func (b *Bot) reels(v *stats.View, steam string) []reel {
 				continue
 			}
 			r := reel{key: "s" + c.ID, steam: c.SteamID, title: c.Title, videoFile: c.TGFile, anchor: "m-" + c.ID, at: c.CreatedAt}
+			if c.Auto() {
+				// O file_id do gravador veio de envios sem largura e altura, que o Telegram
+				// guardou quadrados. O link vai com o tamanho certo (mp4info.go).
+				r.videoFile = ""
+			}
 			if c.Mime == "video/mp4" {
 				r.video = b.Site + c.Path()
 			}
