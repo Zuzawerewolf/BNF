@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -284,7 +285,12 @@ func (s *Site) serveVideo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, c, err := s.Subs.OpenVideo(strings.TrimPrefix(r.URL.Path, "/m/"))
+	name := strings.TrimPrefix(r.URL.Path, "/m/")
+	if id, ok := strings.CutSuffix(name, ".jpg"); ok {
+		s.servePoster(w, r, id)
+		return
+	}
+	f, c, err := s.Subs.OpenVideo(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -301,6 +307,30 @@ func (s *Site) serveVideo(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "public, max-age=86400")
 	h.Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, c.File, st.ModTime(), f)
+}
+
+// servePoster entrega a capa do clipe, um quadro do meio do vídeo (gerado na primeira vez).
+func (s *Site) servePoster(w http.ResponseWriter, r *http.Request, id string) {
+	path, err := s.Subs.Poster(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("Cache-Control", "public, max-age=86400")
+	http.ServeContent(w, r, id+".jpg", st.ModTime(), f)
 }
 
 // subsFor devolve os clipes manuais de uma pessoa.
