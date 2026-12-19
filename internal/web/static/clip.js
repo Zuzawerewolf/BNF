@@ -521,3 +521,44 @@
   });
 })();
 
+
+// /lances: a barra de cada lance na fila anda sozinha, lendo /api/lances a cada 5 s. Quando o
+// clipe fica pronto, a barra vira o link do clipe.
+(function () {
+  var root = document.querySelector("[data-lances]");
+  if (!root || !window.fetch) return;
+  function row(key) {
+    var items = root.querySelectorAll("li[data-key]");
+    for (var i = 0; i < items.length; i++) if (items[i].getAttribute("data-key") === key) return items[i];
+    return null;
+  }
+  function tick() {
+    if (document.hidden) return;
+    fetch("/api/lances", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      (d.jobs || []).forEach(function (j) {
+        var li = row(j.key);
+        var bar = li && li.querySelector(".lance-bar");
+        if (!bar) return;
+        var label = j.note ? "na fila · " + j.note : j.stage ? j.stage + " · uns " + j.mins + " min" : j.pos + "º na fila · uns " + j.mins + " min";
+        bar.querySelector("i").style.width = (j.pct || 0) + "%";
+        bar.querySelector("em").textContent = label + (j.stage ? " · " + j.pct + "%" : "");
+        bar.setAttribute("aria-valuenow", String(j.pct || 0));
+      });
+      Object.keys(d.done || {}).forEach(function (key) {
+        var li = row(key);
+        var bar = li && li.querySelector(".lance-bar");
+        if (!bar) return;
+        var a = document.createElement("a");
+        a.className = "act";
+        a.href = d.done[key];
+        a.textContent = "Ver o clipe";
+        bar.replaceWith(a);
+        li.classList.remove("waiting");
+      });
+    }).catch(function () {});
+  }
+  if (root.querySelector(".lance-bar")) {
+    tick();
+    setInterval(tick, 5000);
+  }
+})();

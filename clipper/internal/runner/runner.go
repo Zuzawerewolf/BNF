@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/Zuzawerewolf/BNF/clipper/internal/bnfapi"
@@ -75,7 +76,7 @@ type Runner struct {
 	// (padrão 3 h). Aí desiste.
 	NotYetWait time.Duration
 	MaxAge     time.Duration
-	// KeepDemos é quantas demos guardar no disco (padrão 3).
+	// KeepDemos é quantas demos guardar no disco (padrão 20: os lances pedidos usam as recentes).
 	KeepDemos int
 	// Parse lê a demo (troca nos testes).
 	Parse func(path string, pack map[string]bool) (highlight.Match, error)
@@ -98,6 +99,19 @@ type Runner struct {
 	current  string
 	uploaded int
 	reportOK bool
+
+	// repMu deixa um envio do quadro por vez (o relógio da barra também manda); job é o que
+	// está sendo feito agora, para a barra de progresso.
+	repMu sync.Mutex
+	jobMu sync.Mutex
+	job   *bnfapi.Progress
+	// renders são os lances pedidos que o site mandou na última consulta; tried conta as
+	// tentativas de cada um e gone guarda os já resolvidos até o site parar de mandar.
+	renders    []bnfapi.Render
+	tried      map[string]int
+	gone       map[string]bool
+	pack       map[string]string
+	backfilled bool
 }
 
 // report manda o quadro; avisa no log só quando passa a falhar.
@@ -112,7 +126,16 @@ func (r *Runner) report(ctx context.Context) {
 			busy = "em uso"
 		}
 	}
-	err := r.Report(ctx, r.State.Board(r.current, busy))
+	r.repMu.Lock()
+	defer r.repMu.Unlock()
+	st := r.State.Board(r.current, busy)
+	r.jobMu.Lock()
+	if r.job != nil {
+		j := *r.job
+		st.Job = &j
+	}
+	r.jobMu.Unlock()
+	err := r.Report(ctx, st)
 	if err != nil && r.reportOK {
 		r.logf("mandando a fila ao site: %v", err)
 	}
@@ -153,13 +176,18 @@ func (r *Runner) Run(ctx context.Context) error {
 		if r.Keep != nil {
 			r.Keep(ctx, b, r.busyWhy)
 		}
+		if pack != nil {
+			r.pack = pack
+			if !r.backfilled {
+				r.backfilled = true
+				r.BackfillCatalogs(ctx, pack)
+			}
+		}
 		r.report(ctx)
 		r.Drain(ctx, pack)
 		r.report(ctx)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(poll):
+		if err := r.waitRenders(ctx, poll); err != nil {
+			return err
 		}
 	}
 }
@@ -167,6 +195,10 @@ func (r *Runner) Run(ctx context.Context) error {
 // Drain grava a fila enquanto a máquina estiver livre e, se gravou algo, larga a tela no fim.
 func (r *Runner) Drain(ctx context.Context, pack map[string]string) {
 	used := false
+	// Lance pedido passa na frente: tem gente esperando por ele.
+	if r.drainRenders(ctx, pack) {
+		used = true
+	}
 	for ctx.Err() == nil {
 		if _, ok := r.State.Ready(r.now()); !ok || pack == nil {
 			break // fila vazia, ou sem a matilha não dá para saber de quem gravar
@@ -179,6 +211,7 @@ func (r *Runner) Drain(ctx context.Context, pack map[string]string) {
 		if errors.Is(r.Process(ctx, job, pack), ErrBusy) {
 			break
 		}
+		r.drainRenders(ctx, pack)
 	}
 	if used && r.Release != nil {
 		r.Release()
@@ -212,6 +245,7 @@ func (r *Runner) Discover(ctx context.Context) (map[string]string, error) {
 	for _, p := range ps.Pack {
 		pack[p.Steam64] = p.Name
 	}
+	r.setRenders(ps.Renders)
 	// Partidas pedidas pela bot (/gravar).
 	for _, q := range ps.Requests {
 		if _, ok := pack[q.Steam64]; !ok || !shareCode.MatchString(q.Code) {
@@ -317,39 +351,12 @@ func (r *Runner) Process(ctx context.Context, job Job, pack map[string]string) e
 }
 
 func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) error {
-	var res gc.Result
-	demos := filepath.Join(r.Work, "demos")
-	var path string
-	matchID := job.Code
-	if r.Get != nil {
-		path = filepath.Join(demos, job.Code+".dem")
-		if _, err := os.Stat(path); err != nil {
-			if err := os.MkdirAll(demos, 0o755); err != nil {
-				return err
-			}
-			if err := r.Get(ctx, job.Code, path); err != nil {
-				return err
-			}
-			r.prune(demos)
-		}
-	} else {
-		var err error
-		res, err = r.GC.Resolve(ctx, job.Code)
-		if err != nil {
-			return err
-		}
-		if res.MatchID != "" && res.MatchID != "0" {
-			matchID = res.MatchID
-		}
-		path = filepath.Join(demos, matchID+".dem")
-		if _, err := os.Stat(path); err != nil {
-			r.logf("%s: baixando %s", job.Code, res.URL)
-			if err := r.Fetch.Fetch(ctx, res.URL, path); err != nil {
-				return err
-			}
-			r.prune(demos)
-		}
+	defer r.setJob(nil)
+	path, matchID, res, err := r.fetchDemo(ctx, job.Code, "")
+	if err != nil {
+		return err
 	}
+	r.stage(ctx, "", job.Code, StageRead, 20)
 	in := map[string]bool{}
 	for id := range pack {
 		in[id] = true
@@ -367,6 +374,7 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 		opts = highlight.Defaults()
 	}
 	moments := highlight.Find(m, in, opts)
+	r.sendCatalog(ctx, job.Code, matchID, m, in, pack, res.MatchTime)
 	feature := map[string][]string{}
 	var mvpLine highlight.PlayerLine
 	if play, mvp, line := highlight.Features(m, in, moments); play >= 0 {
@@ -393,9 +401,13 @@ func (r *Runner) process(ctx context.Context, job Job, pack map[string]string) e
 	if r.busy(ctx) {
 		return ErrBusy
 	}
+	r.stage(ctx, "", job.Code, StageOpen, 25)
 	if err := r.Studio.Load(ctx, path, matchID); err != nil {
 		return fmt.Errorf("abrindo a demo no jogo: %w", err)
 	}
+	// A barra anda pelo tempo que uma partida costuma levar (a média tira download e envio).
+	stop := r.ticking(ctx, "", job.Code, 30, 90, time.Duration(float64(r.State.MatchAvg())*0.75))
+	defer stop()
 	clips := filepath.Join(r.Work, "clips")
 	if err := os.MkdirAll(clips, 0o755); err != nil {
 		return err
@@ -483,7 +495,7 @@ func parseFile(path string, pack map[string]bool) (highlight.Match, error) {
 func (r *Runner) prune(dir string) {
 	keep := r.KeepDemos
 	if keep <= 0 {
-		keep = 3
+		keep = 20
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.dem"))
 	if len(files) <= keep {

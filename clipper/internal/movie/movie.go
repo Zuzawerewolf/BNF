@@ -772,7 +772,7 @@ func Takes(m highlight.Match, moments []highlight.Moment, outs []string, cine bo
 	var takes []Take
 	var idx []int
 	for i, mo := range moments {
-		slot := m.Slots[mo.Steam64]
+		slot := m.Slots[mo.Cam()]
 		if slot <= 0 {
 			continue
 		}

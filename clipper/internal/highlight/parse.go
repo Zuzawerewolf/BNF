@@ -108,6 +108,18 @@ func Parse(r io.Reader, pack map[string]bool) (Match, error) {
 			}
 		}
 	})
+	p.RegisterEventHandler(func(e events.PlayerFlashed) {
+		if !live() || cur == nil || e.Player == nil || e.Attacker == nil || !e.Player.IsAlive() || e.Attacker.Team != e.Player.Team {
+			return
+		}
+		thrower := steamOf(e.Attacker)
+		if !pack[thrower] {
+			return
+		}
+		if secs := e.FlashDuration().Seconds(); secs >= flashMin {
+			m.Flashes = append(m.Flashes, Flash{Tick: gs.IngameTick(), Round: cur.Num, Thrower: thrower, Victim: steamOf(e.Player), Secs: secs})
+		}
+	})
 	p.RegisterEventHandler(func(e events.WeaponFire) {
 		if !live() || e.Shooter == nil || e.Weapon == nil {
 			return

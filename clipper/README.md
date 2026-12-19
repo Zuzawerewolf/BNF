@@ -35,6 +35,28 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 5. **Jogada da partida e MVP da matilha**, como nas transmissões. Em cada partida, o lance de maior nota é a jogada da partida. O MVP da matilha é quem da matilha mais matou (empate: quem morreu menos, depois mais tiro na cabeça), e o melhor lance dele vai com a linha do card: K-D, % de HS, rounds de 3K+, clutches e MVPs de round. O site guarda as marcas (`feature`, `stats`), e a bot posta esses clipes na Central do Abalo, marcados como beta. Enquanto o gravador está em teste, todo clipe também vai para o privado dos admins, para conferir.
 4. **A tela de quem jogou.** O clipe inteiro é na primeira pessoa, com a mira, como nos replays das transmissões. A terceira pessoa só aparece em volta das kills de granada e de faca.
 
+## Lances das partidas (pedido pela bot)
+
+O automático grava só os melhores (até 4 por partida). Depois de ler a demo, o gravador também manda ao site o **catálogo** da partida (`POST /api/clipper/catalog`, `highlight.Catalog`): todo lance da matilha com nota 2,5 ou mais (um 2K seco, ou uma kill só com wallbang, noscope, faca ou cego) e os **vacilos**:
+
+- **bang em aliado:** flash da pessoa que cegou alguém do próprio time por 2,5 s ou mais. Vira um lance só por flash, gravado na tela de quem ficou cego (`Moment.Follow`). Quem se cegou com a própria flash por 3 s ou mais também entra.
+- **kill em aliado** e **morte pela própria granada** (ou sozinho).
+
+Na bot, **`/lances`** (ou o botão no menu e no `/partidas`) lista as últimas partidas com o mapa, o modo e o placar do Leetify (a partida é casada pelo mapa, pela hora e por quem jogou). Dentro da partida, os lances vêm do maior para o menor, com filtros (3K+, Clutch, Especiais, Vacilos). Qualquer um da matilha pede qualquer lance:
+
+- já gravado (✅): o vídeo chega na hora;
+- senão, entra na fila (`DATA_DIR/renders.json`), na frente das partidas automáticas. O gravador pergunta ao site a cada 20 s se tem pedido, grava só aquele lance e manda com `request: true`. O clipe vai para o site, mas não sai no privado de ninguém nem na Central: vai para o chat de quem pediu.
+
+A mensagem do pedido vira uma **barra de progresso** que a bot edita a cada 4 s: posição na fila e tempo, depois a etapa (baixando, lendo, abrindo no CS2, gravando, mandando pro site) com a porcentagem. O gravador manda a etapa no quadro (`job` no `/api/clipper/status`); na gravação a barra anda pelo tempo médio de um lance pedido (`render_secs`, uns 5 min antes de medir). A página **`/lances`** do site mostra os mesmos lances e a mesma barra, ao vivo (`/api/lances`).
+
+As demos ficam no disco do gravador (as 20 mais novas, `KeepDemos`); se a pedida já saiu, ele baixa de novo pelo código. Se a Valve já apagou a demo, ou o lance não está nela, o pedido fecha com o motivo (`/api/clipper/render-failed`).
+
+Para ver o catálogo de uma demo sem abrir o jogo:
+
+```sh
+bnf-clipper demo -config ~/.config/bnf-clipper/config.json -catalogo partida.dem
+```
+
 ## Cadastro, fila e pedidos (bot)
 
 - **`/configurar`** no privado da bot pede os dois códigos, um de cada vez, e apaga as mensagens. Os códigos ficam em `DATA_DIR/demos.json` (0600), no perfil da pessoa. A partida do código cadastrado já entra na fila, então quem cadastra logo depois de jogar recebe o clipe dessa partida.

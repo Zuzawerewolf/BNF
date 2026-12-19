@@ -196,11 +196,11 @@ func Plan(m highlight.Match, mo highlight.Moment, cmds Commands, o Options) Scri
 	if rate <= 0 {
 		rate = 64
 	}
-	name := consoleName(m.Names[mo.Steam64])
-	if name == "" {
+	name := consoleName(m.Names[mo.Cam()])
+	if name == "" && mo.Follow == "" {
 		name = consoleName(mo.Name)
 	}
-	who := map[string]string{"accountid": accountID(mo.Steam64), "steam64": mo.Steam64, "name": name}
+	who := map[string]string{"accountid": accountID(mo.Cam()), "steam64": mo.Cam(), "name": name}
 	// O modo vem antes do alvo: na câmera livre o CS2 ignora o spec_player, e o spec_mode 2
 	// depois dela volta para o alvo anterior.
 	pov := []string{cmds.POV}
@@ -210,7 +210,7 @@ func Plan(m highlight.Match, mo highlight.Moment, cmds Commands, o Options) Scri
 	sc := Script{StartTick: mo.StartTick}
 	ck := clock{start: mo.StartTick, rate: rate}
 
-	if o.Style != "cine" || len(m.Tracks[mo.Steam64]) < 2 {
+	if o.Style != "cine" || len(m.Tracks[mo.Cam()]) < 2 {
 		sc.Setup = append([]string{fill(cmds.Timescale, map[string]string{"scale": "1"})}, pov...)
 		sc.Cues = []Cue{{At: 0, Cmds: pov}} // de novo: o jogo às vezes troca o alvo no resume
 		sc.Length = ck.at(mo.EndTick)
@@ -230,7 +230,7 @@ func Plan(m highlight.Match, mo highlight.Moment, cmds Commands, o Options) Scri
 		step := max(1, int(rate/o.Hz))
 		first := true
 		for t := mo.StartTick; t <= introEnd; t += step {
-			pos, yaw, pitch := orbit(m.Tracks[mo.Steam64], t, mo.StartTick, introEnd, o)
+			pos, yaw, pitch := orbit(m.Tracks[mo.Cam()], t, mo.StartTick, introEnd, o)
 			c := fill(cmds.Goto, map[string]string{"x": num(pos.X), "y": num(pos.Y), "z": num(pos.Z),
 				"pitch": num(pitch), "yaw": num(yaw)})
 			if first {

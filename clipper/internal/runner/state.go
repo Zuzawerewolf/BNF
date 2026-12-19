@@ -31,6 +31,9 @@ type State struct {
 	// partida leva em média (baixar, gravar e mandar).
 	History []bnfapi.DoneJob `json:"history,omitempty"`
 	AvgSecs float64          `json:"avg_secs,omitempty"`
+	// RenderSecs é a média de um lance pedido; Cataloged, as partidas com catálogo já mandado.
+	RenderSecs float64              `json:"render_secs,omitempty"`
+	Cataloged  map[string]time.Time `json:"cataloged,omitempty"`
 
 	path string
 	mu   sync.Mutex
@@ -237,7 +240,7 @@ func (s *State) Note(code, steam64 string, clips int, failed bool, took time.Dur
 func (s *State) Board(current, busy string) bnfapi.Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := bnfapi.Status{Busy: busy, AvgSecs: s.AvgSecs, Current: current, Queue: []bnfapi.QueueJob{}, History: append([]bnfapi.DoneJob{}, s.History...)}
+	st := bnfapi.Status{Busy: busy, AvgSecs: s.AvgSecs, RenderSecs: s.RenderSecs, Current: current, Queue: []bnfapi.QueueJob{}, History: append([]bnfapi.DoneJob{}, s.History...)}
 	if current != "" {
 		for _, j := range s.Queue {
 			if j.Code == current {
@@ -251,4 +254,63 @@ func (s *State) Board(current, busy string) bnfapi.Status {
 		}
 	}
 	return st
+}
+
+// DefaultRender é quanto um lance pedido leva antes de medir: abrir a demo no CS2, gravar
+// quadro a quadro e mandar.
+const DefaultRender = 5 * time.Minute
+
+// Render anota quanto um lance pedido levou, na média móvel.
+func (s *State) Render(took time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if secs := took.Seconds(); s.RenderSecs <= 0 {
+		s.RenderSecs = secs
+	} else {
+		s.RenderSecs = 0.7*s.RenderSecs + 0.3*secs
+	}
+	return s.save()
+}
+
+// RenderAvg é a média de um lance pedido, ou DefaultRender.
+func (s *State) RenderAvg() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.RenderSecs <= 0 {
+		return DefaultRender
+	}
+	return time.Duration(s.RenderSecs * float64(time.Second))
+}
+
+// Catalog anota que o catálogo da partida já foi para o site.
+func (s *State) Catalog(match string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Cataloged == nil {
+		s.Cataloged = map[string]time.Time{}
+	}
+	s.Cataloged[match] = now
+	for k, t := range s.Cataloged {
+		if now.Sub(t) > 60*24*time.Hour {
+			delete(s.Cataloged, k)
+		}
+	}
+	return s.save()
+}
+
+func (s *State) HasCatalog(match string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.Cataloged[match]
+	return ok
+}
+
+// MatchAvg é quanto uma partida leva em média (6 min antes de medir).
+func (s *State) MatchAvg() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.AvgSecs <= 0 {
+		return 6 * time.Minute
+	}
+	return time.Duration(s.AvgSecs * float64(time.Second))
 }

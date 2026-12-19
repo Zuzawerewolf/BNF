@@ -26,6 +26,48 @@ type Players struct {
 	Players  []Player  `json:"players"`
 	Pack     []Player  `json:"pack"`
 	Requests []Request `json:"requests"`
+	// Renders são os lances do catálogo que alguém pediu pela bot, na ordem do pedido.
+	Renders []Render `json:"renders"`
+}
+
+// Render é um lance pedido: a chave dele no catálogo, o código e o id da partida.
+type Render struct {
+	Key   string `json:"key"`
+	Code  string `json:"code"`
+	Match string `json:"match"`
+}
+
+// Catalog é a lista inteira de lances de uma partida, para a matilha escolher pela bot.
+type Catalog struct {
+	Match    string    `json:"match"` // id da partida nas chaves dos lances
+	Code     string    `json:"code"`
+	Map      string    `json:"map"`
+	PlayedAt time.Time `json:"played_at,omitzero"`
+	Rounds   int       `json:"rounds"`
+	// Players é quantos jogaram (4 é Parceiros); Pack, quem da matilha estava.
+	Players int             `json:"players"`
+	Pack    []string        `json:"pack"`
+	Moments []CatalogMoment `json:"moments"`
+}
+
+type CatalogMoment struct {
+	Key     string   `json:"key"`
+	Steam64 string   `json:"steam64"`
+	Round   int      `json:"round"`
+	Title   string   `json:"title"`
+	Tags    []string `json:"tags,omitempty"`
+	Kind    string   `json:"kind,omitempty"` // "vacilo" ou vazio
+	Kills   int      `json:"kills"`
+	Score   float64  `json:"score"`
+	Secs    float64  `json:"secs"`
+}
+
+// Progress é o que o gravador está fazendo agora, para a barra de progresso.
+type Progress struct {
+	Key   string  `json:"key,omitempty"` // lance pedido; vazio na partida automática
+	Code  string  `json:"code"`
+	Stage string  `json:"stage"` // baixando, lendo, abrindo, gravando, enviando
+	Pct   float64 `json:"pct"`   // 0 a 100
 }
 
 // Request é uma partida que alguém pediu pela bot (/gravar).
@@ -42,6 +84,9 @@ type Status struct {
 	Current string     `json:"current,omitempty"`
 	Queue   []QueueJob `json:"queue"`
 	History []DoneJob  `json:"history"`
+	Job     *Progress  `json:"job,omitempty"`
+	// RenderSecs é quanto um lance pedido leva em média, de pegar a demo a mandar.
+	RenderSecs float64 `json:"render_secs,omitempty"`
 }
 
 type QueueJob struct {
@@ -75,6 +120,8 @@ type Meta struct {
 	Stats   string   `json:"stats,omitempty"`
 	// Post pede para a bot postar o clipe na Central do Abalo assim que ele chega.
 	Post bool `json:"post,omitempty"`
+	// Request diz que o lance foi pedido pela bot: vai para quem pediu, não sai como clipe novo.
+	Request bool `json:"request,omitempty"`
 }
 
 type Client struct {
@@ -152,6 +199,16 @@ func (c *Client) Advance(ctx context.Context, steam64, from, to string) error {
 // Status manda o quadro do gravador.
 func (c *Client) Status(ctx context.Context, st Status) error {
 	return c.post(ctx, "/api/clipper/status", st, nil)
+}
+
+// SendCatalog manda o catálogo de lances de uma partida.
+func (c *Client) SendCatalog(ctx context.Context, cat Catalog) error {
+	return c.post(ctx, "/api/clipper/catalog", cat, nil)
+}
+
+// RenderFailed avisa que um lance pedido não deu para gravar.
+func (c *Client) RenderFailed(ctx context.Context, key, reason string) error {
+	return c.post(ctx, "/api/clipper/render-failed", map[string]string{"key": key, "reason": reason}, nil)
 }
 
 // Broken avisa que a Steam recusou o código de alguém; o site para de mandar esse código.
