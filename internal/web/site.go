@@ -350,6 +350,12 @@ func (s *Site) update(v *stats.View, now time.Time) error {
 		add(d.Path, "mapa", d, 200)
 	}
 
+	partidas := base
+	partidas.Path, partidas.Nav, partidas.Title = "/partidas", "partidas", "Partidas"
+	partidas.Desc = "Todas as partidas recentes da matilha, com filtro por quem jogou, modo, mapa e resultado."
+	partidas.Partidas = s.partidasData(v)
+	add("/partidas", "partidas", partidas, 200)
+
 	clips := base
 	clips.Path, clips.Nav, clips.Title = "/clips", "clips", "Clips"
 	clips.Desc = "Os melhores clips de CS2 da matilha: os do Allstar e os que a galera manda."

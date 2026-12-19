@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,8 +19,9 @@ import (
 )
 
 // SendVideoFile sobe um vídeo do disco (até 50 MB, o limite do Telegram para bot) com legenda
-// em HTML e devolve o file_id, para reenviar depois sem subir de novo.
-func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string, video io.Reader, caption string, dims vidInfo) (string, error) {
+// em HTML e devolve o file_id, para reenviar depois sem subir de novo. thumb, se vier, é a
+// miniatura (JPEG de até 320 px); sem ela o Telegram usa o primeiro quadro.
+func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string, video io.Reader, caption string, dims vidInfo, thumb io.Reader, kb Keyboard) (string, error) {
 	if isDCUser(chatID) {
 		return "", errDiscordUser
 	}
@@ -33,7 +35,17 @@ func (t *Telegram) SendVideoFile(ctx context.Context, chatID int64, name string,
 		w.WriteField("caption", caption)
 		w.WriteField("parse_mode", "HTML")
 		w.WriteField("supports_streaming", "true")
+		if len(kb) > 0 {
+			if raw, err := json.Marshal(map[string]any{"inline_keyboard": kb}); err == nil {
+				w.WriteField("reply_markup", string(raw))
+			}
+		}
 		dims.put(func(k, v string) { w.WriteField(k, v) })
+		if thumb != nil {
+			if part, err := w.CreateFormFile("thumbnail", "capa.jpg"); err == nil {
+				io.Copy(part, thumb)
+			}
+		}
 		part, err := w.CreateFormFile("video", name)
 		if err == nil {
 			_, err = io.Copy(part, video)
@@ -108,8 +120,8 @@ func (b *Bot) sendClipVideo(ctx context.Context, chat int64, c subs.Clip, captio
 	if cur, ok := b.Subs.Get(c.ID); ok {
 		c = cur
 	}
-	if c.TGFile != "" {
-		if _, err := b.TG.SendOut(ctx, chat, Out{Text: caption, VideoFile: c.TGFile}, 0); err == nil {
+	if c.TGFile != "" && (c.TGThumb || c.Source != subs.SourceBNF || !subs.Posters()) {
+		if _, err := b.TG.SendOut(ctx, chat, Out{Text: caption, VideoFile: c.TGFile, KB: b.clipKB(c)}, 0); err == nil {
 			return nil
 		}
 	}
@@ -128,12 +140,20 @@ func (b *Bot) sendClipVideo(ctx context.Context, chat int64, c subs.Clip, captio
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	id, err := b.TG.SendVideoFile(ctx, chat, filepath.Base(c.File), f, caption, dims)
+	// A capa (com o logo) vira a miniatura: o clipe do gravador abre do preto.
+	var thumb io.Reader
+	if p, err := b.Subs.Thumb(ctx, c.ID); err == nil {
+		if tf, err := os.Open(p); err == nil {
+			defer tf.Close()
+			thumb = tf
+		}
+	}
+	id, err := b.TG.SendVideoFile(ctx, chat, filepath.Base(c.File), f, caption, dims, thumb, b.clipKB(c))
 	if err != nil {
 		return err
 	}
 	if id != "" {
-		b.Subs.Update(c.ID, func(x *subs.Clip) { x.TGFile = id })
+		b.Subs.Update(c.ID, func(x *subs.Clip) { x.TGFile, x.TGThumb = id, true }) // com a capa, ou sem capa possível: não sobe de novo
 	}
 	return nil
 }

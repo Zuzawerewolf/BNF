@@ -630,6 +630,7 @@ func (b *Bot) discordClipMessage(c subs.Clip) *discordgo.MessageSend {
 		kb[0] = append(kb[0], Button{Text: "Ficha de " + clipName(v, p.ID), Data: "p:" + p.ID})
 	}
 	kb[0] = append(kb[0], Button{Text: "Mais clipes", Data: "c:clips"})
+	kb = append(kb, b.clipKB(c)...)
 	return &discordgo.MessageSend{Content: page, Embeds: []*discordgo.MessageEmbed{e}, Components: discordRows(kb),
 		AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}}
 }

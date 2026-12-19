@@ -116,6 +116,8 @@ type pageData struct {
 
 	SuggestOK  bool
 	SuggestErr string
+	// Partidas é a página /partidas, com os filtros.
+	Partidas partidasPage
 	// Lances são as partidas da página /lances.
 	Lances []lanceMatch
 	Pro    *proView
@@ -361,6 +363,7 @@ var funcs = template.FuncMap{
 	"pct":       pct,
 	"clock":     clock,
 	"dt":        dateTime,
+	"diff":      func(a, b int) int { return max(a-b, b-a) },
 	"sgName":    SkillGroupName,
 	"sgIcon":    sgIcon,
 	"add":       func(a, b int) int { return a + b },

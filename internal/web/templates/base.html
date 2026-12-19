@@ -29,6 +29,7 @@
 <symbol id="i-ranks" viewBox="0 0 24 24"><path fill="currentColor" d="M3.5 13h5v8h-5zM9.5 6h5v15h-5zM15.5 10h5v11h-5z" opacity=".9"/></symbol>
 <symbol id="i-maps" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></symbol>
 <symbol id="i-nota" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></symbol>
+<symbol id="i-match" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h10"/></symbol>
 <symbol id="i-clips" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.2v13.6l11.2-6.8z"/></symbol>
 <symbol id="i-mix" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></g><circle cx="12" cy="12" r="1.8" fill="currentColor"/></symbol>
 <symbol id="i-ow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M2.5 12S6.2 5.5 12 5.5 21.5 12 21.5 12 17.8 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></symbol>
@@ -54,6 +55,7 @@
     <nav class="nav" aria-label="Principal">
       <a href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#paw"/></svg>Início</a>
       <a href="/ranks" {{if eq .Nav "ranks"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-ranks"/></svg>Ranks</a>
+      <a href="/partidas" {{if eq .Nav "partidas"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-match"/></svg>Partidas</a>
       <a href="/mapas" {{if eq .Nav "mapas"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-maps"/></svg>Mapas</a>
       <a href="/clips" {{if eq .Nav "clips"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-clips"/></svg>Clips</a>
       <a href="/mix" {{if eq .Nav "mix"}}aria-current="page"{{end}}><svg aria-hidden="true"><use href="#i-mix"/></svg>Mix</a>

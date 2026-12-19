@@ -562,3 +562,72 @@
     setInterval(tick, 5000);
   }
 })();
+
+// /partidas: filtra e ordena a lista que veio pronta do servidor. O estado vai no endereço
+// (#p=...&m=...), para dar pra mandar o link de um filtro.
+(function () {
+  var form = document.querySelector("[data-pfilter]");
+  var list = document.querySelector("[data-plist]");
+  if (!form || !list) return;
+  var rows = Array.prototype.slice.call(list.children);
+  var count = form.querySelector("[data-pcount]");
+  var moreBtn = document.querySelector("[data-pmore]");
+  var empty = document.querySelector("[data-pempty]");
+  var PAGE = 40;
+  var shown = PAGE;
+  rows.forEach(function (li, i) { li._i = i; });
+
+  function state() {
+    var st = {};
+    Array.prototype.forEach.call(form.elements, function (el) {
+      if (!el.name) return;
+      if (el.type === "checkbox") { if (el.checked) st[el.name] = "1"; }
+      else if (el.value) st[el.name] = el.value;
+    });
+    return st;
+  }
+  function apply(keepPage) {
+    var st = state();
+    if (!keepPage) shown = PAGE;
+    var now = Date.now() / 1000;
+    var ok = rows.filter(function (li) {
+      var d = li.dataset;
+      if (st.p && (" " + d.p + " ").indexOf(" " + st.p + " ") < 0) return false;
+      if (st.m && d.m !== st.m) return false;
+      if (st.map && d.map !== st.map) return false;
+      if (st.r && d.r !== st.r) return false;
+      if (st.d && now - Number(d.at) > Number(st.d) * 86400) return false;
+      if (st.big && !d.big) return false;
+      if (st.lances && !d.lances) return false;
+      return true;
+    });
+    var key = { best: "best", kills: "kills", close: "close" }[st.o];
+    ok.sort(function (a, b) {
+      if (key === "close") return Number(a.dataset.close) - Number(b.dataset.close) || a._i - b._i;
+      if (key) return Number(b.dataset[key]) - Number(a.dataset[key]) || a._i - b._i;
+      return a._i - b._i;
+    });
+    rows.forEach(function (li) { li.hidden = true; });
+    ok.forEach(function (li, i) {
+      list.appendChild(li);
+      li.hidden = i >= shown;
+    });
+    count.textContent = ok.length === 1 ? "1 partida" : ok.length + " partidas";
+    if (moreBtn) moreBtn.hidden = ok.length <= shown;
+    if (empty) empty.hidden = ok.length > 0;
+    var hash = new URLSearchParams(st).toString();
+    history.replaceState(null, "", hash ? "#" + hash : location.pathname);
+  }
+  // Abre com o filtro do endereço.
+  var from = new URLSearchParams(location.hash.slice(1));
+  from.forEach(function (v, k) {
+    var el = form.elements[k];
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = v === "1";
+    else el.value = v;
+  });
+  form.addEventListener("change", function () { apply(false); });
+  form.addEventListener("submit", function (e) { e.preventDefault(); });
+  if (moreBtn) moreBtn.addEventListener("click", function () { shown += PAGE; apply(true); });
+  apply(false);
+})();

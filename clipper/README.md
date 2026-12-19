@@ -35,6 +35,10 @@ Não há guia oficial do que é um bom clipe. O Leetify usa uma nota de destaque
 5. **Jogada da partida e MVP da matilha**, como nas transmissões. Em cada partida, o lance de maior nota é a jogada da partida. O MVP da matilha é quem da matilha mais matou (empate: quem morreu menos, depois mais tiro na cabeça), e o melhor lance dele vai com a linha do card: K-D, % de HS, rounds de 3K+, clutches e MVPs de round. O site guarda as marcas (`feature`, `stats`), e a bot posta esses clipes na Central do Abalo, marcados como beta. Enquanto o gravador está em teste, todo clipe também vai para o privado dos admins, para conferir.
 4. **A tela de quem jogou.** O clipe inteiro é na primeira pessoa, com a mira, como nos replays das transmissões. A terceira pessoa só aparece em volta das kills de granada e de faca.
 
+## Marca da BNF
+
+Todo clipe abre com a arte da BNF (logo, nome e lema, `internal/movie/brand/card.png`) no lugar do preto, que some por cima do jogo em menos de um segundo. Assim o primeiro quadro, que vira a capa no Telegram e no Discord, é o logo. Dentro do lance não vai marca. Para tirar: `"no_brand": true` em `record.movie`.
+
 ## Lances das partidas (pedido pela bot)
 
 O automático grava só os melhores (até 4 por partida). Depois de ler a demo, o gravador também manda ao site o **catálogo** da partida (`POST /api/clipper/catalog`, `highlight.Catalog`): todo lance da matilha com nota 2,5 ou mais (um 2K seco, ou uma kill só com wallbang, noscope, faca ou cego) e os **vacilos**:

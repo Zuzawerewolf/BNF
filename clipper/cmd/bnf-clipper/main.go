@@ -205,7 +205,7 @@ func newMovieStudio(cfg config.Config) *movieStudio {
 	}
 	return &movieStudio{work: filepath.Join(cfg.Work, "movie"), cine: cfg.Record.Movie.Style != "pov", mv: &movie.Movie{
 		CSGODir: cfg.CS2.CSGODir, Plugin: plugin, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
-		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB,
+		FFmpeg: cfg.Encode.FFmpeg, FPS: cfg.Record.Movie.FPS, SwapRB: cfg.Record.Movie.SwapRB, NoBrand: cfg.Record.Movie.NoBrand,
 		Extra: cfg.Record.Hide, Log: log.Printf,
 		HUD: newHUD(cfg), HUDListen: cfg.Record.Movie.HUD.Listen, HUDEvery: cfg.Record.Movie.HUD.Every, HUDTop: cfg.Record.Movie.HUD.Top,
 	}}

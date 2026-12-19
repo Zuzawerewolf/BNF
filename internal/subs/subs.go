@@ -67,6 +67,10 @@ type Clip struct {
 	Mime    string `json:"mime,omitempty"`
 	// TGFile é o file_id do Telegram, para a bot reenviar sem baixar de novo.
 	TGFile string `json:"tg_file,omitempty"`
+	// TGThumb diz que o TGFile subiu já com a capa como miniatura (ou quando a capa não deu para
+	// fazer). O clipe do gravador que subiu antes disso aparece preto no Telegram: sobe de novo,
+	// uma vez, com a capa.
+	TGThumb bool `json:"tg_thumb,omitempty"`
 	// MixID liga o clipe ao mix em que a jogada aconteceu.
 	MixID     string    `json:"mix,omitempty"`
 	By        int64     `json:"by,omitempty"`
@@ -489,7 +493,7 @@ func (s *Store) Add(c Clip, video io.Reader, limit int64, now time.Time) (Clip, 
 	for _, d := range dropped {
 		if d.File != "" {
 			os.Remove(filepath.Join(s.dir, "subs", d.File))
-			os.Remove(s.posterPath(d.ID))
+			s.removePoster(d.ID)
 		}
 	}
 	return c, nil
@@ -591,7 +595,7 @@ func (s *Store) Delete(id string) error {
 	})
 	if err == nil && gone.File != "" {
 		os.Remove(filepath.Join(s.dir, "subs", gone.File))
-		os.Remove(s.posterPath(gone.ID))
+		s.removePoster(gone.ID)
 	}
 	return err
 }

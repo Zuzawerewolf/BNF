@@ -1,0 +1,39 @@
+{{define "partidas"}}{{template "head" .}}{{$d := .}}
+<div class="intro">
+  <h1>Partidas da matilha</h1>
+  <p>Todas as partidas recentes de quem está no ranking. Filtra por quem jogou, modo, mapa e resultado, ou ordena pela melhor nota. As que têm 🎬 já foram lidas pelo gravador: dá pra pedir o clipe de qualquer lance.</p>
+</div>
+{{with .Partidas}}
+<form class="card pfilter" data-pfilter aria-label="Filtros das partidas">
+  <label>Quem jogou<select name="p"><option value="">Todo mundo</option>{{range .Players}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>Modo<select name="m"><option value="">Todos</option>{{range .Modes}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>Mapa<select name="map"><option value="">Todos</option>{{range .Maps}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+  <label>Resultado<select name="r"><option value="">Todos</option><option value="win">Vitória</option><option value="loss">Derrota</option><option value="tie">Empate</option></select></label>
+  <label>Quando<select name="d"><option value="">Tudo</option><option value="1">Hoje</option><option value="7">7 dias</option><option value="30">30 dias</option></select></label>
+  <label>Ordem<select name="o"><option value="">Mais recentes</option><option value="best">Melhor nota</option><option value="kills">Mais kills</option><option value="close">Mais apertadas</option></select></label>
+  <label class="chk"><input type="checkbox" name="big"> Com ACE ou 4K</label>
+  <label class="chk"><input type="checkbox" name="lances"> Com lances 🎬</label>
+  <p class="pcount" data-pcount aria-live="polite">{{len .Rows}} partidas</p>
+</form>
+{{if .Rows}}
+<ul class="feed" data-plist>
+  {{range .Rows}}
+  <li class="card match" data-p="{{.Pack}}" data-m="{{.DataSource}}" data-map="{{.Map}}" data-r="{{.Outcome}}" data-at="{{.At.Unix}}" data-best="{{.Best}}" data-kills="{{.Kills}}" data-close="{{diff .MyScore .TheirScore}}" data-big="{{.Big}}" data-lances="{{if .Lances}}1{{end}}">
+    <span class="map">{{with mapIcon .Map}}<img src="{{.}}" alt="" width="32" height="32" loading="lazy">{{end}}</span>
+    <span class="what"><a class="mlink" href="/partida/{{.MatchID}}"><b>{{mapName .Map}}</b></a><small>{{.Mode}} · {{dt .At}} · <a href="/partida/{{.MatchID}}">ver partida</a>{{if .Lances}} · <a href="/lances#l-{{.Lances}}">🎬 lances</a>{{end}}</small></span>
+    <span class="res {{.Outcome}}">{{.MyScore}}–{{.TheirScore}}<small>{{outcome .Outcome}}</small></span>
+    <span class="who">
+      {{range .Players}}{{$p := $d.Player .ID}}
+      <a class="chip{{fx $p}}" href="/player/{{.ID}}"><span class="av" style="--h:{{hue .ID}}">{{template "avatar" $p}}</span>{{$p.Name}} <em>{{.Kills}}/{{.Deaths}}</em>{{if gt .Multi5k 0}} <span class="big">ACE</span>{{else if gt .Multi4k 0}} <span class="big">4K</span>{{end}}{{template "fxchip" $p}}</a>
+      {{end}}
+    </span>
+  </li>
+  {{end}}
+</ul>
+<p class="pmore"><button type="button" class="act" data-pmore hidden>Mostrar mais</button></p>
+<div class="card empty" data-pempty hidden><p>Nenhuma partida com esses filtros.</p></div>
+{{else}}
+<div class="card empty"><p>Nenhuma partida recente ainda. A matilha tá dormindo.</p></div>
+{{end}}
+{{end}}
+{{template "foot" .}}{{end}}

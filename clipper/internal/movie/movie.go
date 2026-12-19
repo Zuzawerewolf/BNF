@@ -16,6 +16,7 @@ package movie
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -151,6 +152,8 @@ type Movie struct {
 	FFmpeg  string
 	FPS     int  // padrão 120
 	SwapRB  bool // com MSAA ligado o startmovie troca vermelho e azul no Linux: destroca no ffmpeg
+	// NoBrand tira a arte de abertura da BNF.
+	NoBrand bool
 	Extra   []string
 	// Timeout é o máximo de uma sessão (padrão 10 min mais 1 min por lance).
 	Timeout time.Duration
@@ -534,6 +537,7 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take, hudDir strin
 		f := seam
 		if i == 0 {
 			f.in = fadeIn
+			f.card = !mv.NoBrand
 		}
 		if i == len(t.Shots)-1 {
 			f.out = fadeOut
@@ -564,7 +568,12 @@ func (mv *Movie) encode(ctx context.Context, frames string, t Take, hudDir strin
 // fades são as entradas e saídas de uma tomada, em segundos. O lance abre do preto e fecha
 // escurecendo com o som baixando, em vez de cortar seco; nas emendas do meio só o som ganha
 // uma rampa curtinha, para não estalar.
-type fades struct{ in, out float64 }
+type fades struct {
+	in, out float64
+	// card: a tomada abre com a arte da BNF (brand/card.png) em vez do preto; o vídeo não faz
+	// fade de entrada, a arte some por cima dele.
+	card bool
+}
 
 var seam = fades{in: 0.03, out: 0.03}
 
@@ -584,7 +593,7 @@ func (f fades) filters(length float64) (video, audio string) {
 	var v, a []string
 	if in > 0 {
 		a = append(a, fmt.Sprintf("afade=t=in:st=0:d=%.3f", in))
-		if in > seam.in {
+		if in > seam.in && !f.card {
 			v = append(v, fmt.Sprintf("fade=t=in:st=0:d=%.3f", in))
 		}
 	}
@@ -655,10 +664,58 @@ func (mv *Movie) encodeShot(ctx context.Context, frames, name string, sh Shot, o
 	if fa != "" {
 		af += "," + fa
 	}
+	if f.card {
+		inputs := 2
+		if len(overlay) == len(jpgs) {
+			inputs = 3
+		}
+		var err error
+		if vf, args, err = mv.brand(frames, vf, args, inputs, fps); err != nil {
+			return 0, err
+		}
+	}
 	args = append(args, "-filter_complex", vf, "-map", "[v]", "-map", "1:a", "-af", af, "-r", strconv.Itoa(fps), "-t", length,
 		"-aspect", "16:9", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
 		"-c:a", "aac", "-b:a", "192k", "-ac", "2", out)
 	return len(jpgs), mv.ffmpeg(ctx, args...)
+}
+
+// A marca da BNF: no começo do lance, a arte com o logo e o lema no lugar do preto, sumindo por
+// cima do jogo. Com ela o primeiro quadro, que vira a capa no Telegram, no Discord e no
+// navegador, é o logo e não uma tela preta. Dentro do lance não vai marca nenhuma.
+
+//go:embed brand/card.png
+var brandFS embed.FS
+
+const (
+	brandCardHold = 0.45 // a arte fica inteira
+	brandCardFade = 0.45 // e some por cima do lance
+)
+
+// brandCard põe a arte na pasta de trabalho (o ffmpeg lê de arquivo).
+func brandCard(dir string) (string, error) {
+	card := filepath.Join(dir, "bnf-card.png")
+	if _, err := os.Stat(card); err == nil {
+		return card, nil
+	}
+	raw, err := brandFS.ReadFile("brand/card.png")
+	if err != nil {
+		return "", err
+	}
+	return card, os.WriteFile(card, raw, 0o644)
+}
+
+// brand acrescenta a arte de abertura ao filtro da primeira tomada. inputs é quantas entradas o
+// ffmpeg já tem.
+func (mv *Movie) brand(dir, vf string, args []string, inputs, fps int) (string, []string, error) {
+	card, err := brandCard(dir)
+	if err != nil {
+		return vf, args, err
+	}
+	args = append(args, "-loop", "1", "-framerate", strconv.Itoa(fps), "-t", strconv.FormatFloat(brandCardHold+brandCardFade, 'f', 3, 64), "-i", card)
+	vf = strings.TrimSuffix(vf, "[v]") + fmt.Sprintf("[vb];[%d:v]scale=%d:%d,format=rgba,fade=t=out:st=%.3f:d=%.3f:alpha=1[cd];[vb][cd]overlay=0:0:eof_action=pass,format=yuv420p[v]",
+		inputs, OutW, OutH, brandCardHold, brandCardFade)
+	return vf, args, nil
 }
 
 // hudList escreve a lista do concat com o print da HUD de cada quadro, juntando os quadros

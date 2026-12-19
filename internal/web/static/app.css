@@ -5673,7 +5673,8 @@ a.lb-who:hover b {
 /* ---------- Overwatch ---------- */
 
 /* "Overwatch" não cabe na barra de baixo do celular estreito: vira "OW". No topo, entre 760 e
-   960 px, os ícones saem e o espaço diminui para o menu caber ao lado da marca. */
+   1200 px, os ícones saem e o espaço diminui para o menu caber ao lado da marca; abaixo de 960
+   px a marca fica só com o logo. */
 .nav .ow-short {
   display: none;
 }
@@ -5685,13 +5686,22 @@ a.lb-who:hover b {
     display: inline;
   }
 }
-@media (min-width: 760px) and (max-width: 959px) {
+@media (min-width: 760px) and (max-width: 1199px) {
   .nav a {
     padding: 0 10px;
+    white-space: nowrap;
   }
   .nav a svg {
     display: none;
   }
+}
+@media (min-width: 760px) and (max-width: 959px) {
+  .brand > span {
+    display: none;
+  }
+}
+.brand > span {
+  white-space: nowrap;
 }
 
 .ow-grid {
@@ -6226,3 +6236,14 @@ a.hub-live-head:hover b {
 .lance-bar{position:relative;flex:none;width:min(220px,45%);height:1.6rem;border-radius:999px;background:var(--line);overflow:hidden}
 .lance-bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);transition:width .6s}
 .lance-bar em{position:relative;display:block;font-style:normal;font-size:.75rem;line-height:1.6rem;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 .5rem}
+
+/* /partidas: filtros. O display dos cartões passa por cima do atributo hidden: aqui ele manda. */
+[data-plist] > [hidden],[data-pmore][hidden],[data-pempty][hidden]{display:none}
+.pfilter{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:flex-end;padding:var(--s3);margin-bottom:var(--s4)}
+.pfilter label{display:flex;flex-direction:column;gap:4px;color:var(--ink-2);font:700 .8rem/1 var(--body)}
+.pfilter select{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);color:var(--ink);font:700 .85rem/1 var(--body)}
+.pfilter .chk{flex-direction:row;align-items:center;min-height:40px;gap:6px}
+.pfilter .chk input{width:18px;height:18px;accent-color:var(--accent)}
+.pcount{margin:0 0 0 auto;align-self:center;color:var(--ink-2);font:700 .85rem/1 var(--body)}
+.pmore{text-align:center;margin-top:var(--s3)}
+@media (max-width:640px){.pfilter label:not(.chk){flex:1 1 40%}.pfilter select{width:100%}.pcount{margin:0;width:100%}}
