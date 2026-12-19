@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -111,5 +112,75 @@ func TestRenderRequest(t *testing.T) {
 	r.drainRenders(ctx, pack)
 	if stu.recorded != 1 {
 		t.Fatal("regravou o mesmo pedido")
+	}
+}
+
+// O backlog grava, com a máquina livre, os lances das demos do disco e guarda em prontos/, sem
+// mandar ao site. O pedido de um lance pronto só sobe o arquivo.
+func TestBacklog(t *testing.T) {
+	dir := t.TempDir()
+	st, err := OpenState(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "demos"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "demos", codeA+".dem"), []byte("demo"), 0o644)
+	s, stu := &catSite{}, &studio{}
+	var boards []bnfapi.Status
+	r := &Runner{Site: s, Steam: steam{}, GC: resolver{}, Fetch: &fetcher{}, Studio: stu, State: st, Work: dir, Parse: parseFlash,
+		BacklogMax: 1 << 30, BacklogFree: 1,
+		Report: func(_ context.Context, b bnfapi.Status) error { boards = append(boards, b); return nil }}
+	ctx := context.Background()
+	pack := map[string]string{lobo: "Lobo", gata: "Gata"}
+
+	// Desligado: não grava nada.
+	r.BacklogMax = 0
+	if r.Backlog(ctx, pack) {
+		t.Fatal("gravou com o backlog desligado")
+	}
+	r.BacklogMax = 1 << 30
+	// Ligado: os dois lances (o 2K e o bang), um por vez, e depois para.
+	for i := range 2 {
+		if !r.Backlog(ctx, pack) {
+			t.Fatalf("parou no lance %d", i+1)
+		}
+	}
+	if r.Backlog(ctx, pack) {
+		t.Fatal("gravou um lance a mais")
+	}
+	if stu.recorded != 2 || len(s.uploads) != 0 {
+		t.Fatalf("gravou %d, mandou %d", stu.recorded, len(s.uploads))
+	}
+	for _, b := range boards {
+		if b.Job != nil {
+			t.Fatalf("o backlog mostrou barra: %+v", b.Job)
+		}
+	}
+	keys, _ := filepath.Glob(filepath.Join(dir, "prontos", "*.json"))
+	if len(keys) != 2 {
+		t.Fatalf("prontos: %v", keys)
+	}
+	// O pedido de um lance pronto só sobe o arquivo, sem gravar de novo, e tira de prontos/.
+	key := codeA + ":" + lobo + ":r3:5000"
+	if _, _, ok := r.ready(key); !ok {
+		t.Fatalf("o bang não está pronto (%v)", keys)
+	}
+	if err := r.Render(ctx, bnfapi.Render{Key: key, Code: codeA, Match: codeA}, pack); err != nil {
+		t.Fatal(err)
+	}
+	if stu.recorded != 2 || len(s.uploads) != 1 || s.uploads[0].Key != key || !s.uploads[0].Request {
+		t.Fatalf("gravou %d, mandou %+v", stu.recorded, s.uploads)
+	}
+	if _, _, ok := r.ready(key); ok || !st.HasClip(key) {
+		t.Fatal("o lance mandado ficou em prontos/")
+	}
+	// A demo saiu do disco e a pasta passou do teto: o que sobrou dela é apagado.
+	os.Remove(filepath.Join(dir, "demos", codeA+".dem"))
+	r.BacklogMax = 1
+	r.Backlog(ctx, pack)
+	if keys, _ := filepath.Glob(filepath.Join(dir, "prontos", "*")); len(keys) != 0 {
+		t.Fatalf("sobrou em prontos/: %v", keys)
 	}
 }

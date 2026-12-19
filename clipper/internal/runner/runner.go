@@ -78,6 +78,10 @@ type Runner struct {
 	MaxAge     time.Duration
 	// KeepDemos é quantas demos guardar no disco (padrão 20: os lances pedidos usam as recentes).
 	KeepDemos int
+	// BacklogMax é quanto o backlog (os lances gravados de antemão, em prontos/) pode ocupar, em
+	// bytes. 0 desliga. BacklogFree é o mínimo de disco livre para continuar gravando.
+	BacklogMax  int64
+	BacklogFree int64
 	// Parse lê a demo (troca nos testes).
 	Parse func(path string, pack map[string]bool) (highlight.Match, error)
 	Log   func(format string, args ...any)
@@ -102,6 +106,14 @@ type Runner struct {
 
 	// repMu deixa um envio do quadro por vez (o relógio da barra também manda); job é o que
 	// está sendo feito agora, para a barra de progresso.
+	// quiet: gravando o backlog, sem barra de progresso. back guarda a lista do backlog e a
+	// assinatura das demos de onde ela saiu; backBad conta as falhas de cada lance.
+	quiet    bool
+	backUsed bool
+	back     []backItem
+	backSig  string
+	backBad  map[string]int
+
 	repMu sync.Mutex
 	jobMu sync.Mutex
 	job   *bnfapi.Progress
@@ -184,8 +196,17 @@ func (r *Runner) Run(ctx context.Context) error {
 			}
 		}
 		r.report(ctx)
-		r.Drain(ctx, pack)
+		used := r.Drain(ctx, pack)
 		r.report(ctx)
+		// Sem fila e sem pedido, grava um lance do backlog e volta a olhar a fila e os pedidos.
+		if !used && pack != nil && r.Backlog(ctx, pack) {
+			r.backUsed = true
+			continue
+		}
+		if r.backUsed && r.Release != nil { // acabou o backlog (ou a máquina ficou ocupada)
+			r.Release()
+		}
+		r.backUsed = false
 		if err := r.waitRenders(ctx, poll); err != nil {
 			return err
 		}
@@ -193,7 +214,8 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 // Drain grava a fila enquanto a máquina estiver livre e, se gravou algo, larga a tela no fim.
-func (r *Runner) Drain(ctx context.Context, pack map[string]string) {
+// Diz se gravou.
+func (r *Runner) Drain(ctx context.Context, pack map[string]string) bool {
 	used := false
 	// Lance pedido passa na frente: tem gente esperando por ele.
 	if r.drainRenders(ctx, pack) {
@@ -216,6 +238,7 @@ func (r *Runner) Drain(ctx context.Context, pack map[string]string) {
 	if used && r.Release != nil {
 		r.Release()
 	}
+	return used
 }
 
 // busy pergunta se a máquina está em uso e avisa no log só quando isso muda.
