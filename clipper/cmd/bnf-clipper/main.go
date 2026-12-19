@@ -304,6 +304,10 @@ func run(ctx context.Context, cfg config.Config) error {
 		Poll:    cfg.Poll.Duration,
 		Log:     log.Printf,
 	}
+	if gb := cmp.Or(cfg.Backlog.MaxGB, 15); gb > 0 {
+		r.BacklogMax = int64(gb * (1 << 30))
+		r.BacklogFree = int64(cmp.Or(cfg.Backlog.MinFreeGB, 20) * (1 << 30))
+	}
 	if cfg.Download == "cs2" {
 		dl := &cs2dl.Downloader{CSGODir: cfg.CS2.CSGODir, Launch: cfg.CS2.Launch, Display: cfg.CS2.Display,
 			Netcon: cfg.CS2.Netcon, Log: log.Printf, Closed: func() { cs2Closed.Store(time.Now().Unix()) }}

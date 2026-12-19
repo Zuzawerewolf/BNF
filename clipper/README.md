@@ -55,6 +55,8 @@ A mensagem do pedido vira uma **barra de progresso** que a bot edita a cada 4 s:
 
 As demos ficam no disco do gravador (as 20 mais novas, `KeepDemos`); se a pedida já saiu, ele baixa de novo pelo código. Se a Valve já apagou a demo, ou o lance não está nela, o pedido fecha com o motivo (`/api/clipper/render-failed`).
 
+**Backlog:** com a máquina livre, sem partida na fila e sem pedido, o gravador vai gravando de antemão os lances das demos que estão no disco (da partida mais nova para a mais velha, do lance de maior nota para o menor) e guarda em `prontos/` na pasta de trabalho, sem mandar ao site. Quando alguém pede um deles, ele só sobe o arquivo e o vídeo chega em segundos. Ele grava um lance por vez e olha a fila e os pedidos entre um e outro, então partida nova e pedido nunca esperam mais que um lance. Cada lance tem uns 40 MB (1080p60). O teto é `backlog.max_gb` (padrão 15 GB; negativo desliga), e ele para se o disco ficar com menos de `backlog.min_free_gb` livre (padrão 20 GB). Quando a pasta enche, saem os lances de demos que já foram apagadas do disco.
+
 Para ver o catálogo de uma demo sem abrir o jogo:
 
 ```sh

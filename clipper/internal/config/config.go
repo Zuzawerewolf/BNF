@@ -40,6 +40,13 @@ type Config struct {
 	// Busy é um comando que sai 0 quando a máquina está em uso (Sunshine, jogo, alguém no PC) e
 	// 1 quando está livre. Em uso, nada é gravado. Vazio: sempre livre.
 	Busy []string `json:"busy"`
+	// Backlog: com a máquina livre, o gravador grava de antemão os lances das demos do disco e
+	// guarda na pasta prontos/, para o pedido pela bot sair na hora. MaxGB é o teto da pasta
+	// (padrão 15; negativo desliga) e MinFreeGB o mínimo de disco livre (padrão 20).
+	Backlog struct {
+		MaxGB     float64 `json:"max_gb"`
+		MinFreeGB float64 `json:"min_free_gb"`
+	} `json:"backlog"`
 
 	// Download é como a demo chega: "gc" (padrão; conta própria no Game Coordinator e download
 	// do replay da Valve) ou "cs2" (o próprio CS2 baixa com csgo_download_match, na conta da

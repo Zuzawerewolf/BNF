@@ -46,8 +46,11 @@ func (r *Runner) setJob(p *bnfapi.Progress) {
 	r.jobMu.Unlock()
 }
 
-// stage troca a etapa da barra e manda o quadro na hora.
+// stage troca a etapa da barra e manda o quadro na hora. No backlog não tem barra: ninguém pediu.
 func (r *Runner) stage(ctx context.Context, key, code, stage string, pct float64) {
+	if r.quiet {
+		return
+	}
 	r.setJob(&bnfapi.Progress{Key: key, Code: code, Stage: stage, Pct: pct})
 	r.report(ctx)
 }
@@ -56,7 +59,7 @@ func (r *Runner) stage(ctx context.Context, key, code, stage string, pct float64
 // cada poucos segundos. Para em 97% do trecho até a gravação acabar de verdade.
 func (r *Runner) ticking(ctx context.Context, key, code string, from, to float64, expect time.Duration) (stop func()) {
 	r.stage(ctx, key, code, StageRecord, from)
-	if expect <= 0 || r.Report == nil {
+	if expect <= 0 || r.Report == nil || r.quiet {
 		return func() {}
 	}
 	start := time.Now()
@@ -272,13 +275,44 @@ func failText(err error) string {
 	return "a gravação falhou três vezes"
 }
 
-// Render grava um lance pedido e manda para o site.
+// Render grava um lance pedido e manda para o site. Se o backlog já gravou o lance, só manda.
 func (r *Runner) Render(ctx context.Context, q bnfapi.Render, pack map[string]string) error {
 	start := r.now()
 	defer func() {
 		r.setJob(nil)
 		r.report(ctx)
 	}()
+	if out, meta, ok := r.ready(q.Key); ok {
+		r.stage(ctx, q.Key, q.Code, StageSend, 94)
+		meta.Request = true
+		_, url, _, err := r.Site.Upload(ctx, meta, out)
+		if err != nil {
+			return fmt.Errorf("mandando %s: %w", meta.Title, err)
+		}
+		r.dropReady(q.Key)
+		r.State.Clip(q.Key, url)
+		r.logf("lance pedido %s já estava gravado, no site %s", meta.Title, url)
+		return nil
+	}
+	out, meta, err := r.renderFile(ctx, q, pack)
+	if err != nil {
+		return err
+	}
+	r.stage(ctx, q.Key, q.Code, StageSend, 94)
+	meta.Request = true
+	_, url, _, err := r.Site.Upload(ctx, meta, out)
+	if err != nil {
+		return fmt.Errorf("mandando %s: %w", meta.Title, err)
+	}
+	os.Remove(out)
+	r.State.Clip(q.Key, url)
+	r.State.Render(r.now().Sub(start))
+	r.logf("lance pedido %s no site %s", meta.Title, url)
+	return nil
+}
+
+// renderFile grava o lance q e devolve o vídeo e os dados para o site, sem mandar.
+func (r *Runner) renderFile(ctx context.Context, q bnfapi.Render, pack map[string]string) (string, bnfapi.Meta, error) {
 	r.stage(ctx, q.Key, q.Code, StageDownload, 2)
 	path, matchID := "", q.Match
 	var res gc.Result
@@ -290,7 +324,7 @@ func (r *Runner) Render(ctx context.Context, q bnfapi.Render, pack map[string]st
 	if path == "" {
 		var err error
 		if path, matchID, res, err = r.fetchDemo(ctx, q.Code, q.Key); err != nil {
-			return err
+			return "", bnfapi.Meta{}, err
 		}
 	}
 	r.stage(ctx, q.Key, q.Code, StageRead, 20)
@@ -304,7 +338,7 @@ func (r *Runner) Render(ctx context.Context, q bnfapi.Render, pack map[string]st
 	}
 	m, err := parse(path, in)
 	if err != nil {
-		return err
+		return "", bnfapi.Meta{}, err
 	}
 	opts := r.Options
 	if opts == (highlight.Options{}) {
@@ -319,21 +353,21 @@ func (r *Runner) Render(ctx context.Context, q bnfapi.Render, pack map[string]st
 		}
 	}
 	if !found {
-		return errNoMoment
+		return "", bnfapi.Meta{}, errNoMoment
 	}
 	if name := pack[mo.Steam64]; name != "" {
 		mo.Name = name
 	}
 	if r.busy(ctx) {
-		return ErrBusy
+		return "", bnfapi.Meta{}, ErrBusy
 	}
 	r.stage(ctx, q.Key, q.Code, StageOpen, 25)
 	if err := r.Studio.Load(ctx, path, matchID); err != nil {
-		return fmt.Errorf("abrindo a demo no jogo: %w", err)
+		return "", bnfapi.Meta{}, fmt.Errorf("abrindo a demo no jogo: %w", err)
 	}
 	clips := filepath.Join(r.Work, "clips")
 	if err := os.MkdirAll(clips, 0o755); err != nil {
-		return err
+		return "", bnfapi.Meta{}, err
 	}
 	out := filepath.Join(clips, safeName.ReplaceAllString(q.Key, "_")+".mp4")
 	os.Remove(out)
@@ -349,25 +383,17 @@ func (r *Runner) Render(ctx context.Context, q bnfapi.Render, pack map[string]st
 	}
 	stop()
 	if err != nil {
+		os.Remove(out)
 		if r.busy(ctx) {
-			return ErrBusy
+			return "", bnfapi.Meta{}, ErrBusy
 		}
-		return fmt.Errorf("gravando %s: %w", mo.Title, err)
+		return "", bnfapi.Meta{}, fmt.Errorf("gravando %s: %w", mo.Title, err)
 	}
-	r.stage(ctx, q.Key, q.Code, StageSend, 94)
-	meta := bnfapi.Meta{Key: q.Key, Steam64: mo.Steam64, Title: mo.Title, Map: m.Map, Request: true}
+	meta := bnfapi.Meta{Key: q.Key, Steam64: mo.Steam64, Title: mo.Title, Map: m.Map}
 	if !res.MatchTime.IsZero() {
 		meta.PlayedAt = res.MatchTime
 	}
-	_, url, _, err := r.Site.Upload(ctx, meta, out)
-	if err != nil {
-		return fmt.Errorf("mandando %s: %w", mo.Title, err)
-	}
-	os.Remove(out)
-	r.State.Clip(q.Key, url)
-	r.State.Render(r.now().Sub(start))
-	r.logf("%s: lance pedido %s no site %s", mo.Name, mo.Title, url)
-	return nil
+	return out, meta, nil
 }
 
 func fileExists(p string) bool {
