@@ -150,6 +150,8 @@ func DataSourceLabel(s string) string {
 		return "Wingman"
 	case "faceit":
 		return "FACEIT"
+	case "gamers_club":
+		return "Gamers Club"
 	case "hltv":
 		return "HLTV"
 	}
