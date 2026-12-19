@@ -163,7 +163,7 @@
 <article class="clip sub{{if not $c.Video}} link{{end}}"{{if not .Home}} id="m-{{$c.ID}}"{{end}} data-ckey="m-{{$c.ID}}" data-player="{{$c.SteamID}}" data-tags="{{if $c.Auto}}bnf{{else}}enviado{{end}} {{subtags $c}}" data-ts="{{unix $c.CreatedAt}}" data-dur="0" data-views="{{$sv}}">
   {{if $c.Video}}
   <div class="vid">
-    <video preload="metadata" playsinline width="640" height="360" aria-label="Clipe de {{$name}}: {{$title}}">
+    <video preload="metadata" playsinline{{with $c.Poster}} poster="{{.}}"{{end}} width="640" height="360" aria-label="Clipe de {{$name}}: {{$title}}">
       <source src="{{$c.Path}}" type="{{$c.Mime}}">
     </video>
     <a class="play" href="{{$c.Path}}" aria-label="Tocar o clipe: {{$title}}">{{template "ic" "play"}}</a>

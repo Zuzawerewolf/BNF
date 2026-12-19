@@ -356,6 +356,14 @@ func run(log *slog.Logger, listen string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if sub != nil {
+		// Capa dos clipes guardados que ainda não têm: sem ela o card fica preto.
+		go func() {
+			if n := sub.WarmPosters(ctx); n > 0 {
+				log.Info("capas dos clipes geradas", "n", n)
+			}
+		}()
+	}
 	if site.Views != nil {
 		go site.WatchViews(ctx)
 		// As views contadas no último minuto não se perdem na troca de versão.

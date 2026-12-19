@@ -489,6 +489,7 @@ func (s *Store) Add(c Clip, video io.Reader, limit int64, now time.Time) (Clip, 
 	for _, d := range dropped {
 		if d.File != "" {
 			os.Remove(filepath.Join(s.dir, "subs", d.File))
+			os.Remove(s.posterPath(d.ID))
 		}
 	}
 	return c, nil
@@ -590,6 +591,7 @@ func (s *Store) Delete(id string) error {
 	})
 	if err == nil && gone.File != "" {
 		os.Remove(filepath.Join(s.dir, "subs", gone.File))
+		os.Remove(s.posterPath(gone.ID))
 	}
 	return err
 }

@@ -84,6 +84,10 @@ func (s *Site) clipPageData(c subs.Clip) clipPageData {
 			}
 		}
 	}
+	if p := c.Poster(); p != "" {
+		// Um quadro do próprio lance diz mais na prévia do link que a foto de quem jogou.
+		image = s.BaseURL + p
+	}
 	title := c.Title
 	if title == "" {
 		title = "Clipe da matilha"
