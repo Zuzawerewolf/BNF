@@ -252,6 +252,9 @@ func run(log *slog.Logger, listen string) error {
 			b.DiscordClip(context.Background(), c)
 		}
 		site.OnPost = func(c subs.Clip) { b.PostClip(context.Background(), c) }
+		if b.Board != nil {
+			site.OnRender = b.RenderDone
+		}
 	}
 	if steam := ownerSteam(list); b != nil && steam != "" {
 		site.OnIdea = func(text string) {

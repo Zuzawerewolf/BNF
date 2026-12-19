@@ -45,6 +45,7 @@ var discordCommands = []*discordgo.ApplicationCommand{
 	{Name: "jogador", Description: "Ficha de alguém da matilha", Options: []*discordgo.ApplicationCommandOption{
 		{Type: discordgo.ApplicationCommandOptionString, Name: "nome", Description: "Nick", Required: true}}},
 	{Name: "partidas", Description: "Últimas partidas da matilha"},
+	{Name: "lances", Description: "Escolher um lance das últimas partidas e pedir o clipe"},
 	{Name: "mapas", Description: "Onde a matilha ganha e onde apanha"},
 	{Name: "dupla", Description: "As duplas que mais ganham juntas"},
 	{Name: "fato", Description: "Um fun fact da matilha"},
@@ -170,6 +171,12 @@ func (b *Bot) discordInteraction(ctx context.Context, s *discordgo.Session, i *d
 			b.dcDefer(ctx, s, i, true, false)
 			b.dcReply(ctx, s, i, b.dcAction(ctx, kind, arg, u, v))
 			return
+		case "L":
+			if rest, ok := strings.CutPrefix(arg, "p:"); ok {
+				b.dcDefer(ctx, s, i, true, false)
+				b.dcReply(ctx, s, i, b.dcLancePick(ctx, i.ChannelID, rest, u, v))
+				return
+			}
 		}
 		// Na resposta de um comando, a navegação troca a mensagem no lugar; num post do canal,
 		// abre uma resposta só para quem clicou, sem mexer no post de todo mundo.
@@ -282,6 +289,8 @@ func (b *Bot) discordCommand(ctx context.Context, i *discordgo.InteractionCreate
 		return b.dcConfigurar(u, v)
 	case "gravar":
 		return b.dcGravar(u, arg, v)
+	case "lances":
+		return b.lancesList(v)
 	case "overwatch":
 		return b.dcOverwatch(u, v)
 	case "cheater":
@@ -354,6 +363,10 @@ func (b *Bot) discordButton(data string, v *stats.View) Out {
 		return b.Answer("jogador", arg, Chat{}, v)
 	case "n":
 		return b.browseCallback(arg, v)
+	case "L":
+		if o, ok := b.lancesNav(arg, v); ok {
+			return o
+		}
 	}
 	return Out{}
 }
@@ -365,7 +378,7 @@ func discordButtonOK(data string) bool {
 	}
 	kind, arg, _ := strings.Cut(data, ":")
 	switch kind {
-	case "r", "p", "n", "ow", "od", "mk", "um", "nx":
+	case "r", "p", "n", "ow", "od", "mk", "um", "nx", "L":
 		return true
 	case "m":
 		return !strings.HasSuffix(arg, ":hr")

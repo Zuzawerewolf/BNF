@@ -149,6 +149,9 @@ type Site struct {
 	OnClip func(c subs.Clip)
 	// OnPost posta na Central do Abalo o clipe que o gravador mandou com post (pode ser nil).
 	OnPost func(c subs.Clip)
+	// OnRender recebe os pedidos de lance que fecharam: prontos (com o clipe) ou que falharam
+	// (Err). A bot entrega o vídeo e fecha a barra de progresso de cada um.
+	OnRender func(done []clipper.Render, c subs.Clip)
 	// OnCase avisa a bot que um caso abriu, para o cartão sair no grupo na hora. Pode ser nil.
 	OnCase func()
 
@@ -568,6 +571,14 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if p == "/enviar" {
 		s.serveEnviar(w, r)
+		return
+	}
+	if p == "/lances" {
+		s.serveLances(w, r)
+		return
+	}
+	if p == "/api/lances" {
+		s.serveLancesAPI(w, r)
 		return
 	}
 	if p == "/pro" {

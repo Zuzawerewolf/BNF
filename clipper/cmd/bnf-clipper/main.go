@@ -60,6 +60,7 @@ func main() {
 	fs := flag.NewFlagSet(sub, flag.ExitOnError)
 	cfgPath := fs.String("config", "/etc/bnf-clipper/config.json", "configuração")
 	script := fs.Bool("script", false, "demo: mostra o roteiro de câmera de cada lance")
+	catalog := fs.Bool("catalogo", false, "demo: mostra o catálogo inteiro (todos os lances e os vacilos), não só os escolhidos")
 	limit := fs.Int("n", 0, "record: grava só os N primeiros lances")
 	dry := fs.Bool("dry-run", false, "record: só escreve os comandos de console, sem jogo nem gravador")
 	pack := fs.Bool("matilha", false, "record: só lances de quem é da matilha (pergunta ao site)")
@@ -96,7 +97,7 @@ func main() {
 		if fs.NArg() != 1 {
 			usage()
 		}
-		err = showDemo(cfg, fs.Arg(0), *script)
+		err = showDemo(cfg, fs.Arg(0), *script, *catalog)
 	case "baixar":
 		if fs.NArg() != 1 {
 			usage()
@@ -489,13 +490,14 @@ func parseLocal(path string) (highlight.Match, map[string]bool, error) {
 	return m, all, nil
 }
 
-func showDemo(cfg config.Config, path string, script bool) error {
+func showDemo(cfg config.Config, path string, script, catalog bool) error {
 	m, all, err := parseLocal(path)
 	if err != nil {
 		return err
 	}
-	// Segunda leitura com todo mundo na trilha, para a câmera ter por onde seguir.
-	if script {
+	// Segunda leitura com todo mundo na trilha, para a câmera ter por onde seguir (e as flashes
+	// de todo mundo, para o catálogo).
+	if script || catalog {
 		f, err := os.Open(path)
 		if err != nil {
 			return err
@@ -507,6 +509,9 @@ func showDemo(cfg config.Config, path string, script bool) error {
 		}
 	}
 	moments := highlight.Find(m, all, cfg.Moments)
+	if catalog {
+		moments = highlight.Catalog(m, all, cfg.Moments)
+	}
 	fmt.Printf("%s, %.0f ticks/s, %d rounds, %d kills, %d lances\n", m.Map, m.TickRate, len(m.Rounds), len(m.Kills), len(moments))
 	for _, mo := range moments {
 		fmt.Printf("  r%-2d %-20s nota %5.1f  %5.1fs (cortado %4.1fs em %d)  %s %v\n", mo.Round, m.Names[mo.Steam64], mo.Score, mo.Seconds(m.TickRate), mo.CutSeconds(m.TickRate), len(mo.Parts), mo.Title, mo.Tags)

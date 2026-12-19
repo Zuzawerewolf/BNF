@@ -116,7 +116,9 @@ type pageData struct {
 
 	SuggestOK  bool
 	SuggestErr string
-	Pro        *proView
+	// Lances são as partidas da página /lances.
+	Lances []lanceMatch
+	Pro    *proView
 
 	// Cases é a lista do Overwatch, Case o caso da página e OW o formulário de envio.
 	Cases []owCase

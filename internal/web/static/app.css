@@ -6213,3 +6213,16 @@ a.hub-live-head:hover b {
 .hero h1 + .nadjs {
   margin: 4px 0 2px;
 }
+
+/* /lances */
+.lances{display:grid;gap:1rem}
+.lance-match h2{font-size:1.1rem;margin:0 0 .2rem}
+.lance-list{list-style:none;margin:.6rem 0 0;padding:0;display:grid;gap:.35rem}
+.lance-list li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.45rem .2rem;border-top:1px solid var(--line)}
+.lance-list li:first-child{border-top:0}
+.lance-t{min-width:0;overflow-wrap:anywhere}
+.lance-list .act{flex:none}
+.tag.fail{background:#7a2b2b;color:#ffd9d9}
+.lance-bar{position:relative;flex:none;width:min(220px,45%);height:1.6rem;border-radius:999px;background:var(--line);overflow:hidden}
+.lance-bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);transition:width .6s}
+.lance-bar em{position:relative;display:block;font-style:normal;font-size:.75rem;line-height:1.6rem;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 .5rem}

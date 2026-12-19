@@ -184,6 +184,7 @@ var commands = []Command{
 	{"configurar", "Ligar os clipes automáticos das suas partidas (no privado)"},
 	{"fila", "Seus clipes automáticos: fila, tempo e últimos clipes"},
 	{"gravar", "Pedir o clipe de uma partida: /gravar CSGO-..."},
+	{"lances", "Escolher um lance das últimas partidas e pedir o clipe"},
 	{"top", "Top 5 da Nota do Grupo"},
 	{"rank", "Um rank: /rank aim, /rank premier, /rank flash_friend..."},
 	{"jogador", "Ficha de alguém: /jogador nome"},
@@ -249,6 +250,9 @@ func (b *Bot) Run(ctx context.Context) {
 	}
 	if b.Cases != nil {
 		go b.watchCases(ctx)
+	}
+	if b.Board != nil {
+		go b.watchRenders(ctx)
 	}
 
 	for ctx.Err() == nil {
@@ -773,6 +777,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	case "gravar":
 		b.cmdGravar(ctx, m, arg, v)
 		return
+	case "lances", "lance":
+		b.sendOut(ctx, m.Chat.ID, b.lancesList(v), m.MessageID)
+		return
 	case "matilha", "entrar":
 		b.cmdMatilha(ctx, m, arg, v)
 		return
@@ -928,6 +935,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	case "ow":
 		toast = b.caseVote(ctx, q, arg)
 		return
+	case "L":
+		toast = b.lancesCallback(ctx, q, arg, v)
+		return
 	case "od":
 		toast = b.caseDemo(ctx, q, arg)
 		return
@@ -1001,7 +1011,12 @@ func (b *Bot) Answer(cmd, arg string, chat Chat, v *stats.View) Out {
 			o.Video = v.Week.Clip.URL
 			o.KB = Keyboard{{{Text: "Ver no site", URL: b.Site + "/clips#c-" + v.Week.Clip.ID}, {Text: "No Allstar", URL: "https://allstar.gg/clip?clip=" + v.Week.Clip.ID}}, {{Text: "Mais clipes", Data: "c:clips"}}, back}
 		}
-	case "partidas", "mapas", "dupla", "duplas":
+	case "partidas":
+		o.KB = Keyboard{{{Text: "Abrir o site", URL: b.Site}}, back}
+		if b.Board != nil {
+			o.KB = Keyboard{{{Text: "Pedir clipe de um lance", Data: "L:l"}}, {{Text: "Abrir o site", URL: b.Site}}, back}
+		}
+	case "mapas", "dupla", "duplas":
 		o.KB = Keyboard{{{Text: "Abrir o site", URL: b.Site}}, back}
 	case "fato", "meme", "funfact", "curiosidade":
 		o.KB = Keyboard{{{Text: "Outro fato", Data: "c:fato"}}, back}
@@ -1027,6 +1042,9 @@ func (b *Bot) menuKB() Keyboard {
 	}
 	if b.Subs != nil {
 		kb = append(kb, []Button{{Text: "Mandar clipe", Data: "c:enviar"}})
+	}
+	if b.Board != nil {
+		kb = append(kb, []Button{{Text: "Lances das partidas", Data: "L:l"}})
 	}
 	return append(kb,
 		[]Button{{Text: "Top 5", Data: "c:top"}, {Text: "Ranks", Data: "c:ranks"}},

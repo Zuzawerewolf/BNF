@@ -23,6 +23,8 @@ import (
 //	POST /api/clipper/broken   {"steam64","reason"}: a Steam recusou o código de alguém
 //	POST /api/clipper/clips    multipart: "meta" (JSON) e depois "video" (MP4)
 //	POST /api/clipper/status   clipper.Status: a fila, as últimas feitas e a média por partida
+//	POST /api/clipper/catalog  clipper.Catalog: todos os lances de uma partida, para pedir pela bot
+//	POST /api/clipper/render-failed {"key","reason"}: um lance pedido não deu para gravar
 
 // ClipperTokenMin é o tamanho mínimo do token; menor que isso, a API fica desligada.
 const ClipperTokenMin = 32
@@ -54,6 +56,8 @@ type ClipMeta struct {
 	Stats   string   `json:"stats,omitempty"`
 	// Post manda o clipe para a Central do Abalo assim que chega (alguém pediu para postar).
 	Post bool `json:"post,omitempty"`
+	// Request é o lance que alguém pediu pela bot: vai para quem pediu, não como clipe novo.
+	Request bool `json:"request,omitempty"`
 }
 
 func (s *Site) clipperOn() bool { return len(s.ClipperToken) >= ClipperTokenMin }
@@ -122,6 +126,23 @@ func (s *Site) serveClipper(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	case "clips":
 		s.clipperUpload(w, r)
+	case "catalog":
+		s.clipperCatalog(w, r)
+	case "render-failed":
+		var in struct{ Key, Reason string }
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if s.Board == nil || !clipKey.MatchString(in.Key) {
+			jsonError(w, http.StatusBadRequest, "key inválida")
+			return
+		}
+		reason := subs.CleanTitle(in.Reason)
+		if reason == "" {
+			reason = "a gravação falhou"
+		}
+		s.finishRender(in.Key, subs.Clip{}, reason)
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	case "status":
 		var st clipper.Status
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<18)
@@ -151,13 +172,29 @@ func (s *Site) clipperPlayers(w http.ResponseWriter) {
 		jsonError(w, http.StatusServiceUnavailable, "carregando")
 		return
 	}
+	type render struct {
+		Key   string `json:"key"`
+		Code  string `json:"code"`
+		Match string `json:"match"`
+	}
 	out := struct {
 		Players  []clipperPlayer   `json:"players"`
 		Pack     []clipperPlayer   `json:"pack"`
 		Requests []clipper.Request `json:"requests"`
-	}{Players: []clipperPlayer{}, Pack: []clipperPlayer{}, Requests: []clipper.Request{}}
+		Renders  []render          `json:"renders"`
+	}{Players: []clipperPlayer{}, Pack: []clipperPlayer{}, Requests: []clipper.Request{}, Renders: []render{}}
 	if s.Board != nil {
 		out.Requests = append(out.Requests, s.Board.Requests()...)
+		for _, q := range s.Board.Pending() {
+			// O lance já está no site (outro pedido, ou saiu no automático): entrega na hora.
+			if s.Subs != nil {
+				if c, ok := s.Subs.ByKey(q.Key); ok {
+					s.finishRender(q.Key, c, "")
+					continue
+				}
+			}
+			out.Renders = append(out.Renders, render{Key: q.Key, Code: q.Code, Match: q.Match})
+		}
 	}
 	names := map[string]string{}
 	for _, p := range v.Players {
@@ -239,6 +276,9 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			switch {
 			case errors.Is(err, subs.ErrDuplicate):
+				if meta.Request {
+					s.finishRender(meta.Key, c, "")
+				}
 				w.WriteHeader(http.StatusOK)
 				json.NewEncoder(w).Encode(map[string]any{"id": c.ID, "duplicate": true})
 			case err != nil:
@@ -259,7 +299,9 @@ func (s *Site) clipperUpload(w http.ResponseWriter, r *http.Request) {
 				}
 				s.Log.Info("clipe do gravador", "id", c.ID, "steam64", c.SteamID, "titulo", c.Title, "substituiu", old.ID)
 				s.Refresh()
-				if s.OnClip != nil && !had {
+				if meta.Request {
+					s.finishRender(meta.Key, c, "")
+				} else if s.OnClip != nil && !had {
 					go s.OnClip(c)
 				}
 				if s.OnPost != nil && meta.Post {
@@ -320,4 +362,83 @@ func jsonError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+// finishRender fecha os pedidos do lance e avisa a bot.
+func (s *Site) finishRender(key string, c subs.Clip, fail string) {
+	if s.Board == nil {
+		return
+	}
+	done, err := s.Board.Finish(key, c.ID, fail, time.Now())
+	if err != nil {
+		s.Log.Warn("fechando o pedido de lance", "key", key, "err", err)
+	}
+	if len(done) > 0 && s.OnRender != nil {
+		go s.OnRender(done, c)
+	}
+}
+
+var matchID = regexp.MustCompile(`^[A-Za-z0-9-]{1,60}$`)
+
+// clipperCatalog guarda o catálogo de lances de uma partida.
+func (s *Site) clipperCatalog(w http.ResponseWriter, r *http.Request) {
+	if s.Board == nil {
+		jsonError(w, http.StatusNotFound, "sem quadro")
+		return
+	}
+	v := s.view.Load()
+	if v == nil {
+		w.Header().Set("Retry-After", "5")
+		jsonError(w, http.StatusServiceUnavailable, "carregando")
+		return
+	}
+	var c clipper.Catalog
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if json.NewDecoder(r.Body).Decode(&c) != nil {
+		jsonError(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+	if !matchID.MatchString(c.Match) || (c.Code != "" && !clipper.SharePattern.MatchString(c.Code)) {
+		jsonError(w, http.StatusBadRequest, "partida inválida")
+		return
+	}
+	if c.Map != "" && !mapName.MatchString(c.Map) {
+		jsonError(w, http.StatusBadRequest, "mapa inválido")
+		return
+	}
+	if len(c.Moments) > 500 || len(c.Pack) > 12 {
+		jsonError(w, http.StatusBadRequest, "catálogo grande demais")
+		return
+	}
+	pack := c.Pack[:0]
+	for _, id := range c.Pack {
+		if p := v.ByID[id]; p != nil && !p.Guest {
+			pack = append(pack, id)
+		}
+	}
+	c.Pack = pack
+	moments := c.Moments[:0]
+	for _, m := range c.Moments {
+		p := v.ByID[m.Steam64]
+		if !clipKey.MatchString(m.Key) || !strings.HasPrefix(m.Key, c.Match+":") || p == nil || p.Guest {
+			continue
+		}
+		m.Title = subs.CleanTitle(m.Title)
+		if m.Title == "" {
+			continue
+		}
+		if len(m.Tags) > 12 {
+			m.Tags = m.Tags[:12]
+		}
+		if m.Kind != clipper.KindFail {
+			m.Kind = ""
+		}
+		moments = append(moments, m)
+	}
+	c.Moments = moments
+	if err := s.Board.SetCatalog(c, time.Now()); err != nil {
+		jsonError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]int{"moments": len(c.Moments)})
 }

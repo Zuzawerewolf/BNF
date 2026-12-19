@@ -27,6 +27,18 @@ type Status struct {
 	Current string     `json:"current,omitempty"` // código gravando agora
 	Queue   []QueueJob `json:"queue"`
 	History []DoneJob  `json:"history"`
+	// Job é o que o gravador está fazendo agora (a barra de progresso) e RenderSecs, quanto
+	// um lance pedido leva em média.
+	Job        *Progress `json:"job,omitempty"`
+	RenderSecs float64   `json:"render_secs,omitempty"`
+}
+
+// Progress é a etapa do que está sendo gravado: baixando, lendo, abrindo, gravando, enviando.
+type Progress struct {
+	Key   string  `json:"key,omitempty"`
+	Code  string  `json:"code"`
+	Stage string  `json:"stage"`
+	Pct   float64 `json:"pct"`
 }
 
 type QueueJob struct {

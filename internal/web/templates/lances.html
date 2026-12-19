@@ -1,0 +1,27 @@
+{{define "lances"}}{{template "head" .}}
+<div class="intro">
+  <h1>Lances das partidas</h1>
+  <p>Todo lance das últimas partidas da matilha, lido da demo pelo gravador da BNF. Pra pedir o clipe de um, manda /lances {{if .Bot}}no <a href="https://t.me/{{.Bot}}" rel="noopener">bot</a>{{else}}no bot{{end}} (Telegram ou Discord): o que já foi gravado chega na hora, o resto entra na fila e a barra anda aqui.</p>
+</div>
+{{if not .Lances}}
+<div class="card empty">
+  <p>Ainda não tem partida aqui. Ela aparece depois que o gravador lê a demo, e isso só rola pra quem ligou os clipes automáticos no bot.</p>
+</div>
+{{end}}
+<div class="lances" data-lances>
+{{range .Lances}}
+<section class="card lance-match">
+  <h2>{{.Label}}</h2>
+  {{if .Pack}}<p class="meta">Da matilha: {{range $i, $n := .Pack}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
+  <ol class="lance-list">
+    {{range .Moments}}
+    <li data-key="{{.Key}}"{{if .Wait}} class="waiting"{{end}}>
+      <span class="lance-t"><b>{{.Who}}</b> · {{.Title}} · R{{.Round}}{{if .Fail}} <span class="tag fail">vacilo</span>{{end}}</span>
+      {{if .Clip}}<a class="act" href="{{.Clip}}">Ver o clipe</a>{{else if .Wait}}<span class="lance-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso do clipe"><i style="width:0"></i><em>na fila</em></span>{{end}}
+    </li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
+</div>
+{{template "foot" .}}{{end}}

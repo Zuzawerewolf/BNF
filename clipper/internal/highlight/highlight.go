@@ -110,6 +110,17 @@ type Match struct {
 	// Shots são os ticks em que cada jogador da matilha atirou (sem granada, faca e zeus), em
 	// ordem. O corte começa um pouco antes do primeiro tiro da troca.
 	Shots map[string][]int
+	// Flashes são as flashes da matilha que cegaram alguém do próprio time (ou quem jogou).
+	Flashes []Flash
+}
+
+// Flash é uma flash que cegou um aliado: o bang em aliado.
+type Flash struct {
+	Tick    int
+	Round   int
+	Thrower string  // steam64 de quem jogou
+	Victim  string  // steam64 de quem ficou cego (pode ser quem jogou)
+	Secs    float64 // quanto tempo ficou cego
 }
 
 // Moment é um lance escolhido para virar clipe.
@@ -129,6 +140,22 @@ type Moment struct {
 	Tags   []string
 	// Anthem diz que o fim do lance foi esticado para o hino do MVP tocar.
 	Anthem bool
+	// Kind é KindFail no vacilo (bang em aliado, kill em aliado, se matou); vazio no lance bom.
+	Kind string
+	// Follow é em quem a câmera fica, quando não é quem fez o lance: no bang em aliado é a
+	// tela de quem ficou cego.
+	Follow string
+}
+
+// KindFail marca o vacilo.
+const KindFail = "vacilo"
+
+// Cam é o steam64 em quem a câmera fica.
+func (m Moment) Cam() string {
+	if m.Follow != "" {
+		return m.Follow
+	}
+	return m.Steam64
 }
 
 // Key identifica o lance para o site não guardar duas vezes: partida, jogador e ticks.
