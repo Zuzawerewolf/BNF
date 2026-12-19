@@ -127,7 +127,7 @@ func TestLancePickQueuesAndDelivers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Subs.Update(c.ID, func(x *subs.Clip) { x.TGFile = "file-do-telegram" }) // já subiu uma vez
+	b.Subs.Update(c.ID, func(x *subs.Clip) { x.TGFile, x.TGThumb = "file-do-telegram", true }) // já subiu uma vez
 	done, _ := b.Board.Finish(rs[0].Key, c.ID, "", time.Now())
 	b.RenderDone(done, c)
 	ft.mu.Lock()
@@ -143,6 +143,36 @@ func TestLancePickQueuesAndDelivers(t *testing.T) {
 	// Pedir de novo o que já está gravado manda na hora, sem fila.
 	if toast := b.lancesCallback(ctx, q, "p:"+lanceMatch+":1", v); !strings.Contains(toast, "já tava gravado") {
 		t.Fatalf("lance pronto: %q", toast)
+	}
+}
+
+// O clipe do gravador vem com o botão dos outros lances da partida. No Telegram ele abre a lista
+// numa mensagem nova, sem apagar o vídeo.
+func TestClipButtonOpensMatch(t *testing.T) {
+	b, ft, v := lancesBot(t)
+	c := subs.Clip{ID: "abc", Source: subs.SourceBNF, Key: lanceMatch + ":1:r3:100"}
+	kb := b.clipKB(c)
+	if len(kb) != 1 || kb[0][0].Data != "L:o:"+lanceMatch || !strings.Contains(kb[0][0].Text, "Outros 2 lances") {
+		t.Fatalf("botão: %+v", kb)
+	}
+	if kb := b.clipKB(subs.Clip{Key: lanceMatch + ":1:r3:100"}); kb != nil {
+		t.Fatalf("clipe manual com botão: %+v", kb)
+	}
+	if kb := b.clipKB(subs.Clip{Source: subs.SourceBNF, Key: "CSGO-outra:1:r1:1"}); kb != nil {
+		t.Fatalf("partida sem catálogo com botão: %+v", kb)
+	}
+	q := &CallbackQuery{ID: "q", From: &User{ID: 77, FirstName: "Repa"},
+		Message: &Message{MessageID: 9, Chat: Chat{ID: 42, Type: "private"}, Video: &File{FileID: "v"}}}
+	b.lancesCallback(context.Background(), q, "o:"+lanceMatch, v)
+	ft.mu.Lock()
+	deleted, sent := ft.deleted, ft.sent
+	ft.mu.Unlock()
+	if deleted != 0 || len(sent) != 1 || !strings.Contains(sent[0]["text"].(string), "Mirage") {
+		t.Fatalf("apagou %d, mandou %+v", deleted, sent)
+	}
+	// No Discord o mesmo botão abre a partida (só para quem clicou).
+	if o := b.discordButton("L:o:"+lanceMatch, v); !strings.Contains(o.Text, "Mirage") {
+		t.Fatalf("discord: %q", o.Text)
 	}
 }
 

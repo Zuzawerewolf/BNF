@@ -90,6 +90,8 @@ type Config struct {
 			FPS    int    `json:"fps"`    // padrão 120
 			// SwapRB destroca vermelho e azul: com MSAA ligado o startmovie troca as cores no Linux.
 			SwapRB bool `json:"swap_rb"`
+			// NoBrand tira a arte de abertura da BNF dos clipes.
+			NoBrand bool `json:"no_brand"`
 			// Style "cine" (padrão): volta em torno da pessoa na abertura, câmera lenta na última
 			// kill e terceira pessoa no fim. "pov": só a primeira pessoa.
 			Style string `json:"style"`

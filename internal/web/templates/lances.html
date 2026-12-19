@@ -10,7 +10,7 @@
 {{end}}
 <div class="lances" data-lances>
 {{range .Lances}}
-<section class="card lance-match">
+<section class="card lance-match" id="l-{{.Match}}">
   <h2>{{.Label}}</h2>
   {{if .Pack}}<p class="meta">Da matilha: {{range $i, $n := .Pack}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
   <ol class="lance-list">

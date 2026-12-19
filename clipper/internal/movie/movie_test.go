@@ -1,6 +1,8 @@
 package movie
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -139,5 +141,29 @@ func TestFades(t *testing.T) {
 	// Tomada curtinha: os fades encolhem para caber na metade dela.
 	if v, _ := (fades{out: fadeOut}).filters(1); v != "fade=t=out:st=0.500:d=0.500" {
 		t.Fatalf("curta: %q", v)
+	}
+}
+
+func TestBrandFilter(t *testing.T) {
+	mv := &Movie{}
+	dir := t.TempDir()
+	vf, args, err := mv.brand(dir, "[0:v]scale=1920:1080[v]", []string{"-i", "a"}, 2, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "[0:v]scale=1920:1080[vb];[2:v]scale=1920:1080,format=rgba,fade=t=out:st=0.450:d=0.450:alpha=1[cd];[vb][cd]overlay=0:0:eof_action=pass,format=yuv420p[v]"
+	if vf != want {
+		t.Errorf("filtro:\n%s\nquero:\n%s", vf, want)
+	}
+	if len(args) != 10 || args[9] != filepath.Join(dir, "bnf-card.png") {
+		t.Errorf("args %q", args)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "bnf-card.png")); err != nil || st.Size() < 1000 {
+		t.Errorf("arte: %v", err)
+	}
+	// Com a arte, o vídeo não faz fade do preto (a arte some por cima dele); o som faz.
+	v, a := fades{in: fadeIn, out: fadeOut, card: true}.filters(5)
+	if strings.Contains(v, "fade=t=in") || !strings.Contains(a, "afade=t=in") {
+		t.Errorf("fades com arte: %q %q", v, a)
 	}
 }

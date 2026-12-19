@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,7 +32,7 @@ func TestPoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Poster() != "/m/"+c.ID+".jpg" {
+	if c.Poster() != "/m/"+c.ID+".jpg?v="+posterVersion {
 		t.Fatalf("caminho da capa: %q", c.Poster())
 	}
 	path, err := s.Poster(context.Background(), c.ID)
@@ -49,10 +50,21 @@ func TestPoster(t *testing.T) {
 	if n := s.WarmPosters(context.Background()); n != 0 {
 		t.Fatalf("refez capa que já existia: %d", n)
 	}
+	// A miniatura do Telegram é a capa em até 320 px.
+	thumb, err := s.Thumb(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", thumb).Output(); err != nil || strings.TrimSpace(string(out)) != "320" {
+		t.Fatalf("miniatura: %q %v", out, err)
+	}
 	if err := s.Delete(c.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("a capa ficou depois de apagar o clipe")
+	}
+	if _, err := os.Stat(thumb); !os.IsNotExist(err) {
+		t.Fatal("a miniatura ficou depois de apagar o clipe")
 	}
 }

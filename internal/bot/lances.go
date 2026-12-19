@@ -24,7 +24,9 @@ import (
 // está gravado chega na hora; o resto entra na fila do gravador, e a mensagem do pedido vira uma
 // barra de progresso que se atualiza sozinha até o vídeo chegar.
 //
-// Botões: L:l (partidas), L:m:<partida>:<filtro><página> (lances) e L:p:<partida>:<n> (pedir).
+// Botões: L:l (partidas), L:m:<partida>:<filtro><página> (lances), L:p:<partida>:<n> (pedir) e
+// L:o:<partida> (abrir os lances numa mensagem nova: é o botão embaixo do vídeo de um clipe, que
+// não pode ser trocado pela lista).
 
 const (
 	lancesPerPage   = 8
@@ -207,6 +209,8 @@ func (b *Bot) lancesNav(arg string, v *stats.View) (Out, bool) {
 	switch kind {
 	case "l":
 		return b.lancesList(v), true
+	case "o": // no Discord, o botão do post do clipe abre só para quem clicou
+		return b.lancesMatch(rest, "a", 0, v), true
 	case "m":
 		i := strings.LastIndex(rest, ":")
 		if i < 0 || len(rest) < i+2 {
@@ -261,6 +265,17 @@ func (b *Bot) addRender(c clipper.Catalog, m clipper.Moment, u *User, r clipper.
 
 // lancesCallback é o clique nos botões L: do Telegram.
 func (b *Bot) lancesCallback(ctx context.Context, q *CallbackQuery, arg string, v *stats.View) string {
+	// Embaixo do vídeo: a lista vem numa mensagem nova, o vídeo fica.
+	if rest, ok := strings.CutPrefix(arg, "o:"); ok {
+		if b.Board == nil {
+			return ""
+		}
+		if _, ok := b.Board.Catalog(rest); !ok {
+			return "Essa partida saiu da lista."
+		}
+		b.sendOut(ctx, q.Message.Chat.ID, b.lancesMatch(rest, "a", 0, v), 0)
+		return ""
+	}
 	if o, ok := b.lancesNav(arg, v); ok {
 		b.replace(ctx, q.Message, o)
 		return ""
@@ -293,6 +308,23 @@ func (b *Bot) lancesCallback(ctx context.Context, q *CallbackQuery, arg string, 
 		b.Board.UpdateRender(r.ID, func(x *clipper.Render) { x.Msg = id })
 	}
 	return "Pedido feito. A barra vai andando na mensagem."
+}
+
+// clipKB é o botão embaixo do vídeo de um clipe do gravador: os outros lances da mesma partida,
+// se o gravador mandou o catálogo dela.
+func (b *Bot) clipKB(c subs.Clip) Keyboard {
+	if b.Board == nil || c.Source != subs.SourceBNF {
+		return nil
+	}
+	match, _, ok := strings.Cut(c.Key, ":")
+	if !ok {
+		return nil
+	}
+	cat, ok := b.Board.Catalog(match)
+	if !ok || len(cat.Moments) < 2 {
+		return nil
+	}
+	return Keyboard{{{Text: fmt.Sprintf("🎯 Outros %d lances dessa partida", len(cat.Moments)-1), Data: "L:o:" + match}}}
 }
 
 // curView é a última view, para quem roda fora de um comando.

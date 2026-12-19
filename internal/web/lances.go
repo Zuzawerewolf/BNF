@@ -85,6 +85,7 @@ func ShortTitle(title, gameMap string) string {
 }
 
 type lanceMatch struct {
+	Match   string // código da partida, para a âncora #l-<código>
 	Label   string
 	Pack    []string
 	Moments []lanceItem
@@ -98,8 +99,12 @@ type lanceItem struct {
 	Wait            bool
 }
 
-// lancesPerMatch é quantos lances cada partida mostra (os de maior nota).
-const lancesPerMatch = 12
+// lancesPerMatch é quantos lances cada partida mostra (os de maior nota), e lancesMatches
+// quantas partidas a página mostra.
+const (
+	lancesPerMatch = 12
+	lancesMatches  = 8
+)
 
 func (s *Site) lancesData(v *stats.View) []lanceMatch {
 	if s.Board == nil {
@@ -122,7 +127,7 @@ func (s *Site) lancesData(v *stats.View) []lanceMatch {
 		if len(c.Moments) == 0 {
 			continue
 		}
-		lm := lanceMatch{Label: CatalogLabel(c, v)}
+		lm := lanceMatch{Match: c.Match, Label: CatalogLabel(c, v)}
 		for _, id := range c.Pack {
 			lm.Pack = append(lm.Pack, who(id))
 		}
@@ -138,7 +143,7 @@ func (s *Site) lancesData(v *stats.View) []lanceMatch {
 			lm.Moments = append(lm.Moments, it)
 		}
 		out = append(out, lm)
-		if len(out) == 8 {
+		if len(out) == lancesMatches {
 			break
 		}
 	}
